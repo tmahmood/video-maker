@@ -16,6 +16,10 @@
 //! fps = 30
 //! background = "#101010"
 //!
+//! # Applied to every image, after its own [images.effects].
+//! [effects]
+//! vignette = 0.15
+//!
 //! [[images]]
 //! path = "photos/01.jpg"
 //! duration = 3.0
@@ -59,6 +63,14 @@ pub const SUPPORTED_OUTPUT_EXTENSIONS: &[&str] = &["mp4", "mov", "mkv", "webm", 
 pub struct UserConfig {
     #[serde(default)]
     pub output: OutputConfig,
+    /// Effects applied to every image after that image's own
+    /// `[images.effects]`. This is the top-level `[effects]` section.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        alias = "global_effects"
+    )]
+    pub effects: Option<EffectsConfig>,
     #[serde(default)]
     pub images: Vec<ImageConfig>,
 }
@@ -342,6 +354,9 @@ pub struct ResolvedConfig {
     /// Directory used to resolve relative paths.
     pub base_dir: PathBuf,
     pub output: ResolvedOutput,
+    /// Effects from the usrcfg's top-level `[effects]` section. Applied to
+    /// every image after its own effects.
+    pub global_effects: ResolvedEffects,
     pub images: Vec<ResolvedImage>,
 }
 
@@ -463,6 +478,9 @@ impl UserConfig {
             bail!("usrcfg contains no [[images]] sections");
         }
 
+        let global_effects = resolve_effects(self.effects.as_ref());
+        tracing::debug!(effects = ?global_effects, "resolved global effects");
+
         let mut images = Vec::with_capacity(self.images.len());
         for (index, image) in self.images.iter().enumerate() {
             let label = format!("image #{} ({})", index + 1, image.path.display());
@@ -539,6 +557,7 @@ impl UserConfig {
                 fps,
                 background,
             },
+            global_effects,
             images,
         })
     }
@@ -641,6 +660,7 @@ impl UserConfig {
                 fps: Some(app.video.fps),
                 background: Some(app.video.background.clone()),
             },
+            effects: None,
             images,
         };
 
@@ -667,8 +687,9 @@ impl UserConfig {
 #   degrees   = 12                                    (rotate only)
 #   distance  = 1.0                                   (slide only)
 #
-# Optional effects section (one per image):
-#   [images.effects]
+# Optional effects sections:
+#   [effects]              # applied to ALL images, after each image's effects
+#   [images.effects]       # applied only to that image
 #   blur       = 0.0        # gaussian sigma in pixels
 #   grayscale  = false
 #   sepia      = false
@@ -982,6 +1003,40 @@ mod tests {
         assert!(!resolved.images[0].exit.is_active());
         assert!(resolved.images[0].effects.grayscale);
         assert_eq!(resolved.images[0].effects.blur, 2.0);
+    }
+
+    #[test]
+    fn global_effects_are_resolved_separately_from_image_effects() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.jpg"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+
+        let config: UserConfig = parse_toml(
+            r#"
+                [effects]
+                grayscale = true
+                brightness = 0.2
+                vignette = 0.5
+
+                [[images]]
+                path = "a.jpg"
+
+                [images.effects]
+                sepia = true
+                brightness = 0.1
+            "#,
+        )
+        .unwrap();
+        let resolved = config.resolve(&app(), &usrcfg_path).unwrap();
+
+        assert!(resolved.global_effects.grayscale);
+        assert_eq!(resolved.global_effects.brightness, 0.2);
+        assert_eq!(resolved.global_effects.vignette, 0.5);
+        assert!(!resolved.global_effects.sepia);
+
+        assert!(resolved.images[0].effects.sepia);
+        assert_eq!(resolved.images[0].effects.brightness, 0.1);
+        assert!(!resolved.images[0].effects.grayscale);
     }
 
     #[test]

@@ -76,6 +76,11 @@ height = 1080               # optional; defaults to the app config
 fps = 30                    # optional; defaults to the app config
 background = "#101010"      # optional; any CSS colour
 
+# Optional effects applied to every image, after its own [images.effects].
+[effects]
+saturation = 1.1
+vignette = 0.1
+
 [[images]]
 path = "photos/01.jpg"
 duration = 3.0              # seconds
@@ -165,10 +170,32 @@ Easing names are kebab-case versions of the
 `ease-in-elastic`, `ease-out-elastic`, `ease-in-out-elastic`,
 `ease-in-bounce`, `ease-out-bounce`, `ease-in-out-bounce`.
 
+### `[effects]` (global)
+
+The top-level `[effects]` section is applied to every image. It is applied
+after the image's own `[images.effects]` and before any animation transform:
+
+1. image is fitted to the canvas
+2. `[images.effects]` for that image
+3. global `[effects]`
+4. entry/exit animation
+
+The keys are exactly the same as `[images.effects]` below. Within each effects
+section the order is: blur → colour adjustments → vignette. The global section
+is useful for a consistent look (for example a shared vignette or colour tint)
+on top of per-image corrections.
+
+```toml
+[effects]
+contrast = 1.05
+vignette = 0.15
+```
+
 ### `[images.effects]`
 
-Static effects are applied once per image, before animation. Order: blur →
-colour adjustments → vignette.
+Static effects applied only to that image, before the global effects and before
+animation. Within this section the order is: blur → colour adjustments →
+vignette.
 
 | Key | Meaning | Range |
 | --- | --- | --- |
@@ -285,7 +312,8 @@ no temporary frame files are created.
 ## How it works
 
 1. Parse and validate the usrcfg, filling omitted values from the app config.
-2. Load each image, fit it to the canvas and apply static effects once.
+2. Load each image, fit it to the canvas, apply its own effects, then the global
+   `[effects]`.
 3. For every output frame, evaluate the entry/exit animations with a
    [`simple-easing`](https://crates.io/crates/simple-easing) function.
 4. Apply scale/rotation/translation/opacity, alpha-composite the image over the
