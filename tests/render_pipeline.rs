@@ -37,6 +37,10 @@ fn renders_a_video_from_a_usrcfg() {
         fps = 10
         background = "#123456"
 
+        [effects]
+        saturation = 1.2
+        vignette = 0.1
+
         [[images]]
         path = "a.png"
         duration = 0.5
@@ -135,4 +139,45 @@ fn preview_frame_has_canvas_dimensions() {
     // over the black background.
     let pixel = frame.get_pixel(40, 30).0;
     assert!(pixel[0] < 255 || pixel[1] < 255 || pixel[2] < 255);
+}
+
+#[test]
+fn global_effects_are_applied_after_image_effects() {
+    let dir = tempfile::tempdir().unwrap();
+    make_image(&dir.path().join("a.png"), [200, 50, 20]);
+    let usrcfg = r##"
+        [output]
+        path = "out.mp4"
+        width = 120
+        height = 90
+
+        [effects]
+        grayscale = true
+
+        [[images]]
+        path = "a.png"
+        duration = 1.0
+
+        [images.entry]
+        type = "none"
+
+        [images.exit]
+        type = "none"
+
+        [images.effects]
+        sepia = true
+    "##;
+    let usrcfg_path = dir.path().join("usrcfg.toml");
+    std::fs::write(&usrcfg_path, usrcfg).unwrap();
+
+    let engine = Engine::with_defaults();
+    let usrcfg = animation_builder::UserConfig::load(&usrcfg_path).unwrap();
+    let frame = engine.preview_frame(&usrcfg, &usrcfg_path, 0, 0.5).unwrap();
+    let pixel = frame.get_pixel(60, 45).0;
+
+    // Sepia first, then global grayscale, leaves equal channels. The other
+    // order would produce a tinted pixel.
+    assert_eq!(pixel[0], pixel[1]);
+    assert_eq!(pixel[1], pixel[2]);
+    assert_ne!(pixel[0], 200);
 }

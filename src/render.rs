@@ -11,7 +11,7 @@ use rayon::prelude::*;
 
 use crate::animation::AnimationState;
 use crate::app_config::AppConfig;
-use crate::config::{Fit, ResolvedConfig, ResolvedImage, ResolvedOutput};
+use crate::config::{Fit, ResolvedConfig, ResolvedEffects, ResolvedImage, ResolvedOutput};
 use crate::effects;
 use crate::ffmpeg::{self, VideoEncoder};
 
@@ -44,6 +44,7 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
         fps = config.output.fps,
         images = config.images.len(),
         duration_seconds = config.total_duration_seconds(),
+        global_effects = ?config.global_effects,
         "render plan"
     );
     for (index, image) in config.images.iter().enumerate() {
@@ -83,7 +84,7 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
             "preparing image"
         );
 
-        let base = prepare_image(image, &config.output)
+        let base = prepare_image(image, &config.output, &config.global_effects)
             .with_context(|| format!("failed to prepare image {}", image.path.display()))?;
         tracing::debug!(
             path = %image.path.display(),
@@ -166,7 +167,14 @@ fn encoded_dimensions(output: &ResolvedOutput) -> (u32, u32) {
 }
 
 /// Load an image, fit it to the canvas and apply its static effects.
-pub fn prepare_image(image: &ResolvedImage, output: &ResolvedOutput) -> Result<RgbaImage> {
+///
+/// The image's own effects are applied first, then `global_effects`, matching
+/// the usrcfg semantics where `[effects]` sits on top of `[images.effects]`.
+pub fn prepare_image(
+    image: &ResolvedImage,
+    output: &ResolvedOutput,
+    global_effects: &ResolvedEffects,
+) -> Result<RgbaImage> {
     let reader = image::ImageReader::open(&image.path)
         .with_context(|| format!("failed to open image {}", image.path.display()))?
         .with_guessed_format()
@@ -184,6 +192,7 @@ pub fn prepare_image(image: &ResolvedImage, output: &ResolvedOutput) -> Result<R
 
     let mut fitted = fit_image(&source, image.fit, output.width, output.height);
     effects::apply(&mut fitted, &image.effects);
+    effects::apply(&mut fitted, global_effects);
     Ok(fitted)
 }
 
@@ -371,7 +380,7 @@ pub fn render_preview_frame(
         .images
         .get(image_index)
         .with_context(|| format!("image index {image_index} is out of range"))?;
-    let base = prepare_image(image, &config.output)?;
+    let base = prepare_image(image, &config.output, &config.global_effects)?;
     let state = image.animation_state(t.clamp(0.0, image.duration));
     let mut canvas = RgbaImage::from_pixel(
         config.output.width,
