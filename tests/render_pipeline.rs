@@ -85,6 +85,52 @@ fn renders_a_video_from_a_usrcfg() {
 }
 
 #[test]
+fn sub_animation_pulse_fades_at_its_start_time_relative_to_the_image() {
+    let dir = tempfile::tempdir().unwrap();
+    make_image(&dir.path().join("a.png"), [255, 0, 0]);
+    let usrcfg = r##"
+        [output]
+        path = "out.mp4"
+        width = 80
+        height = 60
+        background = "#000000"
+
+        [[images]]
+        path = "a.png"
+        duration = 1.0
+
+        [images.entry]
+        type = "none"
+
+        [images.exit]
+        type = "none"
+
+        [[images.sub_animations]]
+        type = "fade"
+        start = 0.2
+        duration = 0.4
+        mode = "pulse"
+    "##;
+    let usrcfg_path = dir.path().join("usrcfg.toml");
+    std::fs::write(&usrcfg_path, usrcfg).unwrap();
+
+    let engine = Engine::with_defaults();
+    let usrcfg = animation_builder::UserConfig::load(&usrcfg_path).unwrap();
+
+    // Before the window starts the image is fully visible.
+    let before = engine.preview_frame(&usrcfg, &usrcfg_path, 0, 0.1).unwrap();
+    assert_eq!(before.get_pixel(40, 30).0[0], 255);
+
+    // Halfway through the pulse the fade reaches its peak (fully transparent).
+    let middle = engine.preview_frame(&usrcfg, &usrcfg_path, 0, 0.4).unwrap();
+    assert_eq!(middle.get_pixel(40, 30).0[0], 0);
+
+    // After the window the image is back to normal.
+    let after = engine.preview_frame(&usrcfg, &usrcfg_path, 0, 0.8).unwrap();
+    assert_eq!(after.get_pixel(40, 30).0[0], 255);
+}
+
+#[test]
 fn init_creates_a_renderable_usrcfg() {
     let dir = tempfile::tempdir().unwrap();
     make_image(&dir.path().join("10.png"), [10, 20, 30]);

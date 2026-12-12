@@ -97,6 +97,13 @@ type = "fade"
 duration = 0.8
 easing = "ease-in-out-cubic"
 
+# Extra animation 1.5s after this image appears.
+[[images.sub_animations]]
+type = "zoom-in"
+start = 1.5
+duration = 0.4
+mode = "pulse"
+
 [images.effects]
 brightness = 0.05           # -1.0 .. 1.0
 vignette = 0.2              # 0.0 .. 1.0
@@ -122,7 +129,7 @@ path = "photos/02.jpg"
 | `path` | Image path | required |
 | `duration` | Visible time in seconds | app config |
 | `fit` | `contain`, `cover` or `stretch` | app config |
-| `entry`, `exit`, `effects` | Optional tables described below | app defaults |
+| `entry`, `exit`, `effects`, `sub_animations` | Optional tables described below | app defaults |
 
 ### Animation sections
 
@@ -155,6 +162,41 @@ Animation behaviour:
 Entry and exit animations are combined if they overlap. A warning is logged
 when the sum of their durations exceeds the image duration; each animation is
 clamped to the image duration separately.
+
+### Sub-animations
+
+An image can contain any number of extra animations, each timed relative to the
+start of that image:
+
+```toml
+[[images.sub_animations]]
+type = "zoom-in"
+start = 1.5        # seconds after this image appears
+duration = 0.4
+mode = "pulse"     # pulse | in | out
+easing = "ease-in-out-cubic"
+```
+
+Sub-animations accept the same keys as entry/exit (`type` is required) plus:
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `start` | Seconds after the image's start | required |
+| `mode` | `pulse`, `in` or `out` (see below) | `pulse` |
+
+Modes:
+
+- `pulse` — identity → effect → identity inside the window. Good for emphasis,
+  a quick zoom, or a shake-like slide.
+- `in` — starts at the effect's start state and settles into the normal state
+  during the window, like an entry animation.
+- `out` — animates from the normal state to the effect's end state, then holds
+  that state for the rest of the image.
+
+`start + duration` is clamped to the remaining image time. Sub-animations that
+start at or after the end of the image are skipped with a warning. Several
+sub-animations can be active at once; they combine with entry/exit using the
+same state composition.
 
 Easing names are kebab-case versions of the
 [`simple-easing`](https://crates.io/crates/simple-easing) functions:
@@ -314,7 +356,7 @@ no temporary frame files are created.
 1. Parse and validate the usrcfg, filling omitted values from the app config.
 2. Load each image, fit it to the canvas, apply its own effects, then the global
    `[effects]`.
-3. For every output frame, evaluate the entry/exit animations with a
+3. For every output frame, evaluate the entry/exit and sub-animations with a
    [`simple-easing`](https://crates.io/crates/simple-easing) function.
 4. Apply scale/rotation/translation/opacity, alpha-composite the image over the
    background, and write the raw RGBA frame to ffmpeg.

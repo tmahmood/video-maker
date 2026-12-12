@@ -3,8 +3,10 @@
 //!
 //! A usrcfg is a TOML file with an optional `[output]` table and one or more
 //! `[[images]]` tables. Each image can have its own `[images.entry]`,
-//! `[images.exit]` and `[images.effects]` sections. Values omitted from the
-//! usrcfg are filled in from the application config.
+//! `[images.exit]`, `[images.effects]` and repeated
+//! `[[images.sub_animations]]` sections. Sub-animation start times are
+//! relative to the start of their image. Values omitted from the usrcfg are
+//! filled in from the application config.
 //!
 //! # Example
 //!
@@ -33,6 +35,13 @@
 //! [images.exit]
 //! type = "fade"
 //! duration = 0.8
+//!
+//! # Extra animation 1.5s after this image appears.
+//! [[images.sub_animations]]
+//! type = "zoom-in"
+//! start = 1.5
+//! duration = 0.4
+//! mode = "pulse"
 //!
 //! [images.effects]
 //! brightness = 0.05
@@ -106,6 +115,9 @@ pub struct ImageConfig {
     pub entry: Option<AnimationConfig>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit: Option<AnimationConfig>,
+    /// Additional animations timed from the start of this image.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", alias = "animations")]
+    pub sub_animations: Vec<SubAnimationConfig>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effects: Option<EffectsConfig>,
 }
@@ -137,6 +149,20 @@ pub struct AnimationConfig {
     /// completely off-screen. The default is `1.0`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub distance: Option<f32>,
+}
+
+/// One additional animation inside an image section, timed from that image's
+/// start.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SubAnimationConfig {
+    /// Start time in seconds, relative to the start of this image.
+    pub start: f64,
+    /// How the animation behaves during and after its window.
+    #[serde(default)]
+    pub mode: SubAnimationMode,
+    /// Animation properties. `type` is required for sub-animations.
+    #[serde(flatten)]
+    pub animation: AnimationConfig,
 }
 
 /// Static effects applied to an image before it is animated.
@@ -192,6 +218,22 @@ pub enum Direction {
     Right,
     Up,
     Down,
+}
+
+/// How a sub-animation behaves over its time window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum SubAnimationMode {
+    /// Animate from the normal state to the effect and back to normal. This is
+    /// an emphasis-style pulse and the default.
+    #[default]
+    Pulse,
+    /// Start from the animation's start state and settle into the normal state
+    /// during the window, like an entry animation.
+    In,
+    /// Animate from the normal state to the animation's end state and hold it
+    /// for the rest of the image.
+    Out,
 }
 
 /// How an image is fitted into the canvas.
@@ -297,6 +339,16 @@ impl ResolvedAnimation {
     }
 }
 
+/// A validated sub-animation with its start time resolved relative to the
+/// image slot.
+#[derive(Debug, Clone)]
+pub struct ResolvedSubAnimation {
+    /// Seconds from the start of the image.
+    pub start: f64,
+    pub mode: SubAnimationMode,
+    pub animation: ResolvedAnimation,
+}
+
 /// Fully resolved static effects.
 #[derive(Debug, Clone, Default)]
 pub struct ResolvedEffects {
@@ -329,6 +381,8 @@ pub struct ResolvedImage {
     pub fit: Fit,
     pub entry: ResolvedAnimation,
     pub exit: ResolvedAnimation,
+    /// Extra animations timed relative to this image's start.
+    pub sub_animations: Vec<ResolvedSubAnimation>,
     pub effects: ResolvedEffects,
 }
 
@@ -342,7 +396,7 @@ impl ResolvedImage {
     /// frame-rounded duration so that the exit animation ends exactly on the
     /// last rendered frame.
     pub fn animation_state_with_duration(&self, t: f64, duration: f64) -> AnimationState {
-        animation::evaluate(&self.entry, &self.exit, t, duration)
+        animation::evaluate(&self.entry, &self.exit, &self.sub_animations, t, duration)
     }
 }
 
@@ -522,6 +576,9 @@ impl UserConfig {
                 );
             }
 
+            let sub_animations =
+                resolve_sub_animations(&image.sub_animations, app, duration, &label)?;
+
             let effects = resolve_effects(image.effects.as_ref());
             let fit = image.fit.unwrap_or(app.defaults.fit);
 
@@ -533,6 +590,7 @@ impl UserConfig {
                 entry_duration = entry.duration,
                 exit = ?exit.kind,
                 exit_duration = exit.duration,
+                sub_animations = ?sub_animations,
                 effects = ?effects,
                 "resolved image"
             );
@@ -543,6 +601,7 @@ impl UserConfig {
                 fit,
                 entry,
                 exit,
+                sub_animations,
                 effects,
             });
         }
@@ -648,6 +707,7 @@ impl UserConfig {
                 fit: Some(app.defaults.fit),
                 entry: build_animation(app.defaults.entry),
                 exit: build_animation(app.defaults.exit),
+                sub_animations: Vec::new(),
                 effects: None,
             });
         }
@@ -686,6 +746,18 @@ impl UserConfig {
 #   scale     = 0.75                                  (zoom only)
 #   degrees   = 12                                    (rotate only)
 #   distance  = 1.0                                   (slide only)
+#
+# Optional sub-animations (repeatable, start is relative to this image):
+#   [[images.sub_animations]]
+#   type      = \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\"
+#   start     = 0.0        # seconds from the start of this image
+#   duration  = 0.5
+#   mode      = \"pulse\"    # pulse | in | out
+#   easing    = \"ease-in-out-cubic\"
+#   direction = \"left\"     (slide only)
+#   scale     = 0.75       (zoom only)
+#   degrees   = 12         (rotate only)
+#   distance  = 1.0        (slide only)
 #
 # Optional effects sections:
 #   [effects]              # applied to ALL images, after each image's effects
@@ -742,8 +814,8 @@ fn resolve_animation(
         tracing::warn!(
             animation = label,
             duration,
-            image_duration,
-            "animation is longer than the image; clamping it to the image duration"
+            available = image_duration,
+            "animation is longer than the available image time; clamping it"
         );
         duration = image_duration;
     }
@@ -794,6 +866,70 @@ fn resolve_animation(
         degrees,
         distance,
     })
+}
+
+fn resolve_sub_animations(
+    configs: &[SubAnimationConfig],
+    app: &AppConfig,
+    image_duration: f64,
+    label: &str,
+) -> Result<Vec<ResolvedSubAnimation>> {
+    let mut resolved = Vec::with_capacity(configs.len());
+
+    for (index, config) in configs.iter().enumerate() {
+        let item = format!("{label} sub-animation #{}", index + 1);
+
+        if !config.start.is_finite() || config.start < 0.0 {
+            bail!("{item}: start must be zero or a positive number of seconds");
+        }
+        if config.start >= image_duration {
+            tracing::warn!(
+                animation = %item,
+                start = config.start,
+                image_duration,
+                "sub-animation starts at or after the end of the image; skipping"
+            );
+            continue;
+        }
+        if config.animation.kind.is_none() {
+            bail!("{item}: type is required (none, fade, slide, zoom-in, zoom-out, rotate)");
+        }
+
+        let remaining = image_duration - config.start;
+        let animation = resolve_animation(
+            Some(&config.animation),
+            AnimationKind::Fade,
+            app,
+            remaining,
+            &item,
+        )?;
+
+        if !animation.is_active() {
+            tracing::debug!(
+                animation = %item,
+                kind = ?animation.kind,
+                "sub-animation is inactive; skipping"
+            );
+            continue;
+        }
+
+        tracing::debug!(
+            animation = %item,
+            start = config.start,
+            mode = ?config.mode,
+            kind = ?animation.kind,
+            duration = animation.duration,
+            "resolved sub-animation"
+        );
+
+        resolved.push(ResolvedSubAnimation {
+            start: config.start,
+            mode: config.mode,
+            animation,
+        });
+    }
+
+    Ok(resolved)
 }
 
 fn resolve_effects(config: Option<&EffectsConfig>) -> ResolvedEffects {
@@ -1037,6 +1173,88 @@ mod tests {
         assert!(resolved.images[0].effects.sepia);
         assert_eq!(resolved.images[0].effects.brightness, 0.1);
         assert!(!resolved.images[0].effects.grayscale);
+    }
+
+    #[test]
+    fn sub_animations_are_resolved_relative_to_the_image() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.jpg"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+
+        let config: UserConfig = parse_toml(
+            r#"
+                [[images]]
+                path = "a.jpg"
+                duration = 4.0
+
+                [[images.sub_animations]]
+                type = "zoom-in"
+                start = 1.0
+                duration = 0.5
+                mode = "pulse"
+
+                [[images.sub_animations]]
+                type = "fade"
+                start = 3.0
+                duration = 3.0
+                mode = "out"
+            "#,
+        )
+        .unwrap();
+        let resolved = config.resolve(&app(), &usrcfg_path).unwrap();
+        let sub = &resolved.images[0].sub_animations;
+
+        assert_eq!(sub.len(), 2);
+        assert_eq!(sub[0].start, 1.0);
+        assert_eq!(sub[0].animation.kind, AnimationKind::ZoomIn);
+        assert_eq!(sub[0].animation.duration, 0.5);
+        assert_eq!(sub[0].mode, SubAnimationMode::Pulse);
+        // The second animation is clamped to the remaining image time.
+        assert_eq!(sub[1].animation.duration, 1.0);
+        assert_eq!(sub[1].mode, SubAnimationMode::Out);
+    }
+
+    #[test]
+    fn sub_animations_after_the_image_end_are_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.jpg"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+
+        let config: UserConfig = parse_toml(
+            r#"
+                [[images]]
+                path = "a.jpg"
+                duration = 2.0
+
+                [[images.sub_animations]]
+                type = "fade"
+                start = 2.0
+            "#,
+        )
+        .unwrap();
+        let resolved = config.resolve(&app(), &usrcfg_path).unwrap();
+        assert!(resolved.images[0].sub_animations.is_empty());
+    }
+
+    #[test]
+    fn sub_animation_without_type_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.jpg"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+
+        let config: UserConfig = parse_toml(
+            r#"
+                [[images]]
+                path = "a.jpg"
+                duration = 2.0
+
+                [[images.sub_animations]]
+                start = 1.0
+            "#,
+        )
+        .unwrap();
+        let error = config.resolve(&app(), &usrcfg_path).unwrap_err();
+        assert!(error.to_string().contains("type is required"));
     }
 
     #[test]
