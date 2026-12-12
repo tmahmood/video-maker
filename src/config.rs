@@ -56,6 +56,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 use image::Rgba;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::animation::{self, AnimationState};
@@ -72,7 +73,8 @@ pub const SUPPORTED_IMAGE_EXTENSIONS: &[&str] =
 pub const SUPPORTED_OUTPUT_EXTENSIONS: &[&str] = &["mp4", "mov", "mkv", "webm", "gif"];
 
 /// Raw usrcfg document.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[schemars(transform = user_config_alias_schema)]
 pub struct UserConfig {
     #[serde(default)]
     pub output: OutputConfig,
@@ -92,7 +94,7 @@ pub struct UserConfig {
 }
 
 /// Transition settings between image slots.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct TransitionConfig {
     /// Enable a crossfade between adjacent images, or set its duration in
     /// seconds. `true` uses the application's default duration, a number sets
@@ -112,7 +114,7 @@ impl TransitionConfig {
 
 /// How a usrcfg enables the crossfade. Accepts both `true`/`false` and a
 /// duration in seconds so that `crossfade = true` is enough for the common case.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum CrossfadeConfig {
     Enabled(bool),
@@ -120,7 +122,7 @@ pub enum CrossfadeConfig {
 }
 
 /// Optional overrides for the video output.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct OutputConfig {
     /// Output file. Relative paths are resolved against the usrcfg directory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -137,7 +139,8 @@ pub struct OutputConfig {
 }
 
 /// One image and its animation sections.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[schemars(transform = image_config_alias_schema)]
 pub struct ImageConfig {
     /// Image path. Relative paths are resolved against the usrcfg directory.
     pub path: PathBuf,
@@ -157,8 +160,37 @@ pub struct ImageConfig {
     pub effects: Option<EffectsConfig>,
 }
 
+fn add_schema_alias(schema: &mut schemars::Schema, canonical: &str, alias: &str) {
+    let object = schema
+        .as_object_mut()
+        .expect("struct schema must be an object");
+    let properties = object
+        .get_mut("properties")
+        .and_then(serde_json::Value::as_object_mut)
+        .expect("struct schema must have properties");
+    let property = properties
+        .get(canonical)
+        .expect("missing aliased field")
+        .clone();
+    properties.insert(alias.to_owned(), property);
+    object
+        .entry("allOf")
+        .or_insert_with(|| serde_json::json!([]))
+        .as_array_mut()
+        .expect("allOf must be an array")
+        .push(serde_json::json!({"not": {"required": [canonical, alias]}}));
+}
+
+fn user_config_alias_schema(schema: &mut schemars::Schema) {
+    add_schema_alias(schema, "effects", "global_effects");
+}
+
+fn image_config_alias_schema(schema: &mut schemars::Schema) {
+    add_schema_alias(schema, "sub_animations", "animations");
+}
+
 /// An entry or exit animation section.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct AnimationConfig {
     /// Animation type. Defaults to the matching value in the application
     /// config.
@@ -203,7 +235,7 @@ pub struct AnimationConfig {
 
 /// One additional animation inside an image section, timed from that image's
 /// start.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct SubAnimationConfig {
     /// Start time in seconds, relative to the start of this image.
     pub start: f64,
@@ -216,7 +248,7 @@ pub struct SubAnimationConfig {
 }
 
 /// Static effects applied to an image before it is animated.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct EffectsConfig {
     /// Gaussian blur sigma in pixels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -240,7 +272,7 @@ pub struct EffectsConfig {
 }
 
 /// Animation types. Used in `[images.entry]` and `[images.exit]`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum AnimationKind {
     /// Fade from/to transparent.
@@ -262,7 +294,7 @@ pub enum AnimationKind {
 
 /// Direction used by the `slide` animation. For an entry it is the side the
 /// image comes from; for an exit it is the side the image leaves towards.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum Direction {
     #[default]
@@ -273,7 +305,7 @@ pub enum Direction {
 }
 
 /// How a sub-animation behaves over its time window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum SubAnimationMode {
     /// Animate from the normal state to the effect and back to normal. This is
@@ -289,7 +321,7 @@ pub enum SubAnimationMode {
 }
 
 /// How an image is fitted into the canvas.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum Fit {
     /// Scale the image so it fits entirely on the canvas, preserving aspect
@@ -307,7 +339,7 @@ macro_rules! easing_enum {
     ($( $variant:ident => $function:path, $name:literal ),* $(,)?) => {
         /// Easing function used by an animation. The default is
         /// `ease-in-out-cubic`.
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
         #[serde(rename_all = "kebab-case")]
         pub enum Easing {
             #[default]

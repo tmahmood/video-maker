@@ -68,6 +68,24 @@ configuration files.
 A usrcfg is a TOML file. Relative paths are resolved against the directory that
 contains the usrcfg.
 
+`usrcfg.schema.json` is a JSON Schema (draft 2020-12) for editor support and
+structural validation of TOML user configs. Associate it with your usrcfg using
+your editor's TOML schema settings. Runtime validation also checks constraints
+that the schema cannot express, including paths and application defaults.
+The schema includes the Serde aliases `global_effects` and `animations`; use
+either an alias or its canonical name, not both.
+
+After changing usrcfg types, regenerate the schema and run the test suite:
+
+```sh
+cargo run --quiet --example generate_usrcfg_schema > usrcfg.schema.json
+cargo test --test usrcfg_schema
+```
+
+The schema synchronization test fails if the checked-in file is out of date.
+When adding or changing a Serde alias, update the schema transforms in
+`src/config.rs` and their coverage in `tests/usrcfg_schema.rs` as well.
+
 ```toml
 [output]
 path = "out.mp4"            # optional; defaults to the app config

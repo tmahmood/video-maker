@@ -1,0 +1,66 @@
+use animation_builder::UserConfig;
+
+#[test]
+fn committed_schema_matches_config_types() {
+    let schema = schemars::generate::SchemaSettings::draft2020_12()
+        .with(|settings| settings.contract = schemars::generate::Contract::Deserialize)
+        .into_generator()
+        .into_root_schema_for::<UserConfig>();
+    let generated = format!("{}\n", serde_json::to_string_pretty(&schema).unwrap());
+    assert_eq!(
+        include_str!("../usrcfg.schema.json"),
+        generated,
+        "usrcfg schema is stale; run cargo run --quiet --example generate_usrcfg_schema > usrcfg.schema.json"
+    );
+}
+
+#[test]
+fn schema_covers_nested_config_and_animation_types() {
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../usrcfg.schema.json")).unwrap();
+    assert!(schema["properties"]["images"].is_object());
+    assert!(schema["$defs"]["ImageConfig"]["required"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|v| v == "path"));
+    assert!(schema["$defs"]["SubAnimationConfig"]["properties"]["sweep_wedges"].is_object());
+    assert!(
+        schema["$defs"]["AnimationKind"]["oneOf"]
+            .to_string()
+            .contains("circular-sweep")
+            || schema["$defs"]["AnimationKind"]["enum"]
+                .to_string()
+                .contains("circular-sweep")
+    );
+}
+
+#[test]
+fn schema_describes_serde_aliases() {
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../usrcfg.schema.json")).unwrap();
+    for (object, canonical, alias) in [
+        (&schema, "effects", "global_effects"),
+        (
+            &schema["$defs"]["ImageConfig"],
+            "sub_animations",
+            "animations",
+        ),
+    ] {
+        assert!(object["properties"][alias].is_object());
+        assert_eq!(object["properties"][alias], object["properties"][canonical]);
+        assert!(object["allOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|constraint| {
+                constraint["not"]["required"] == serde_json::json!([canonical, alias])
+            }));
+    }
+    assert!(toml::from_str::<UserConfig>("[global_effects]\nblur = 2.0\n[[images]]\npath = 'a.png'\n[[images.animations]]\nstart = 0.0\nduration = 1.0\n").is_ok());
+    assert!(toml::from_str::<UserConfig>("[effects]\n[global_effects]\n").is_err());
+    assert!(toml::from_str::<UserConfig>(
+        "[[images]]\npath = 'a.png'\nsub_animations = []\nanimations = []\n"
+    )
+    .is_err());
+}

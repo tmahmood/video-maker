@@ -1,0 +1,768 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UserConfig",
+  "description": "Raw usrcfg document.",
+  "type": "object",
+  "properties": {
+    "effects": {
+      "description": "Effects applied to every image after that image's own\n`[images.effects]`. This is the top-level `[effects]` section.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EffectsConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "global_effects": {
+      "description": "Effects applied to every image after that image's own\n`[images.effects]`. This is the top-level `[effects]` section.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EffectsConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "images": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ImageConfig"
+      }
+    },
+    "output": {
+      "$ref": "#/$defs/OutputConfig",
+      "default": {}
+    },
+    "transition": {
+      "description": "Transitions between image slots. See [`TransitionConfig`].",
+      "$ref": "#/$defs/TransitionConfig"
+    }
+  },
+  "allOf": [
+    {
+      "not": {
+        "required": [
+          "effects",
+          "global_effects"
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "AnimationConfig": {
+      "description": "An entry or exit animation section.",
+      "type": "object",
+      "properties": {
+        "degrees": {
+          "description": "Rotation amount in degrees for `rotate`. The default is `12`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "direction": {
+          "description": "Direction for `slide`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Direction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "distance": {
+          "description": "Slide distance as a multiple of the amount needed to move the image\ncompletely off-screen. The default is `1.0`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "duration": {
+          "description": "Animation duration in seconds. Defaults to the application config.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "easing": {
+          "description": "Easing function. Defaults to the application config.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Easing"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scale": {
+          "description": "Alternate scale used by `zoom-in` and `zoom-out`. The default is `0.75`\nfor zoom-in and `1.35` for zoom-out.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "sweep_random_radius": {
+          "description": "Give a circular sweep a jagged, growing radial edge.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sweep_random_start": {
+          "description": "Randomize the starting angle of a circular sweep.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sweep_seed": {
+          "description": "Seed for reproducible circular sweep variations.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "sweep_sideways": {
+          "description": "Grow a jagged circular sweep edge sideways from one line.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sweep_wedges": {
+          "description": "Number of circular sweep wedges and sideways radial bands.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "type": {
+          "description": "Animation type. Defaults to the matching value in the application\nconfig.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimationKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "AnimationKind": {
+      "description": "Animation types. Used in `[images.entry]` and `[images.exit]`.",
+      "oneOf": [
+        {
+          "description": "Fade from/to transparent.",
+          "type": "string",
+          "const": "fade"
+        },
+        {
+          "description": "No animation.",
+          "type": "string",
+          "const": "none"
+        },
+        {
+          "description": "Move the image in from/out to one side.",
+          "type": "string",
+          "const": "slide"
+        },
+        {
+          "description": "Scale up from the configured scale while fading in; scale down on exit.",
+          "type": "string",
+          "const": "zoom-in"
+        },
+        {
+          "description": "Scale down from the configured scale while fading in; scale up on exit.",
+          "type": "string",
+          "const": "zoom-out"
+        },
+        {
+          "description": "Rotate in/out while fading.",
+          "type": "string",
+          "const": "rotate"
+        },
+        {
+          "description": "Reveal or hide the image with a clockwise circular sweep.",
+          "type": "string",
+          "const": "circular-sweep"
+        }
+      ]
+    },
+    "CrossfadeConfig": {
+      "description": "How a usrcfg enables the crossfade. Accepts both `true`/`false` and a\nduration in seconds so that `crossfade = true` is enough for the common case.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number",
+          "format": "double"
+        }
+      ]
+    },
+    "Direction": {
+      "description": "Direction used by the `slide` animation. For an entry it is the side the\nimage comes from; for an exit it is the side the image leaves towards.",
+      "type": "string",
+      "enum": [
+        "left",
+        "right",
+        "up",
+        "down"
+      ]
+    },
+    "Easing": {
+      "description": "Easing function used by an animation. The default is\n`ease-in-out-cubic`.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "ease-in-out-cubic"
+          ]
+        },
+        {
+          "description": "Linear interpolation.",
+          "type": "string",
+          "const": "linear"
+        },
+        {
+          "description": "Sine ease in.",
+          "type": "string",
+          "const": "ease-in-sine"
+        },
+        {
+          "description": "Sine ease out.",
+          "type": "string",
+          "const": "ease-out-sine"
+        },
+        {
+          "description": "Sine ease in and out.",
+          "type": "string",
+          "const": "ease-in-out-sine"
+        },
+        {
+          "description": "Quadratic ease in.",
+          "type": "string",
+          "const": "ease-in-quad"
+        },
+        {
+          "description": "Quadratic ease out.",
+          "type": "string",
+          "const": "ease-out-quad"
+        },
+        {
+          "description": "Quadratic ease in and out.",
+          "type": "string",
+          "const": "ease-in-out-quad"
+        },
+        {
+          "description": "Cubic ease in.",
+          "type": "string",
+          "const": "ease-in-cubic"
+        },
+        {
+          "description": "Cubic ease out.",
+          "type": "string",
+          "const": "ease-out-cubic"
+        },
+        {
+          "description": "Quartic ease in.",
+          "type": "string",
+          "const": "ease-in-quart"
+        },
+        {
+          "description": "Quartic ease out.",
+          "type": "string",
+          "const": "ease-out-quart"
+        },
+        {
+          "description": "Quartic ease in and out.",
+          "type": "string",
+          "const": "ease-in-out-quart"
+        },
+        {
+          "description": "Quintic ease in.",
+          "type": "string",
+          "const": "ease-in-quint"
+        },
+        {
+          "description": "Quintic ease out.",
+          "type": "string",
+          "const": "ease-out-quint"
+        },
+        {
+          "description": "Quintic ease in and out.",
+          "type": "string",
+          "const": "ease-in-out-quint"
+        },
+        {
+          "description": "Exponential ease in.",
+          "type": "string",
+          "const": "ease-in-expo"
+        },
+        {
+          "description": "Exponential ease out.",
+          "type": "string",
+          "const": "ease-out-expo"
+        },
+        {
+          "description": "Exponential ease in and out.",
+          "type": "string",
+          "const": "ease-in-out-expo"
+        },
+        {
+          "description": "Circular ease in.",
+          "type": "string",
+          "const": "ease-in-circ"
+        },
+        {
+          "description": "Circular ease out.",
+          "type": "string",
+          "const": "ease-out-circ"
+        },
+        {
+          "description": "Circular ease in and out.",
+          "type": "string",
+          "const": "ease-in-out-circ"
+        },
+        {
+          "description": "Back ease in (overshoots).",
+          "type": "string",
+          "const": "ease-in-back"
+        },
+        {
+          "description": "Back ease out (overshoots).",
+          "type": "string",
+          "const": "ease-out-back"
+        },
+        {
+          "description": "Back ease in and out.",
+          "type": "string",
+          "const": "ease-in-out-back"
+        },
+        {
+          "description": "Elastic ease in.",
+          "type": "string",
+          "const": "ease-in-elastic"
+        },
+        {
+          "description": "Elastic ease out.",
+          "type": "string",
+          "const": "ease-out-elastic"
+        },
+        {
+          "description": "Elastic ease in and out.",
+          "type": "string",
+          "const": "ease-in-out-elastic"
+        },
+        {
+          "description": "Bounce ease in.",
+          "type": "string",
+          "const": "ease-in-bounce"
+        },
+        {
+          "description": "Bounce ease out.",
+          "type": "string",
+          "const": "ease-out-bounce"
+        },
+        {
+          "description": "Bounce ease in and out.",
+          "type": "string",
+          "const": "ease-in-out-bounce"
+        }
+      ]
+    },
+    "EffectsConfig": {
+      "description": "Static effects applied to an image before it is animated.",
+      "type": "object",
+      "properties": {
+        "blur": {
+          "description": "Gaussian blur sigma in pixels.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "brightness": {
+          "description": "Additive brightness adjustment in `-1.0..=1.0`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "contrast": {
+          "description": "Contrast multiplier in `0.0..=3.0`, where `1.0` is unchanged.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "grayscale": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "saturation": {
+          "description": "Saturation multiplier in `0.0..=3.0`, where `1.0` is unchanged.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "sepia": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "vignette": {
+          "description": "Vignette strength in `0.0..=1.0`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        }
+      }
+    },
+    "Fit": {
+      "description": "How an image is fitted into the canvas.",
+      "oneOf": [
+        {
+          "description": "Scale the image so it fits entirely on the canvas, preserving aspect\nratio. The image is centred.",
+          "type": "string",
+          "const": "contain"
+        },
+        {
+          "description": "Scale the image so it fills the canvas, preserving aspect ratio, and\ncrop the overflow.",
+          "type": "string",
+          "const": "cover"
+        },
+        {
+          "description": "Stretch the image to exactly the canvas size, ignoring aspect ratio.",
+          "type": "string",
+          "const": "stretch"
+        }
+      ]
+    },
+    "ImageConfig": {
+      "description": "One image and its animation sections.",
+      "type": "object",
+      "properties": {
+        "animations": {
+          "description": "Additional animations timed from the start of this image.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SubAnimationConfig"
+          }
+        },
+        "duration": {
+          "description": "How long the image is visible, in seconds.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "effects": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EffectsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "entry": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimationConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "exit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimationConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Fit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "path": {
+          "description": "Image path. Relative paths are resolved against the usrcfg directory.",
+          "type": "string"
+        },
+        "sub_animations": {
+          "description": "Additional animations timed from the start of this image.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SubAnimationConfig"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "not": {
+            "required": [
+              "sub_animations",
+              "animations"
+            ]
+          }
+        }
+      ],
+      "required": [
+        "path"
+      ]
+    },
+    "OutputConfig": {
+      "description": "Optional overrides for the video output.",
+      "type": "object",
+      "properties": {
+        "background": {
+          "description": "Canvas colour behind the images, in any CSS colour format.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fps": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "height": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "path": {
+          "description": "Output file. Relative paths are resolved against the usrcfg directory.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "width": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        }
+      }
+    },
+    "SubAnimationConfig": {
+      "description": "One additional animation inside an image section, timed from that image's\nstart.",
+      "type": "object",
+      "properties": {
+        "degrees": {
+          "description": "Rotation amount in degrees for `rotate`. The default is `12`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "direction": {
+          "description": "Direction for `slide`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Direction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "distance": {
+          "description": "Slide distance as a multiple of the amount needed to move the image\ncompletely off-screen. The default is `1.0`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "duration": {
+          "description": "Animation duration in seconds. Defaults to the application config.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "easing": {
+          "description": "Easing function. Defaults to the application config.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Easing"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mode": {
+          "description": "How the animation behaves during and after its window.",
+          "$ref": "#/$defs/SubAnimationMode",
+          "default": "pulse"
+        },
+        "scale": {
+          "description": "Alternate scale used by `zoom-in` and `zoom-out`. The default is `0.75`\nfor zoom-in and `1.35` for zoom-out.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "start": {
+          "description": "Start time in seconds, relative to the start of this image.",
+          "type": "number",
+          "format": "double"
+        },
+        "sweep_random_radius": {
+          "description": "Give a circular sweep a jagged, growing radial edge.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sweep_random_start": {
+          "description": "Randomize the starting angle of a circular sweep.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sweep_seed": {
+          "description": "Seed for reproducible circular sweep variations.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "sweep_sideways": {
+          "description": "Grow a jagged circular sweep edge sideways from one line.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sweep_wedges": {
+          "description": "Number of circular sweep wedges and sideways radial bands.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "type": {
+          "description": "Animation type. Defaults to the matching value in the application\nconfig.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimationKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "start"
+      ]
+    },
+    "SubAnimationMode": {
+      "description": "How a sub-animation behaves over its time window.",
+      "oneOf": [
+        {
+          "description": "Animate from the normal state to the effect and back to normal. This is\nan emphasis-style pulse and the default.",
+          "type": "string",
+          "const": "pulse"
+        },
+        {
+          "description": "Start from the animation's start state and settle into the normal state\nduring the window, like an entry animation.",
+          "type": "string",
+          "const": "in"
+        },
+        {
+          "description": "Animate from the normal state to the animation's end state and hold it\nfor the rest of the image.",
+          "type": "string",
+          "const": "out"
+        }
+      ]
+    },
+    "TransitionConfig": {
+      "description": "Transition settings between image slots.",
+      "type": "object",
+      "properties": {
+        "crossfade": {
+          "description": "Enable a crossfade between adjacent images, or set its duration in\nseconds. `true` uses the application's default duration, a number sets\nthe duration explicitly, and `false`/`0` disables it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CrossfadeConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "easing": {
+          "description": "Easing applied to the crossfade blend. Defaults to the app config.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Easing"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

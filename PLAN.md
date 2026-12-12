@@ -152,6 +152,21 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
 - **Design:** `sweep_sideways` grows seeded radial bands sideways from one line; `sweep_random_radius` independently controls random outward lengths, and both can be combined.
 - **Verification:** 58 unit tests, 12 integration tests and 1 doctest pass; formatting, clippy and diff checks pass.
 
+### CR-011 — User configuration schema
+
+- **Status:** done (`feature/usrcfg-schema`; uncommitted, merge pending authorization).
+- **Request:** generate a schema for `usrcfg` and keep it current as configuration changes.
+- **Design:** derive JSON Schema from Serde configuration types, provide a regeneration command, and fail a test if the checked-in schema drifts.
+- **Verification:** 58 unit tests, 12 render integration tests, 2 schema tests and 1 doctest pass; formatting, Clippy and diff checks pass.
+- **Limitation:** semantic validation remains in the application.
+
+### CR-012 — Include Serde aliases in user configuration schema
+
+- **Status:** done (`feature/usrcfg-schema-aliases`; uncommitted, merge pending authorization).
+- **Request:** include Serde aliases in the generated user configuration schema.
+- **Design:** describe `global_effects` and `animations` with the same schemas as their canonical names, and reject duplicate names; update schema transforms when aliases change.
+- **Verification:** schema regression tests cover aliases, duplicate names, and synchronization.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
