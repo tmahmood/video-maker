@@ -85,6 +85,247 @@ fn renders_a_video_from_a_usrcfg() {
 }
 
 #[test]
+fn configured_wedges_change_sweep_rendering() {
+    let dir = tempfile::tempdir().unwrap();
+    make_image(&dir.path().join("a.png"), [255, 0, 0]);
+    let path = dir.path().join("usrcfg.toml");
+    let render = |wedges, time| {
+        let config = format!(
+            r##"
+            [output]
+            width = 80
+            height = 60
+            background = "#000000"
+            [[images]]
+            path = "a.png"
+            duration = 2.0
+            fit = "stretch"
+            [images.entry]
+            type = "circular-sweep"
+            duration = 1.0
+            easing = "linear"
+            sweep_sideways = true
+            sweep_wedges = {wedges}
+            [images.exit]
+            type = "none"
+        "##
+        );
+        std::fs::write(&path, config).unwrap();
+        let config = animation_builder::UserConfig::load(&path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, time)
+            .unwrap()
+    };
+    assert_ne!(render(3, 0.5), render(8, 0.5));
+    assert_eq!(render(3, 0.0), render(8, 0.0));
+    assert_eq!(render(3, 1.0), render(8, 1.0));
+}
+
+#[test]
+fn sideways_sweep_reveals_from_a_single_line() {
+    let dir = tempfile::tempdir().unwrap();
+    make_image(&dir.path().join("a.png"), [255, 0, 0]);
+    let path = dir.path().join("usrcfg.toml");
+    let render = |sideways: bool, time| {
+        let config = format!(
+            r##"
+            [output]
+            width = 80
+            height = 60
+            background = "#000000"
+            [[images]]
+            path = "a.png"
+            duration = 2.0
+            fit = "stretch"
+            [images.entry]
+            type = "circular-sweep"
+            duration = 1.0
+            easing = "linear"
+            sweep_sideways = {sideways}
+            [images.exit]
+            type = "none"
+        "##
+        );
+        std::fs::write(&path, config).unwrap();
+        let config = animation_builder::UserConfig::load(&path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, time)
+            .unwrap()
+    };
+    let sideways = render(true, 0.25);
+    let normal = render(false, 0.25);
+    assert_ne!(sideways, normal);
+    assert!(sideways
+        .enumerate_pixels()
+        .any(|(x, y, p)| x >= 40 && y < 30 && p.0[0] == 255));
+    assert!(sideways
+        .enumerate_pixels()
+        .all(|(x, y, p)| x >= 40 || y < 30 || p.0[0] == 0));
+    assert!(normal
+        .enumerate_pixels()
+        .all(|(x, y, p)| x >= 40 || y < 30 || p.0[0] == 0));
+    assert!(render(true, 0.0).pixels().all(|p| p.0[0] == 0));
+    assert!(render(true, 1.0).pixels().all(|p| p.0[0] == 255));
+}
+
+#[test]
+fn circular_sweep_exit_separates_wedges() {
+    let dir = tempfile::tempdir().unwrap();
+    make_image(&dir.path().join("a.png"), [255, 0, 0]);
+    let path = dir.path().join("usrcfg.toml");
+    std::fs::write(
+        &path,
+        r##"
+        [output]
+        width = 120
+        height = 90
+        background = "#000000"
+        [[images]]
+        path = "a.png"
+        duration = 2.0
+        fit = "stretch"
+        [images.entry]
+        type = "none"
+        [images.exit]
+        type = "circular-sweep"
+        duration = 1.0
+        easing = "linear"
+        sweep_random_start = false
+    "##,
+    )
+    .unwrap();
+    let config = animation_builder::UserConfig::load(&path).unwrap();
+    let engine = Engine::with_defaults();
+    let frame = |time| engine.preview_frame(&config, &path, 0, time).unwrap();
+    assert_eq!(frame(1.0).get_pixel(79, 25).0[0], 255);
+    let middle = frame(1.5);
+    assert_eq!(middle.get_pixel(79, 25).0[0], 0);
+    assert_eq!(middle.get_pixel(80, 28).0[0], 255);
+    assert!(frame(2.0).pixels().all(|pixel| pixel.0[0] == 0));
+}
+
+#[test]
+fn circular_sweep_exit_uses_random_angle_by_default() {
+    let dir = tempfile::tempdir().unwrap();
+    make_image(&dir.path().join("a.png"), [255, 0, 0]);
+    let path = dir.path().join("usrcfg.toml");
+    let render = |option: &str, seed: u64, time| {
+        let config = format!(
+            r##"
+            [output]
+            width = 80
+            height = 60
+            background = "#000000"
+            [[images]]
+            path = "a.png"
+            duration = 2.0
+            fit = "stretch"
+            [images.entry]
+            type = "none"
+            [images.exit]
+            type = "circular-sweep"
+            duration = 1.0
+            easing = "linear"
+            sweep_seed = {seed}
+            {option}
+        "##
+        );
+        std::fs::write(&path, config).unwrap();
+        let config = animation_builder::UserConfig::load(&path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, time)
+            .unwrap()
+    };
+    let middle = render("", 42, 1.5);
+    assert_eq!(middle, render("sweep_random_start = true", 42, 1.5));
+    assert_ne!(middle, render("sweep_random_start = false", 42, 1.5));
+    assert_ne!(middle, render("", 43, 1.5));
+    assert_eq!(middle, render("", 42, 1.5));
+    assert!(render("", 42, 1.0).pixels().all(|p| p.0[0] == 255));
+    assert!(render("", 42, 2.0).pixels().all(|p| p.0[0] == 0));
+}
+
+#[test]
+fn random_circular_sweep_is_reproducible_and_completes() {
+    let dir = tempfile::tempdir().unwrap();
+    make_image(&dir.path().join("a.png"), [255, 0, 0]);
+    let path = dir.path().join("usrcfg.toml");
+    let make_config = |seed| {
+        format!(
+            r##"
+        [output]
+        width = 80
+        height = 60
+        background = "#000000"
+        [[images]]
+        path = "a.png"
+        duration = 2.0
+        fit = "stretch"
+        [images.entry]
+        type = "circular-sweep"
+        duration = 1.0
+        easing = "linear"
+        sweep_random_start = true
+        sweep_random_radius = true
+        sweep_seed = {seed}
+        [images.exit]
+        type = "none"
+    "##
+        )
+    };
+    std::fs::write(&path, make_config(42)).unwrap();
+    let config = animation_builder::UserConfig::load(&path).unwrap();
+    let engine = Engine::with_defaults();
+    let preview = |config: &animation_builder::UserConfig, time| {
+        engine.preview_frame(config, &path, 0, time).unwrap()
+    };
+    let middle = preview(&config, 0.3);
+    assert_eq!(middle, preview(&config, 0.3));
+    assert!(preview(&config, 0.0).pixels().all(|p| p.0[0] == 0));
+    assert!(preview(&config, 1.0).pixels().all(|p| p.0[0] == 255));
+    std::fs::write(&path, make_config(43)).unwrap();
+    let different = animation_builder::UserConfig::load(&path).unwrap();
+    assert_ne!(middle, preview(&different, 0.3));
+}
+
+#[test]
+fn circular_sweep_reveals_the_image_clockwise() {
+    let dir = tempfile::tempdir().unwrap();
+    make_image(&dir.path().join("a.png"), [255, 0, 0]);
+    let usrcfg = r##"
+        [output]
+        width = 80
+        height = 60
+        background = "#000000"
+
+        [[images]]
+        path = "a.png"
+        duration = 2.0
+        fit = "stretch"
+
+        [images.entry]
+        type = "circular-sweep"
+        duration = 1.0
+        easing = "linear"
+
+        [images.exit]
+        type = "none"
+    "##;
+    let path = dir.path().join("usrcfg.toml");
+    std::fs::write(&path, usrcfg).unwrap();
+    let config = animation_builder::UserConfig::load(&path).unwrap();
+    let engine = Engine::with_defaults();
+    let start = engine.preview_frame(&config, &path, 0, 0.0).unwrap();
+    let quarter = engine.preview_frame(&config, &path, 0, 0.25).unwrap();
+    let complete = engine.preview_frame(&config, &path, 0, 1.0).unwrap();
+    assert_eq!(start.get_pixel(60, 10).0[0], 0);
+    assert_eq!(quarter.get_pixel(60, 10).0[0], 255);
+    assert_eq!(quarter.get_pixel(60, 50).0[0], 0);
+    assert_eq!(complete.get_pixel(0, 0).0[0], 255);
+    assert_eq!(complete.get_pixel(79, 59).0[0], 255);
+}
+
+#[test]
 fn sub_animation_pulse_fades_at_its_start_time_relative_to_the_image() {
     let dir = tempfile::tempdir().unwrap();
     make_image(&dir.path().join("a.png"), [255, 0, 0]);

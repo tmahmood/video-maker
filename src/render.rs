@@ -333,7 +333,7 @@ pub fn render_frame(
         .pixels_mut()
         .for_each(|pixel| *pixel = output.background);
 
-    if state.opacity <= 0.0 {
+    if state.opacity <= 0.0 || state.circular_sweep <= 0.0 {
         return;
     }
 
@@ -375,15 +375,24 @@ pub fn render_frame(
     let x = (centre_x - image_width / 2.0).round() as i64;
     let y = (centre_y - image_height / 2.0).round() as i64;
 
-    composite(canvas, transformed, x, y, state.opacity as f32);
+    composite(canvas, transformed, x, y, state.opacity as f32, state);
 }
 
 /// Alpha-composite `image` onto `canvas` at `(x, y)` with an extra opacity
 /// multiplier. The loop operates directly on the raw buffers and is
 /// parallelised by destination row.
-fn composite(canvas: &mut RgbaImage, image: &RgbaImage, x: i64, y: i64, opacity: f32) {
+fn composite(
+    canvas: &mut RgbaImage,
+    image: &RgbaImage,
+    x: i64,
+    y: i64,
+    opacity: f32,
+    state: &AnimationState,
+) {
+    let sweep_segments = f64::from(state.sweep_wedges.max(1));
+    let sweep = state.circular_sweep;
     let opacity = opacity.clamp(0.0, 1.0);
-    if opacity <= 0.0 || image.width() == 0 || image.height() == 0 {
+    if opacity <= 0.0 || sweep <= 0.0 || image.width() == 0 || image.height() == 0 {
         return;
     }
 
@@ -405,6 +414,12 @@ fn composite(canvas: &mut RgbaImage, image: &RgbaImage, x: i64, y: i64, opacity:
     let canvas_row_bytes = canvas_width as usize * 4;
     let image_row_bytes = image_width as usize * 4;
     let source = image.as_raw();
+    let start_angle = if state.sweep_random_start {
+        random_fraction(state.sweep_seed) * std::f64::consts::TAU
+    } else {
+        0.0
+    };
+    let max_radius = (image_width as f64 / 2.0).hypot(image_height as f64 / 2.0);
 
     canvas
         .as_mut()
@@ -423,9 +438,44 @@ fn composite(canvas: &mut RgbaImage, image: &RgbaImage, x: i64, y: i64, opacity:
             let (source_pixels, _) = source_row.as_chunks::<4>();
             let (destination_pixels, _) = destination_row.as_chunks_mut::<4>();
 
-            for (source_pixel, destination_pixel) in
-                source_pixels.iter().zip(destination_pixels.iter_mut())
+            for (column, (source_pixel, destination_pixel)) in source_pixels
+                .iter()
+                .zip(destination_pixels.iter_mut())
+                .enumerate()
             {
+                if sweep < 1.0 {
+                    let dx = (source_x + column) as f64 + 0.5 - image_width as f64 / 2.0;
+                    let dy = source_y as f64 + 0.5 - image_height as f64 / 2.0;
+                    let absolute_angle = dx.atan2(-dy).rem_euclid(std::f64::consts::TAU);
+                    let angle = (absolute_angle - start_angle).rem_euclid(std::f64::consts::TAU);
+                    let segment_position = angle / std::f64::consts::TAU * sweep_segments;
+                    let segment_fraction = segment_position.fract();
+                    let sector = (absolute_angle / std::f64::consts::TAU * sweep_segments) as u64;
+                    let factor = if state.sweep_random_radius {
+                        0.5 + 0.5 * random_fraction(state.sweep_seed.wrapping_add(sector))
+                    } else {
+                        1.0
+                    };
+                    if if state.sweep_sideways {
+                        let band = (dx.hypot(dy) / max_radius * sweep_segments) as u64;
+                        let rate = 0.6 + 0.4 * random_fraction(state.sweep_seed.wrapping_add(band));
+                        angle > (sweep / rate).min(1.0) * std::f64::consts::TAU
+                    } else {
+                        angle > sweep * std::f64::consts::TAU
+                    } {
+                        continue;
+                    }
+                    if state.sweep_exit
+                        && segment_fraction.min(1.0 - segment_fraction) < 0.1 * (1.0 - sweep)
+                    {
+                        continue;
+                    }
+                    if state.sweep_random_radius
+                        && dx.hypot(dy) > max_radius * (sweep / factor).min(1.0)
+                    {
+                        continue;
+                    }
+                }
                 let source_alpha = source_pixel[3] as f32 / 255.0 * opacity;
                 if source_alpha <= 0.0 {
                     continue;
@@ -461,6 +511,13 @@ fn composite(canvas: &mut RgbaImage, image: &RgbaImage, x: i64, y: i64, opacity:
                 destination_pixel[3] = (output_alpha * 255.0).round().clamp(0.0, 255.0) as u8;
             }
         });
+}
+
+fn random_fraction(seed: u64) -> f64 {
+    let mut value = seed.wrapping_add(0x9e3779b97f4a7c15);
+    value = (value ^ (value >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    value = (value ^ (value >> 27)).wrapping_mul(0x94d049bb133111eb);
+    ((value ^ (value >> 31)) >> 11) as f64 / (1u64 << 53) as f64
 }
 
 /// Render a plan without writing a video. Useful for previewing a single frame
@@ -505,6 +562,236 @@ mod tests {
 
     fn image(width: u32, height: u32, color: Rgba<u8>) -> RgbaImage {
         RgbaImage::from_pixel(width, height, color)
+    }
+
+    #[test]
+    fn sideways_sweep_starts_at_one_line_and_has_a_jagged_front() {
+        let background = Rgba([0, 0, 0, 0]);
+        let source = image(101, 101, Rgba([255, 255, 255, 255]));
+        let mut canvas = image(101, 101, background);
+        let state = AnimationState {
+            circular_sweep: 0.1,
+            sweep_sideways: true,
+            ..AnimationState::default()
+        };
+        composite(&mut canvas, &source, 0, 0, 1.0, &state);
+        for radius in [20.0, 35.0, 45.0] {
+            for (angle, visible) in [(0.1_f64, true), (3.0_f64, false)] {
+                let x = (50.0 + radius * angle.sin()).round() as u32;
+                let y = (50.0 - radius * angle.cos()).round() as u32;
+                assert_eq!(*canvas.get_pixel(x, y) != background, visible);
+            }
+        }
+        stateful_jagged_front(&source, background);
+    }
+
+    fn stateful_jagged_front(source: &RgbaImage, background: Rgba<u8>) {
+        let mut canvas = image(101, 101, background);
+        let state = AnimationState {
+            circular_sweep: 0.3,
+            sweep_sideways: true,
+            sweep_seed: 3,
+            ..AnimationState::default()
+        };
+        composite(&mut canvas, source, 0, 0, 1.0, &state);
+        assert!((0..360).any(|degree| {
+            let angle = f64::from(degree).to_radians();
+            let pixel = |radius: f64| {
+                let x = (50.0 + radius * angle.sin()).round() as u32;
+                let y = (50.0 - radius * angle.cos()).round() as u32;
+                *canvas.get_pixel(x, y) != background
+            };
+            pixel(20.0) != pixel(45.0)
+        }));
+    }
+
+    #[test]
+    fn sideways_sweep_is_seeded_monotonic_and_keeps_exit_gaps() {
+        let background = Rgba([0, 0, 0, 0]);
+        let source = image(101, 101, Rgba([255, 255, 255, 255]));
+        let render = |progress, seed, random_start, random_radius, exit| {
+            let mut canvas = image(101, 101, background);
+            let state = AnimationState {
+                circular_sweep: progress,
+                sweep_sideways: true,
+                sweep_random_start: random_start,
+                sweep_random_radius: random_radius,
+                sweep_seed: seed,
+                sweep_exit: exit,
+                ..AnimationState::default()
+            };
+            composite(&mut canvas, &source, 0, 0, 1.0, &state);
+            canvas
+        };
+        for start in [false, true] {
+            for radius in [false, true] {
+                for exit in [false, true] {
+                    assert_eq!(
+                        render(0.0, 3, start, radius, exit),
+                        image(101, 101, background)
+                    );
+                    assert_eq!(render(1.0, 3, start, radius, exit), source);
+                    let mut previous = render(0.0, 3, start, radius, exit);
+                    for step in 1..=20 {
+                        let next = render(step as f64 / 20.0, 3, start, radius, exit);
+                        assert!(previous
+                            .pixels()
+                            .zip(next.pixels())
+                            .all(|(a, b)| *a == background || a == b));
+                        previous = next;
+                    }
+                }
+                if start || radius {
+                    assert_eq!(
+                        render(0.4, 3, start, radius, false),
+                        render(0.4, 3, start, radius, false)
+                    );
+                    assert_ne!(
+                        render(0.4, 3, start, radius, false),
+                        render(0.4, 4, start, radius, false)
+                    );
+                }
+            }
+        }
+        assert_ne!(
+            render(0.35, 3, false, false, false),
+            render(0.35, 3, false, true, false)
+        );
+        assert_ne!(
+            render(0.35, 3, false, false, false),
+            render(0.35, 4, false, false, false)
+        );
+        let entry = render(0.9, 3, false, false, false);
+        let exit = render(0.9, 3, false, false, true);
+        assert_ne!(entry, exit);
+        assert_eq!(*entry.get_pixel(50, 5), *source.get_pixel(50, 5));
+        assert_eq!(*exit.get_pixel(50, 5), background);
+    }
+
+    #[test]
+    fn circular_sweep_is_clockwise_and_reaches_rectangular_corners() {
+        let background = Rgba([0, 0, 0, 0]);
+        let foreground = Rgba([200, 30, 10, 255]);
+        let source = image(9, 5, foreground);
+        for (sweep, visible) in [
+            (0.0, [false, false, false, false]),
+            (0.25, [true, false, false, false]),
+            (0.5, [true, true, false, false]),
+            (0.75, [true, true, true, false]),
+            (1.0, [true, true, true, true]),
+        ] {
+            let mut canvas = image(9, 5, background);
+            let state = AnimationState {
+                circular_sweep: sweep,
+                ..AnimationState::default()
+            };
+            composite(&mut canvas, &source, 0, 0, 1.0, &state);
+            for ((x, y), visible) in [(8, 0), (8, 4), (0, 4), (0, 0)].into_iter().zip(visible) {
+                assert_eq!(
+                    *canvas.get_pixel(x, y),
+                    if visible { foreground } else { background }
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn circular_sweep_preserves_alpha_clipping_and_transforms_deterministically() {
+        let output = ResolvedOutput {
+            path: "out.mp4".into(),
+            width: 11,
+            height: 9,
+            fps: 30,
+            background: Rgba([20, 40, 60, 100]),
+        };
+        let base = image(8, 6, Rgba([200, 100, 50, 128]));
+        let mut state = AnimationState {
+            opacity: 0.6,
+            scale: 1.3,
+            rotation_deg: 23.0,
+            offset_x: 0.25,
+            circular_sweep: 0.5,
+            ..AnimationState::default()
+        };
+        let mut partial = image(11, 9, output.background);
+        render_frame(&mut partial, &base, &state, &output);
+        let mut repeat = partial.clone();
+        render_frame(&mut repeat, &base, &state, &output);
+        assert_eq!(partial, repeat);
+        state.circular_sweep = 1.0;
+        let mut full = partial.clone();
+        render_frame(&mut full, &base, &state, &output);
+        assert!(partial.pixels().any(|p| *p != output.background));
+        assert!(partial.pixels().zip(full.pixels()).any(|(p, f)| p != f));
+        for (p, f) in partial.pixels().zip(full.pixels()) {
+            assert!(*p == output.background || p == f);
+        }
+    }
+
+    #[test]
+    fn random_sweep_is_seeded_monotonic_and_reaches_endpoints() {
+        let background = Rgba([0, 0, 0, 0]);
+        let source = image(81, 57, Rgba([255, 255, 255, 255]));
+        let render = |progress, seed, start, radius| {
+            let mut canvas = image(81, 57, background);
+            let state = AnimationState {
+                circular_sweep: progress,
+                sweep_random_start: start,
+                sweep_random_radius: radius,
+                sweep_seed: seed,
+                ..AnimationState::default()
+            };
+            composite(&mut canvas, &source, 0, 0, 1.0, &state);
+            canvas
+        };
+        for (start, radius) in [(true, false), (false, true), (true, true)] {
+            assert_eq!(render(0.0, 3, start, radius), image(81, 57, background));
+            assert_eq!(render(1.0, 3, start, radius), source);
+            assert_eq!(
+                render(0.45, 3, start, radius),
+                render(0.45, 3, start, radius)
+            );
+            assert_ne!(
+                render(0.45, 3, start, radius),
+                render(0.45, 4, start, radius)
+            );
+            let mut previous = render(0.0, 3, start, radius);
+            for step in 1..=20 {
+                let next = render(step as f64 / 20.0, 3, start, radius);
+                assert!(previous
+                    .pixels()
+                    .zip(next.pixels())
+                    .all(|(a, b)| *a == background || a == b));
+                previous = next;
+            }
+        }
+    }
+
+    #[test]
+    fn separated_exit_is_monotonic_with_random_variations() {
+        let source = image(81, 57, Rgba([255, 255, 255, 255]));
+        let background = Rgba([0, 0, 0, 0]);
+        for random_radius in [false, true] {
+            let mut previous = source.clone();
+            for step in 0..=20 {
+                let mut next = image(81, 57, background);
+                let state = AnimationState {
+                    circular_sweep: 1.0 - step as f64 / 20.0,
+                    sweep_random_start: true,
+                    sweep_random_radius: random_radius,
+                    sweep_seed: 42,
+                    sweep_exit: true,
+                    ..AnimationState::default()
+                };
+                composite(&mut next, &source, 0, 0, 1.0, &state);
+                assert!(previous
+                    .pixels()
+                    .zip(next.pixels())
+                    .all(|(a, b)| *b == background || a == b));
+                previous = next;
+            }
+            assert_eq!(previous, image(81, 57, background));
+        }
     }
 
     #[test]

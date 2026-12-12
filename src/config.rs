@@ -184,6 +184,21 @@ pub struct AnimationConfig {
     /// completely off-screen. The default is `1.0`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub distance: Option<f32>,
+    /// Randomize the starting angle of a circular sweep.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sweep_random_start: Option<bool>,
+    /// Give a circular sweep a jagged, growing radial edge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sweep_random_radius: Option<bool>,
+    /// Grow a jagged circular sweep edge sideways from one line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sweep_sideways: Option<bool>,
+    /// Number of circular sweep wedges and sideways radial bands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sweep_wedges: Option<u32>,
+    /// Seed for reproducible circular sweep variations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sweep_seed: Option<u64>,
 }
 
 /// One additional animation inside an image section, timed from that image's
@@ -241,6 +256,8 @@ pub enum AnimationKind {
     ZoomOut,
     /// Rotate in/out while fading.
     Rotate,
+    /// Reveal or hide the image with a clockwise circular sweep.
+    CircularSweep,
 }
 
 /// Direction used by the `slide` animation. For an entry it is the side the
@@ -375,6 +392,11 @@ pub struct ResolvedAnimation {
     pub scale: f32,
     pub degrees: f32,
     pub distance: f32,
+    pub sweep_random_start: bool,
+    pub sweep_random_radius: bool,
+    pub sweep_sideways: bool,
+    pub sweep_wedges: u32,
+    pub sweep_seed: u64,
 }
 
 impl ResolvedAnimation {
@@ -670,13 +692,20 @@ impl UserConfig {
                 duration,
                 &format!("{label} entry"),
             )?;
-            let exit = resolve_animation(
+            let mut exit = resolve_animation(
                 image.exit.as_ref(),
                 app.defaults.exit,
                 app,
                 duration,
                 &format!("{label} exit"),
             )?;
+            if exit.kind == AnimationKind::CircularSweep {
+                exit.sweep_random_start = image
+                    .exit
+                    .as_ref()
+                    .and_then(|config| config.sweep_random_start)
+                    .unwrap_or(true);
+            }
 
             if entry.is_active() && exit.is_active() && entry.duration + exit.duration > duration {
                 tracing::warn!(
@@ -867,13 +896,18 @@ impl UserConfig {
 #
 # Optional animation sections (one per image):
 #   [images.entry] / [images.exit]
-#   type      = \"none\" | \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\"
+#   type      = \"none\" | \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\"
 #   duration  = seconds
 #   easing    = \"linear\" | \"ease-in-out-cubic\" | \"ease-out-back\" | ...
 #   direction = \"left\" | \"right\" | \"up\" | \"down\"   (slide only)
 #   scale     = 0.75                                  (zoom only)
 #   degrees   = 12                                    (rotate only)
 #   distance  = 1.0                                   (slide only)
+#   sweep_random_start = true                         (circular-sweep only)
+#   sweep_random_radius = true                        (circular-sweep only)
+#   sweep_sideways = true                             (circular-sweep only)
+#   sweep_wedges = 8                                  (positive integer)
+#   sweep_seed = 42                                   (optional reproducible seed)
 #
 # Optional sub-animations (repeatable, start is relative to this image):
 #   [[images.sub_animations]]
@@ -1030,6 +1064,11 @@ fn resolve_animation(
         bail!("{label}: slide distance must not exceed 10.0");
     }
 
+    let sweep_wedges = config.and_then(|c| c.sweep_wedges).unwrap_or(8);
+    if sweep_wedges == 0 {
+        bail!("{label}: sweep_wedges must be greater than zero");
+    }
+
     Ok(ResolvedAnimation {
         kind,
         duration,
@@ -1038,6 +1077,15 @@ fn resolve_animation(
         scale,
         degrees,
         distance,
+        sweep_random_start: config.and_then(|c| c.sweep_random_start).unwrap_or(false),
+        sweep_random_radius: config.and_then(|c| c.sweep_random_radius).unwrap_or(false),
+        sweep_sideways: config.and_then(|c| c.sweep_sideways).unwrap_or(false),
+        sweep_wedges,
+        sweep_seed: config.and_then(|c| c.sweep_seed).unwrap_or_else(|| {
+            label.bytes().fold(0xcbf29ce484222325u64, |hash, byte| {
+                (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
+            })
+        }),
     })
 }
 
@@ -1644,6 +1692,28 @@ mod tests {
         assert_eq!(resolved.slot_start_frames(), vec![0, 8, 13]);
         assert_eq!(resolved.total_frames(), 14);
         assert_eq!(resolved.total_duration_seconds(), 1.4);
+    }
+
+    #[test]
+    fn sweep_wedge_count_defaults_and_validation() {
+        let resolve = |text| {
+            let config: AnimationConfig = parse_toml(text).unwrap();
+            resolve_animation(
+                Some(&config),
+                AnimationKind::CircularSweep,
+                &app(),
+                2.0,
+                "entry",
+            )
+        };
+        assert_eq!(resolve("").unwrap().sweep_wedges, 8);
+        assert_eq!(resolve("sweep_wedges = 1").unwrap().sweep_wedges, 1);
+        assert_eq!(resolve("sweep_wedges = 13").unwrap().sweep_wedges, 13);
+        assert!(resolve("sweep_wedges = 0")
+            .unwrap_err()
+            .to_string()
+            .contains("sweep_wedges"));
+        assert!(parse_toml::<AnimationConfig>("sweep_wedges = -1").is_err());
     }
 
     #[test]

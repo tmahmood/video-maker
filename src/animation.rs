@@ -22,6 +22,14 @@ pub struct AnimationState {
     pub rotation_deg: f64,
     pub offset_x: f64,
     pub offset_y: f64,
+    /// Fraction of a clockwise sweep visible from 12 o'clock.
+    pub circular_sweep: f64,
+    pub sweep_random_start: bool,
+    pub sweep_random_radius: bool,
+    pub sweep_sideways: bool,
+    pub sweep_wedges: u32,
+    pub sweep_seed: u64,
+    pub sweep_exit: bool,
 }
 
 impl Default for AnimationState {
@@ -32,6 +40,13 @@ impl Default for AnimationState {
             rotation_deg: 0.0,
             offset_x: 0.0,
             offset_y: 0.0,
+            circular_sweep: 1.0,
+            sweep_random_start: false,
+            sweep_random_radius: false,
+            sweep_sideways: false,
+            sweep_wedges: 8,
+            sweep_seed: 0,
+            sweep_exit: false,
         }
     }
 }
@@ -44,6 +59,13 @@ impl AnimationState {
             rotation_deg: self.rotation_deg,
             offset_x: self.offset_x,
             offset_y: self.offset_y,
+            circular_sweep: self.circular_sweep.clamp(0.0, 1.0),
+            sweep_random_start: self.sweep_random_start,
+            sweep_random_radius: self.sweep_random_radius,
+            sweep_sideways: self.sweep_sideways,
+            sweep_wedges: self.sweep_wedges.max(1),
+            sweep_seed: self.sweep_seed,
+            sweep_exit: self.sweep_exit,
         }
     }
 }
@@ -116,6 +138,18 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
                 state.opacity *= eased;
             } else {
                 state.opacity *= 1.0 - eased;
+            }
+        }
+        AnimationKind::CircularSweep => {
+            let visible = (if entry { eased } else { 1.0 - eased }).clamp(0.0, 1.0);
+            if visible < state.circular_sweep {
+                state.circular_sweep = visible;
+                state.sweep_random_start = animation.sweep_random_start;
+                state.sweep_random_radius = animation.sweep_random_radius;
+                state.sweep_sideways = animation.sweep_sideways;
+                state.sweep_wedges = animation.sweep_wedges;
+                state.sweep_seed = animation.sweep_seed;
+                state.sweep_exit = !entry;
             }
         }
         AnimationKind::Slide => {
@@ -194,6 +228,11 @@ mod tests {
             scale: 0.75,
             degrees: 12.0,
             distance: 1.0,
+            sweep_random_start: false,
+            sweep_random_radius: false,
+            sweep_sideways: false,
+            sweep_wedges: 8,
+            sweep_seed: 0,
         }
     }
 
@@ -203,6 +242,116 @@ mod tests {
         let exit = animation(AnimationKind::None, 0.0);
         let state = evaluate(&entry, &exit, &[], 0.5, 3.0);
         assert_eq!(state, AnimationState::default());
+    }
+
+    #[test]
+    fn circular_sweep_entry_exit_and_overlap() {
+        let sweep = animation(AnimationKind::CircularSweep, 2.0);
+        let none = animation(AnimationKind::None, 0.0);
+        for (t, expected) in [(0.0, 0.0), (0.5, 0.25), (2.0, 1.0), (4.0, 1.0)] {
+            assert_eq!(
+                evaluate(&sweep, &none, &[], t, 4.0).circular_sweep,
+                expected
+            );
+        }
+        for (t, expected) in [(0.0, 1.0), (2.0, 1.0), (3.0, 0.5), (4.0, 0.0)] {
+            assert_eq!(
+                evaluate(&none, &sweep, &[], t, 4.0).circular_sweep,
+                expected
+            );
+        }
+        assert_eq!(evaluate(&sweep, &sweep, &[], 1.5, 3.0).circular_sweep, 0.75);
+
+        let mut eased = sweep.clone();
+        eased.easing = Easing::EaseInQuad;
+        assert_eq!(evaluate(&eased, &none, &[], 1.0, 4.0).circular_sweep, 0.25);
+        let fade = animation(AnimationKind::Fade, 2.0);
+        let state = evaluate(&sweep, &fade, &[], 3.0, 4.0);
+        assert_eq!((state.circular_sweep, state.opacity), (1.0, 0.5));
+    }
+
+    #[test]
+    fn circular_sweep_sub_animation_modes() {
+        let none = animation(AnimationKind::None, 0.0);
+        for (mode, expected) in [
+            (SubAnimationMode::In, [1.0, 0.0, 0.5, 1.0, 1.0]),
+            (SubAnimationMode::Out, [1.0, 1.0, 0.5, 0.0, 0.0]),
+            (SubAnimationMode::Pulse, [1.0, 1.0, 0.0, 1.0, 1.0]),
+        ] {
+            let sub = [sub_animation(AnimationKind::CircularSweep, 1.0, mode)];
+            for (t, expected) in [0.5, 1.0, 1.5, 2.0, 2.5].into_iter().zip(expected) {
+                assert_eq!(
+                    evaluate(&none, &none, &sub, t, 3.0).circular_sweep,
+                    expected
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn sweep_options_follow_the_most_restrictive_animation() {
+        let mut entry = animation(AnimationKind::CircularSweep, 2.0);
+        entry.sweep_random_start = true;
+        entry.sweep_sideways = true;
+        entry.sweep_wedges = 3;
+        entry.sweep_seed = 17;
+        let mut exit = entry.clone();
+        exit.sweep_random_start = false;
+        exit.sweep_random_radius = true;
+        exit.sweep_sideways = false;
+        exit.sweep_wedges = 12;
+        exit.sweep_seed = 42;
+        let state = evaluate(&entry, &exit, &[], 1.0, 3.0);
+        assert!(state.sweep_sideways);
+        assert_eq!(state.sweep_wedges, 3);
+        assert_eq!(
+            (
+                state.circular_sweep,
+                state.sweep_random_start,
+                state.sweep_seed
+            ),
+            (0.5, true, 17)
+        );
+        let state = evaluate(&entry, &exit, &[], 2.0, 3.0);
+        assert!(!state.sweep_sideways);
+        assert_eq!(state.sweep_wedges, 12);
+        assert_eq!(
+            (
+                state.circular_sweep,
+                state.sweep_random_radius,
+                state.sweep_seed
+            ),
+            (0.5, true, 42)
+        );
+        let sub = [ResolvedSubAnimation {
+            start: 1.0,
+            mode: SubAnimationMode::In,
+            animation: exit,
+        }];
+        let none = animation(AnimationKind::None, 0.0);
+        let state = evaluate(&none, &none, &sub, 2.0, 4.0);
+        assert_eq!(
+            (
+                state.circular_sweep,
+                state.sweep_random_radius,
+                state.sweep_seed
+            ),
+            (0.5, true, 42)
+        );
+    }
+
+    #[test]
+    fn sweep_direction_follows_winning_animation_and_out_sub_animation() {
+        let sweep = animation(AnimationKind::CircularSweep, 2.0);
+        let none = animation(AnimationKind::None, 0.0);
+        assert!(!evaluate(&sweep, &none, &[], 1.0, 3.0).sweep_exit);
+        assert!(evaluate(&none, &sweep, &[], 2.0, 3.0).sweep_exit);
+        let sub = [ResolvedSubAnimation {
+            start: 0.0,
+            mode: SubAnimationMode::Out,
+            animation: sweep,
+        }];
+        assert!(evaluate(&none, &none, &sub, 1.0, 3.0).sweep_exit);
     }
 
     #[test]

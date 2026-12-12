@@ -90,6 +90,68 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
 - **Verification:** 47 unit tests, 6 integration tests including an ffmpeg
   render checked with ffprobe, and 1 doctest; fmt, clippy and rustdoc pass.
 
+### CR-004 — Circular sweep animation
+
+- **Status:** done (`feature/circular-sweep`; uncommitted, merge pending authorization)
+- **Request:** reveal an image with a circular drawing animation. The user
+  clarified that this is a single sweep around the center.
+- **Design:** `circular-sweep` rotates clockwise from the upward radius and
+  reveals the whole rectangular image, with existing timing and easing.
+- **Implementation:** animation state and rendering support entry, exit and
+  sub-animations, including composition with other transforms.
+- **Verification:** 51 unit tests, 7 integration tests, 1 doctest; fmt,
+  clippy and rustdoc pass. Preview tests verify clockwise reveal and corners.
+
+### CR-005 — Random circular sweep variation
+
+- **Status:** done (`feature/random-sweep`; uncommitted, merge pending authorization)
+- **Request:** allow circular drawing to start at random angles with different
+  random radial lengths, while completing the image.
+- **Design:** opt-in seeded starting angle and jagged growing edge; deterministic
+  across frames and previews, with a fully revealed endpoint.
+- **Implementation:** configurable random angle, jagged radius and optional
+  seed for entry, exit and sub-animations; defaults preserve the original sweep.
+- **Verification:** 53 unit tests, 8 integration tests and 1 doctest pass;
+  formatting, clippy, rustdoc and diff checks pass.
+
+### CR-006 — Random circular-sweep exit angle
+
+- **Status:** done (`feature/random-exit-sweep`; uncommitted, merge pending authorization).
+- **Request:** use a random sweep angle for the image exit too.
+- **Implementation:** circular-sweep exits default to a seeded random angle;
+  an explicit `sweep_random_start = false` retains the fixed angle.
+- **Verification:** 53 unit tests, 9 integration tests and 1 doctest pass;
+  formatting, clippy and diff checks pass.
+
+### CR-007 — Fewer sweep edges and disjoint exit segments
+
+- **Status:** done (`feature/disjoint-sweep-exit`; uncommitted, merge pending authorization).
+- **Request:** use fewer radial segments and separate exit wedges with gaps.
+- **Design:** eight radial segments; widening exit gaps preserve full and empty endpoints.
+- **Verification:** 55 unit tests, 10 integration tests and 1 doctest pass;
+  formatting, clippy and diff checks pass.
+
+### CR-008 — Sideways wedge growth
+
+- **Status:** done (`feature/sideways-sweep`; uncommitted, merge pending authorization).
+- **Request:** add an option to widen circular-sweep wedges sideways rather than grow outward.
+- **Implementation:** `sweep_sideways` widens eight full-radius wedges; seeded random radius varies their growth rates.
+- **Verification:** 57 unit tests, 11 integration tests and 1 doctest pass; formatting, clippy and diff checks pass.
+
+### CR-009 — Configurable sweep wedges
+
+- **Status:** done (`feature/custom-wedges`; uncommitted, merge pending authorization).
+- **Request:** allow the number of circular-sweep wedges to be customized.
+- **Implementation:** `sweep_wedges` is a positive integer, defaulting to eight.
+- **Verification:** 58 unit tests, 12 integration tests and 1 doctest pass; formatting, clippy and diff checks pass.
+
+### CR-010 — Single-line random sweep growth
+
+- **Status:** done (`feature/single-line-sweep`; uncommitted, merge pending authorization).
+- **Request:** start the sweep from a single line and grow randomly from there.
+- **Design:** `sweep_sideways` grows seeded radial bands sideways from one line; `sweep_random_radius` independently controls random outward lengths, and both can be combined.
+- **Verification:** 58 unit tests, 12 integration tests and 1 doctest pass; formatting, clippy and diff checks pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
