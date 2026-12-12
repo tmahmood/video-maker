@@ -1,10 +1,13 @@
 //! Animation evaluation.
 //!
-//! Entry and exit animations are independent and can be combined when they
-//! overlap. Each animation produces a small transform state that is applied to
-//! the image before it is composited onto the canvas.
+//! Entry, exit and sub-animations are independent and can be combined when
+//! they overlap. Each animation produces a small transform state that is
+//! applied to the image before it is composited onto the canvas.
 
-use crate::config::{easing_function, AnimationKind, Direction, ResolvedAnimation};
+use crate::config::{
+    easing_function, AnimationKind, Direction, ResolvedAnimation, ResolvedSubAnimation,
+    SubAnimationMode,
+};
 
 /// State produced by an animation at a point in time.
 ///
@@ -45,11 +48,12 @@ impl AnimationState {
     }
 }
 
-/// Evaluate the entry and exit animations at `t` seconds into an image slot of
-/// `duration` seconds.
+/// Evaluate the entry, exit and sub-animations at `t` seconds into an image
+/// slot of `duration` seconds.
 pub fn evaluate(
     entry: &ResolvedAnimation,
     exit: &ResolvedAnimation,
+    sub_animations: &[ResolvedSubAnimation],
     t: f64,
     duration: f64,
 ) -> AnimationState {
@@ -64,6 +68,39 @@ pub fn evaluate(
         let start = duration - exit.duration;
         let progress = ((t - start) / exit.duration).clamp(0.0, 1.0);
         apply(&mut state, exit, progress, false);
+    }
+
+    for sub_animation in sub_animations {
+        let animation = &sub_animation.animation;
+        if !animation.is_active() {
+            continue;
+        }
+
+        let start = sub_animation.start;
+        let end = start + animation.duration;
+
+        match sub_animation.mode {
+            SubAnimationMode::Pulse => {
+                if t >= start && t <= end {
+                    let progress = (t - start) / animation.duration;
+                    apply_pulse(&mut state, animation, progress);
+                }
+            }
+            SubAnimationMode::In => {
+                if t >= start && t <= end {
+                    let progress = (t - start) / animation.duration;
+                    apply(&mut state, animation, progress, true);
+                }
+            }
+            SubAnimationMode::Out => {
+                // Out effects start from the normal state and hold their final
+                // state once the animation finishes.
+                if t >= start {
+                    let progress = ((t - start) / animation.duration).min(1.0);
+                    apply(&mut state, animation, progress, false);
+                }
+            }
+        }
     }
 
     state.normalized()
@@ -129,6 +166,16 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
     }
 }
 
+/// Apply an animation as an emphasis pulse: identity at `progress == 0`, full
+/// effect halfway through, and identity again at `progress == 1`.
+///
+/// Entry animations already run from "full effect" to "identity", so the pulse
+/// strength is turned into the equivalent entry progress.
+fn apply_pulse(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f64) {
+    let strength = 1.0 - (2.0 * progress - 1.0).abs();
+    apply(state, animation, 1.0 - strength, true);
+}
+
 fn lerp(a: f64, b: f64, t: f64) -> f64 {
     a + (b - a) * t
 }
@@ -154,7 +201,7 @@ mod tests {
     fn no_animation_is_identity() {
         let entry = animation(AnimationKind::None, 0.0);
         let exit = animation(AnimationKind::None, 0.0);
-        let state = evaluate(&entry, &exit, 0.5, 3.0);
+        let state = evaluate(&entry, &exit, &[], 0.5, 3.0);
         assert_eq!(state, AnimationState::default());
     }
 
@@ -163,11 +210,11 @@ mod tests {
         let entry = animation(AnimationKind::Fade, 1.0);
         let exit = animation(AnimationKind::Fade, 1.0);
 
-        assert!((evaluate(&entry, &exit, 0.0, 3.0).opacity - 0.0).abs() < 1e-9);
-        assert!((evaluate(&entry, &exit, 1.0, 3.0).opacity - 1.0).abs() < 1e-9);
-        assert!((evaluate(&entry, &exit, 2.0, 3.0).opacity - 1.0).abs() < 1e-9);
-        assert!((evaluate(&entry, &exit, 2.5, 3.0).opacity - 0.5).abs() < 1e-9);
-        assert!((evaluate(&entry, &exit, 3.0, 3.0).opacity - 0.0).abs() < 1e-9);
+        assert!((evaluate(&entry, &exit, &[], 0.0, 3.0).opacity - 0.0).abs() < 1e-9);
+        assert!((evaluate(&entry, &exit, &[], 1.0, 3.0).opacity - 1.0).abs() < 1e-9);
+        assert!((evaluate(&entry, &exit, &[], 2.0, 3.0).opacity - 1.0).abs() < 1e-9);
+        assert!((evaluate(&entry, &exit, &[], 2.5, 3.0).opacity - 0.5).abs() < 1e-9);
+        assert!((evaluate(&entry, &exit, &[], 3.0, 3.0).opacity - 0.0).abs() < 1e-9);
     }
 
     #[test]
@@ -175,14 +222,14 @@ mod tests {
         let entry = animation(AnimationKind::Slide, 1.0);
         let exit = animation(AnimationKind::None, 0.0);
 
-        let start = evaluate(&entry, &exit, 0.0, 3.0);
+        let start = evaluate(&entry, &exit, &[], 0.0, 3.0);
         assert!((start.offset_x - -1.0).abs() < 1e-9);
-        let end = evaluate(&entry, &exit, 1.0, 3.0);
+        let end = evaluate(&entry, &exit, &[], 1.0, 3.0);
         assert!(end.offset_x.abs() < 1e-9);
 
         let exit = animation(AnimationKind::Slide, 1.0);
         let entry = animation(AnimationKind::None, 0.0);
-        let end = evaluate(&entry, &exit, 3.0, 3.0);
+        let end = evaluate(&entry, &exit, &[], 3.0, 3.0);
         assert!((end.offset_x - -1.0).abs() < 1e-9);
     }
 
@@ -190,15 +237,15 @@ mod tests {
     fn zoom_and_rotate_reach_endpoints() {
         let entry = animation(AnimationKind::ZoomIn, 1.0);
         let exit = animation(AnimationKind::None, 0.0);
-        let state = evaluate(&entry, &exit, 0.0, 3.0);
+        let state = evaluate(&entry, &exit, &[], 0.0, 3.0);
         assert!((state.scale - 0.75).abs() < 1e-6);
-        let state = evaluate(&entry, &exit, 1.0, 3.0);
+        let state = evaluate(&entry, &exit, &[], 1.0, 3.0);
         assert!((state.scale - 1.0).abs() < 1e-6);
 
         let entry = animation(AnimationKind::Rotate, 1.0);
-        let state = evaluate(&entry, &exit, 0.0, 3.0);
+        let state = evaluate(&entry, &exit, &[], 0.0, 3.0);
         assert!((state.rotation_deg - -12.0).abs() < 1e-6);
-        let state = evaluate(&entry, &exit, 1.0, 3.0);
+        let state = evaluate(&entry, &exit, &[], 1.0, 3.0);
         assert!(state.rotation_deg.abs() < 1e-6);
     }
 
@@ -206,8 +253,68 @@ mod tests {
     fn overlapping_animations_are_combined() {
         let entry = animation(AnimationKind::Fade, 2.0);
         let exit = animation(AnimationKind::Fade, 2.0);
-        let state = evaluate(&entry, &exit, 2.0, 3.0);
+        let state = evaluate(&entry, &exit, &[], 2.0, 3.0);
         // Entry is complete, exit is halfway.
         assert!((state.opacity - 0.5).abs() < 1e-9);
+    }
+
+    fn sub_animation(
+        kind: AnimationKind,
+        start: f64,
+        mode: SubAnimationMode,
+    ) -> ResolvedSubAnimation {
+        ResolvedSubAnimation {
+            start,
+            mode,
+            animation: animation(kind, 1.0),
+        }
+    }
+
+    #[test]
+    fn pulse_fades_out_and_back_within_its_window() {
+        let none = animation(AnimationKind::None, 0.0);
+        let sub = [sub_animation(
+            AnimationKind::Fade,
+            1.0,
+            SubAnimationMode::Pulse,
+        )];
+
+        // Outside the window the image is untouched.
+        assert!((evaluate(&none, &none, &sub, 0.5, 3.0).opacity - 1.0).abs() < 1e-9);
+        assert!((evaluate(&none, &none, &sub, 2.5, 3.0).opacity - 1.0).abs() < 1e-9);
+        // The pulse starts and ends at the normal state...
+        assert!((evaluate(&none, &none, &sub, 1.0, 3.0).opacity - 1.0).abs() < 1e-9);
+        assert!((evaluate(&none, &none, &sub, 2.0, 3.0).opacity - 1.0).abs() < 1e-9);
+        // ...and reaches the full effect halfway through.
+        assert!(evaluate(&none, &none, &sub, 1.5, 3.0).opacity.abs() < 1e-9);
+    }
+
+    #[test]
+    fn in_sub_animation_settles_into_the_normal_state() {
+        let none = animation(AnimationKind::None, 0.0);
+        let sub = [sub_animation(
+            AnimationKind::Fade,
+            2.0,
+            SubAnimationMode::In,
+        )];
+
+        assert!(evaluate(&none, &none, &sub, 2.0, 3.0).opacity.abs() < 1e-9);
+        assert!((evaluate(&none, &none, &sub, 2.5, 3.0).opacity - 0.5).abs() < 1e-9);
+        assert!((evaluate(&none, &none, &sub, 3.0, 3.0).opacity - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn out_sub_animation_holds_its_final_state() {
+        let none = animation(AnimationKind::None, 0.0);
+        let sub = [sub_animation(
+            AnimationKind::Fade,
+            1.0,
+            SubAnimationMode::Out,
+        )];
+
+        assert!((evaluate(&none, &none, &sub, 1.0, 3.0).opacity - 1.0).abs() < 1e-9);
+        assert!((evaluate(&none, &none, &sub, 1.5, 3.0).opacity - 0.5).abs() < 1e-9);
+        assert!(evaluate(&none, &none, &sub, 2.0, 3.0).opacity.abs() < 1e-9);
+        assert!(evaluate(&none, &none, &sub, 2.9, 3.0).opacity.abs() < 1e-9);
     }
 }

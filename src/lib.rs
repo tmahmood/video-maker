@@ -44,7 +44,8 @@ use anyhow::Result;
 pub use app_config::AppConfig;
 pub use config::{
     AnimationConfig, AnimationKind, Direction, Easing, EffectsConfig, Fit, ImageConfig,
-    InitOptions, InitReport, OutputConfig, ResolvedConfig, UserConfig,
+    InitOptions, InitReport, OutputConfig, ResolvedAnimation, ResolvedConfig, ResolvedSubAnimation,
+    SubAnimationConfig, SubAnimationMode, UserConfig,
 };
 pub use render::{render_preview_frame, save_preview_png, RenderReport};
 
