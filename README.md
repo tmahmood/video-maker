@@ -166,9 +166,10 @@ path = "photos/02.jpg"
 | `scale` | Alternate scale for `zoom-in`/`zoom-out` | `0.75` / `1.35` |
 | `degrees` | Rotation amount for `rotate` | `12` |
 | `distance` | Slide distance as a fraction of fully off-screen | `1.0` |
-| `sweep_random_start` | Random starting angle for `circular-sweep` | `true` for exits; `false` otherwise |
-| `sweep_random_radius` | Jagged growing radial edge for `circular-sweep` | `false` |
+| `sweep_random_start` | Random starting angle for `circular-sweep` | `true` |
+| `sweep_random_radius` | Jagged growing radial edge for `circular-sweep` | `true` |
 | `sweep_sideways` | Grow a seeded jagged leading edge sideways from one line | `false` |
+| `sweep_vary_pace` | Grow angular wedges outward at different seeded rates | `true` |
 | `sweep_wedges` | Number of sweep segments or sideways radial bands (positive integer) | `8` |
 | `sweep_seed` | Seed for reproducible sweep variations | derived from image and animation position |
 
@@ -184,24 +185,23 @@ Animation behaviour:
   while fading in; exits by growing to `scale` while fading out.
 - `rotate` — enters from `-degrees` and rotates to 0 while fading in; exits by
   rotating to `+degrees` while fading out.
-- `circular-sweep` — reveals the image clockwise from the upward radius on
+- `circular-sweep` — reveals the image clockwise from a seeded random radius on
   entry; reverses the reveal on exit. The sweep reaches the corners, so the
   entire rectangular image is visible when complete.
 - `none` — no animation. Its duration is forced to zero.
 
-For a sweep with a random starting angle and uneven radial lengths:
+For a sweep with a reproducible random pattern:
 
 ```toml
 [images.entry]
 type = "circular-sweep"
 duration = 1.0
-sweep_random_start = true
-sweep_random_radius = true
 sweep_seed = 42 # optional; change for another pattern
 ```
 
-Circular-sweep exits use a random angle by default; set `sweep_random_start = false`
-in `[images.exit]` to use the fixed 12 o'clock angle. The pattern stays fixed
+Circular sweeps use random starting angles, radial lengths, and varying wedge
+pace by default. Set the corresponding options to `false` to disable them;
+`sweep_random_start = false` uses the fixed 12 o'clock angle. The pattern stays fixed
 across frames and preview renders. Without an explicit
 seed, the image and animation position determine it. These options also work
 for exits and sub-animations. If sweeps overlap, the least visible sweep's
@@ -213,10 +213,15 @@ fully visible at the start and completely hidden at the end.
 
 Set `sweep_sideways = true` on an entry, exit, or sub-animation for a single
 starting line with a jagged leading edge: radial bands grow sideways at
-different seeded rates. Set `sweep_random_radius = true` for random outward
+different seeded rates. `sweep_random_radius` controls random outward
 lengths; the two options can be used independently or together. `sweep_wedges`
 controls the number of radial bands for sideways growth and the number of
 angular segments for radial variation and exit gaps.
+`sweep_vary_pace` gives angular wedges different outward growth
+rates while retaining the single starting line. This also applies to exits and
+sub-animations. `sweep_random_radius` takes precedence when both are enabled,
+so set it to `false` to use the separate pacing variation;
+combining it or `sweep_vary_pace` with `sweep_sideways` limits the radial extent.
 
 Entry and exit animations are combined if they overlap. A warning is logged
 when the sum of their durations exceeds the image duration; each animation is

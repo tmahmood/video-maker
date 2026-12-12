@@ -453,6 +453,11 @@ fn composite(
                     let sector = (absolute_angle / std::f64::consts::TAU * sweep_segments) as u64;
                     let factor = if state.sweep_random_radius {
                         0.5 + 0.5 * random_fraction(state.sweep_seed.wrapping_add(sector))
+                    } else if state.sweep_vary_pace {
+                        0.75 + 0.25
+                            * random_fraction(
+                                state.sweep_seed.wrapping_add(segment_position as u64),
+                            )
                     } else {
                         1.0
                     };
@@ -470,7 +475,7 @@ fn composite(
                     {
                         continue;
                     }
-                    if state.sweep_random_radius
+                    if (state.sweep_random_radius || state.sweep_vary_pace)
                         && dx.hypot(dy) > max_radius * (sweep / factor).min(1.0)
                     {
                         continue;
@@ -562,6 +567,75 @@ mod tests {
 
     fn image(width: u32, height: u32, color: Rgba<u8>) -> RgbaImage {
         RgbaImage::from_pixel(width, height, color)
+    }
+
+    #[test]
+    fn sweep_wedges_have_different_outward_growth_rates() {
+        let background = Rgba([0, 0, 0, 0]);
+        let source = image(201, 201, Rgba([255, 255, 255, 255]));
+        let mut canvas = image(201, 201, background);
+        let state = AnimationState {
+            circular_sweep: 0.4,
+            sweep_seed: 3,
+            sweep_vary_pace: true,
+            ..AnimationState::default()
+        };
+        composite(&mut canvas, &source, 0, 0, 1.0, &state);
+        let visible = |angle: f64, radius: f64| {
+            let x = (100.0 + radius * angle.sin()).round() as u32;
+            let y = (100.0 - radius * angle.cos()).round() as u32;
+            *canvas.get_pixel(x, y) != background
+        };
+        assert!((0..90).any(|radius| {
+            let r = f64::from(radius);
+            let samples: Vec<_> = (0..3)
+                .map(|wedge| visible((f64::from(wedge) + 0.5) * std::f64::consts::TAU / 8.0, r))
+                .collect();
+            samples.contains(&true) && samples.contains(&false)
+        }));
+    }
+
+    #[test]
+    fn varied_wedge_pacing_is_seeded_and_monotonic_for_entries_and_exits() {
+        let background = Rgba([0, 0, 0, 0]);
+        let source = image(81, 81, Rgba([255, 255, 255, 255]));
+        let render = |progress, seed, exit, sideways| {
+            let mut canvas = image(81, 81, background);
+            let state = AnimationState {
+                circular_sweep: progress,
+                sweep_vary_pace: true,
+                sweep_random_start: true,
+                sweep_sideways: sideways,
+                sweep_exit: exit,
+                sweep_seed: seed,
+                ..AnimationState::default()
+            };
+            composite(&mut canvas, &source, 0, 0, 1.0, &state);
+            canvas
+        };
+        for exit in [false, true] {
+            for sideways in [false, true] {
+                assert_eq!(render(0.0, 3, exit, sideways), image(81, 81, background));
+                assert_eq!(render(1.0, 3, exit, sideways), source);
+                assert_eq!(
+                    render(0.5, 3, exit, sideways),
+                    render(0.5, 3, exit, sideways)
+                );
+                assert_ne!(
+                    render(0.5, 3, exit, sideways),
+                    render(0.5, 4, exit, sideways)
+                );
+                let mut previous = render(0.0, 3, exit, sideways);
+                for step in 1..=20 {
+                    let next = render(f64::from(step) / 20.0, 3, exit, sideways);
+                    assert!(previous
+                        .pixels()
+                        .zip(next.pixels())
+                        .all(|(a, b)| *a == background || a == b));
+                    previous = next;
+                }
+            }
+        }
     }
 
     #[test]

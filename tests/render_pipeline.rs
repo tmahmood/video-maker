@@ -142,6 +142,9 @@ fn sideways_sweep_reveals_from_a_single_line() {
             duration = 1.0
             easing = "linear"
             sweep_sideways = {sideways}
+            sweep_random_start = false
+            sweep_random_radius = false
+            sweep_vary_pace = false
             [images.exit]
             type = "none"
         "##
@@ -307,6 +310,9 @@ fn circular_sweep_reveals_the_image_clockwise() {
         type = "circular-sweep"
         duration = 1.0
         easing = "linear"
+        sweep_random_start = false
+        sweep_random_radius = false
+        sweep_vary_pace = false
 
         [images.exit]
         type = "none"

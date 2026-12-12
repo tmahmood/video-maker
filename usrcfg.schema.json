@@ -112,14 +112,14 @@
           "format": "float"
         },
         "sweep_random_radius": {
-          "description": "Give a circular sweep a jagged, growing radial edge.",
+          "description": "Give a circular sweep a jagged, growing radial edge (default: true).",
           "type": [
             "boolean",
             "null"
           ]
         },
         "sweep_random_start": {
-          "description": "Randomize the starting angle of a circular sweep.",
+          "description": "Randomize the starting angle of a circular sweep (default: true).",
           "type": [
             "boolean",
             "null"
@@ -136,6 +136,13 @@
         },
         "sweep_sideways": {
           "description": "Grow a jagged circular sweep edge sideways from one line.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sweep_vary_pace": {
+          "description": "Grow circular sweep wedges outward at different seeded rates (default: true).",
           "type": [
             "boolean",
             "null"
@@ -662,14 +669,14 @@
           "format": "double"
         },
         "sweep_random_radius": {
-          "description": "Give a circular sweep a jagged, growing radial edge.",
+          "description": "Give a circular sweep a jagged, growing radial edge (default: true).",
           "type": [
             "boolean",
             "null"
           ]
         },
         "sweep_random_start": {
-          "description": "Randomize the starting angle of a circular sweep.",
+          "description": "Randomize the starting angle of a circular sweep (default: true).",
           "type": [
             "boolean",
             "null"
@@ -686,6 +693,13 @@
         },
         "sweep_sideways": {
           "description": "Grow a jagged circular sweep edge sideways from one line.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sweep_vary_pace": {
+          "description": "Grow circular sweep wedges outward at different seeded rates (default: true).",
           "type": [
             "boolean",
             "null"

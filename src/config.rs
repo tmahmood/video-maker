@@ -216,15 +216,18 @@ pub struct AnimationConfig {
     /// completely off-screen. The default is `1.0`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub distance: Option<f32>,
-    /// Randomize the starting angle of a circular sweep.
+    /// Randomize the starting angle of a circular sweep (default: true).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sweep_random_start: Option<bool>,
-    /// Give a circular sweep a jagged, growing radial edge.
+    /// Give a circular sweep a jagged, growing radial edge (default: true).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sweep_random_radius: Option<bool>,
     /// Grow a jagged circular sweep edge sideways from one line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sweep_sideways: Option<bool>,
+    /// Grow circular sweep wedges outward at different seeded rates (default: true).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sweep_vary_pace: Option<bool>,
     /// Number of circular sweep wedges and sideways radial bands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sweep_wedges: Option<u32>,
@@ -427,6 +430,7 @@ pub struct ResolvedAnimation {
     pub sweep_random_start: bool,
     pub sweep_random_radius: bool,
     pub sweep_sideways: bool,
+    pub sweep_vary_pace: bool,
     pub sweep_wedges: u32,
     pub sweep_seed: u64,
 }
@@ -724,20 +728,13 @@ impl UserConfig {
                 duration,
                 &format!("{label} entry"),
             )?;
-            let mut exit = resolve_animation(
+            let exit = resolve_animation(
                 image.exit.as_ref(),
                 app.defaults.exit,
                 app,
                 duration,
                 &format!("{label} exit"),
             )?;
-            if exit.kind == AnimationKind::CircularSweep {
-                exit.sweep_random_start = image
-                    .exit
-                    .as_ref()
-                    .and_then(|config| config.sweep_random_start)
-                    .unwrap_or(true);
-            }
 
             if entry.is_active() && exit.is_active() && entry.duration + exit.duration > duration {
                 tracing::warn!(
@@ -938,6 +935,7 @@ impl UserConfig {
 #   sweep_random_start = true                         (circular-sweep only)
 #   sweep_random_radius = true                        (circular-sweep only)
 #   sweep_sideways = true                             (circular-sweep only)
+#   sweep_vary_pace = true                            (circular-sweep only)
 #   sweep_wedges = 8                                  (positive integer)
 #   sweep_seed = 42                                   (optional reproducible seed)
 #
@@ -1109,9 +1107,10 @@ fn resolve_animation(
         scale,
         degrees,
         distance,
-        sweep_random_start: config.and_then(|c| c.sweep_random_start).unwrap_or(false),
-        sweep_random_radius: config.and_then(|c| c.sweep_random_radius).unwrap_or(false),
+        sweep_random_start: config.and_then(|c| c.sweep_random_start).unwrap_or(true),
+        sweep_random_radius: config.and_then(|c| c.sweep_random_radius).unwrap_or(true),
         sweep_sideways: config.and_then(|c| c.sweep_sideways).unwrap_or(false),
+        sweep_vary_pace: config.and_then(|c| c.sweep_vary_pace).unwrap_or(true),
         sweep_wedges,
         sweep_seed: config.and_then(|c| c.sweep_seed).unwrap_or_else(|| {
             label.bytes().fold(0xcbf29ce484222325u64, |hash, byte| {
@@ -1727,6 +1726,73 @@ mod tests {
     }
 
     #[test]
+    fn sweep_variations_default_to_enabled_and_allow_individual_overrides() {
+        for label in ["entry", "exit", "sub-animation"] {
+            let resolve = |text| {
+                let config: AnimationConfig = parse_toml(text).unwrap();
+                resolve_animation(
+                    Some(&config),
+                    AnimationKind::CircularSweep,
+                    &app(),
+                    2.0,
+                    label,
+                )
+                .unwrap()
+            };
+            let defaults = resolve("");
+            assert!(
+                defaults.sweep_random_start
+                    && defaults.sweep_random_radius
+                    && defaults.sweep_vary_pace
+            );
+            for (text, field) in [
+                ("sweep_random_start = false", 0),
+                ("sweep_random_radius = false", 1),
+                ("sweep_vary_pace = false", 2),
+            ] {
+                let resolved = resolve(text);
+                let values = [
+                    resolved.sweep_random_start,
+                    resolved.sweep_random_radius,
+                    resolved.sweep_vary_pace,
+                ];
+                assert!(values
+                    .iter()
+                    .enumerate()
+                    .all(|(i, value)| *value == (i != field)));
+            }
+        }
+    }
+
+    #[test]
+    fn sweep_variation_defaults_reach_all_animation_sections() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.png"), b"x").unwrap();
+        let config: UserConfig = parse_toml(
+            "[[images]]\npath = 'a.png'\nduration = 3.0\n\
+             [images.entry]\ntype = 'circular-sweep'\n\
+             [images.exit]\ntype = 'circular-sweep'\n\
+             [[images.sub_animations]]\ntype = 'circular-sweep'\nstart = 0.5\n",
+        )
+        .unwrap();
+        let resolved = config
+            .resolve(&app(), dir.path().join("usrcfg.toml"))
+            .unwrap();
+        let image = &resolved.images[0];
+        for animation in [
+            &image.entry,
+            &image.exit,
+            &image.sub_animations[0].animation,
+        ] {
+            assert!(
+                animation.sweep_random_start
+                    && animation.sweep_random_radius
+                    && animation.sweep_vary_pace
+            );
+        }
+    }
+
+    #[test]
     fn sweep_wedge_count_defaults_and_validation() {
         let resolve = |text| {
             let config: AnimationConfig = parse_toml(text).unwrap();
@@ -1739,6 +1805,8 @@ mod tests {
             )
         };
         assert_eq!(resolve("").unwrap().sweep_wedges, 8);
+        assert!(resolve("").unwrap().sweep_vary_pace);
+        assert!(resolve("sweep_vary_pace = true").unwrap().sweep_vary_pace);
         assert_eq!(resolve("sweep_wedges = 1").unwrap().sweep_wedges, 1);
         assert_eq!(resolve("sweep_wedges = 13").unwrap().sweep_wedges, 13);
         assert!(resolve("sweep_wedges = 0")

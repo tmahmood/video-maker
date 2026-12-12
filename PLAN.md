@@ -167,6 +167,20 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
 - **Design:** describe `global_effects` and `animations` with the same schemas as their canonical names, and reject duplicate names; update schema transforms when aliases change.
 - **Verification:** schema regression tests cover aliases, duplicate names, and synchronization.
 
+### CR-013 — Different wedge growth rates
+
+- **Status:** done (`feature/wedge-pacing`; uncommitted, unmerged).
+- **Request:** make the wedges grow at different paces.
+- **Design:** opt-in `sweep_vary_pace` gives angular wedges seeded outward rates while preserving the original sweep by default and the single-line start.
+- **Verification:** 60 unit tests, 15 integration tests, and 1 doctest pass; formatting, Clippy, and diff checks pass.
+
+### CR-014 — Default sweep variations
+
+- **Status:** done (`feature/sweep-default-variation`; uncommitted, unmerged).
+- **Request:** enable wedge pacing, random starting angle, and random radius by default.
+- **Design:** apply defaults to entries, exits, and sub-animations; preserve explicit overrides and radius precedence.
+- **Verification:** 62 unit tests, 15 integration tests, and 1 doctest pass; formatting, Clippy, and diff checks pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

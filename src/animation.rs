@@ -27,6 +27,7 @@ pub struct AnimationState {
     pub sweep_random_start: bool,
     pub sweep_random_radius: bool,
     pub sweep_sideways: bool,
+    pub sweep_vary_pace: bool,
     pub sweep_wedges: u32,
     pub sweep_seed: u64,
     pub sweep_exit: bool,
@@ -44,6 +45,7 @@ impl Default for AnimationState {
             sweep_random_start: false,
             sweep_random_radius: false,
             sweep_sideways: false,
+            sweep_vary_pace: false,
             sweep_wedges: 8,
             sweep_seed: 0,
             sweep_exit: false,
@@ -63,6 +65,7 @@ impl AnimationState {
             sweep_random_start: self.sweep_random_start,
             sweep_random_radius: self.sweep_random_radius,
             sweep_sideways: self.sweep_sideways,
+            sweep_vary_pace: self.sweep_vary_pace,
             sweep_wedges: self.sweep_wedges.max(1),
             sweep_seed: self.sweep_seed,
             sweep_exit: self.sweep_exit,
@@ -147,6 +150,7 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
                 state.sweep_random_start = animation.sweep_random_start;
                 state.sweep_random_radius = animation.sweep_random_radius;
                 state.sweep_sideways = animation.sweep_sideways;
+                state.sweep_vary_pace = animation.sweep_vary_pace;
                 state.sweep_wedges = animation.sweep_wedges;
                 state.sweep_seed = animation.sweep_seed;
                 state.sweep_exit = !entry;
@@ -231,6 +235,7 @@ mod tests {
             sweep_random_start: false,
             sweep_random_radius: false,
             sweep_sideways: false,
+            sweep_vary_pace: false,
             sweep_wedges: 8,
             sweep_seed: 0,
         }
@@ -293,16 +298,19 @@ mod tests {
         let mut entry = animation(AnimationKind::CircularSweep, 2.0);
         entry.sweep_random_start = true;
         entry.sweep_sideways = true;
+        entry.sweep_vary_pace = true;
         entry.sweep_wedges = 3;
         entry.sweep_seed = 17;
         let mut exit = entry.clone();
         exit.sweep_random_start = false;
         exit.sweep_random_radius = true;
         exit.sweep_sideways = false;
+        exit.sweep_vary_pace = false;
         exit.sweep_wedges = 12;
         exit.sweep_seed = 42;
         let state = evaluate(&entry, &exit, &[], 1.0, 3.0);
         assert!(state.sweep_sideways);
+        assert!(state.sweep_vary_pace);
         assert_eq!(state.sweep_wedges, 3);
         assert_eq!(
             (
@@ -314,6 +322,7 @@ mod tests {
         );
         let state = evaluate(&entry, &exit, &[], 2.0, 3.0);
         assert!(!state.sweep_sideways);
+        assert!(!state.sweep_vary_pace);
         assert_eq!(state.sweep_wedges, 12);
         assert_eq!(
             (
