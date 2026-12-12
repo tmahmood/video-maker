@@ -81,6 +81,10 @@ background = "#101010"      # optional; any CSS colour
 saturation = 1.1
 vignette = 0.1
 
+# Optional overlap between image slots. `true` uses the app default duration.
+[transition]
+crossfade = true
+
 [[images]]
 path = "photos/01.jpg"
 duration = 3.0              # seconds
@@ -198,6 +202,40 @@ start at or after the end of the image are skipped with a warning. Several
 sub-animations can be active at once; they combine with entry/exit using the
 same state composition.
 
+### `[transition]` — crossfade between slots
+
+A crossfade overlaps the end of one image slot with the start of the next, so
+the two images are blended for a short time:
+
+```toml
+[transition]
+crossfade = true          # true | false | seconds; false/0 = off
+easing = "ease-in-out-cubic"
+```
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `crossfade` | `true` enables it, `false` disables it, a number sets the duration in seconds | app config |
+| `easing` | Easing applied to the blend curve | app config |
+
+- `crossfade = true` uses the `defaults.crossfade_duration` from the
+  application config (0.5s by default).
+- Omitted `crossfade` inherits `defaults.crossfade` (off by default).
+- `crossfade = 0.6` sets an explicit duration.
+- The crossfade is a true overlap: total video length is the sum of the image
+  durations minus each crossfade. Two 3s images with a 0.5s crossfade produce
+  5.5s of video.
+- A crossfade is clamped to half of the shorter adjacent slot. This keeps
+  transitions from overlapping each other, so at most two images are blended in
+  any frame.
+- Image entry/exit animations still run during their own slot, so their opacity
+  combines with the crossfade. Set `entry`/`exit` to `none` if you want the
+  crossfade to be the only transition.
+- The blend is applied to fully composited canvases, so `contain` letterboxing
+  fades correctly.
+- A crossfade needs at least two images; it is ignored (with a warning) for a
+  single-image usrcfg.
+
 Easing names are kebab-case versions of the
 [`simple-easing`](https://crates.io/crates/simple-easing) functions:
 
@@ -271,6 +309,9 @@ animation_duration = 0.8
 entry = "fade"
 exit = "fade"
 easing = "ease-in-out-cubic"
+crossfade = false               # enabled by default for every usrcfg?
+crossfade_duration = 0.5        # used by `crossfade = true`
+crossfade_easing = "linear"
 fit = "contain"
 
 [ffmpeg]
@@ -357,15 +398,17 @@ no temporary frame files are created.
 2. Load each image, fit it to the canvas, apply its own effects, then the global
    `[effects]`.
 3. For every output frame, evaluate the entry/exit and sub-animations with a
-   [`simple-easing`](https://crates.io/crates/simple-easing) function.
+   [`simple-easing`](https://crates.io/crates/simple-easing) function. During a
+   crossfade, both adjacent slots are rendered and their canvases are blended.
 4. Apply scale/rotation/translation/opacity, alpha-composite the image over the
    background, and write the raw RGBA frame to ffmpeg.
 5. ffmpeg encodes the stream to the chosen container.
 
 Rendering is deterministic: the frame count per image is
 `round(duration * fps)` (at least one), so rounding does not drift across
-images. The last frame of an image is at `(frames - 1) / fps`, as usual for
-video.
+images. When crossfade is enabled, adjacent slots overlap by the crossfade
+frames, so the total is `sum(frames) - sum(crossfade_frames)`. The last frame of
+an image is at `(frames - 1) / fps`, as usual for video.
 
 ## Tests
 

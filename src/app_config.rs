@@ -73,6 +73,12 @@ pub struct ImageDefaults {
     pub exit: AnimationKind,
     /// Easing applied to animations unless the animation section overrides it.
     pub easing: Easing,
+    /// Whether a crossfade between image slots is enabled by default.
+    pub crossfade: bool,
+    /// Crossfade duration used by `crossfade = true` or when enabled by default.
+    pub crossfade_duration: f64,
+    /// Easing applied to the crossfade blend.
+    pub crossfade_easing: Easing,
     /// How images are fitted into the canvas.
     pub fit: Fit,
 }
@@ -85,6 +91,9 @@ impl Default for ImageDefaults {
             entry: AnimationKind::Fade,
             exit: AnimationKind::Fade,
             easing: Easing::EaseInOutCubic,
+            crossfade: false,
+            crossfade_duration: 0.5,
+            crossfade_easing: Easing::Linear,
             fit: Fit::Contain,
         }
     }
@@ -181,6 +190,9 @@ mod tests {
         assert_eq!(config.video.fps, 30);
         assert_eq!(config.defaults.duration, 3.0);
         assert_eq!(config.defaults.entry, AnimationKind::Fade);
+        assert!(!config.defaults.crossfade);
+        assert_eq!(config.defaults.crossfade_duration, 0.5);
+        assert_eq!(config.defaults.crossfade_easing, Easing::Linear);
     }
 
     #[test]
@@ -206,5 +218,18 @@ mod tests {
         assert_eq!(config.defaults.duration, 2.5);
         assert_eq!(config.ffmpeg.crf, 22);
         assert_eq!(config.ffmpeg.preset, "medium");
+    }
+
+    #[test]
+    fn crossfade_defaults_can_be_overridden_and_roundtrip() {
+        let config: AppConfig = parse_toml(
+            "[defaults]\ncrossfade = true\ncrossfade_duration = 0.75\ncrossfade_easing = 'ease-out-cubic'\n",
+        )
+        .unwrap();
+        let serialized = toml::to_string(&config).unwrap();
+        let roundtrip: AppConfig = parse_toml(&serialized).unwrap();
+        assert!(roundtrip.defaults.crossfade);
+        assert_eq!(roundtrip.defaults.crossfade_duration, 0.75);
+        assert_eq!(roundtrip.defaults.crossfade_easing, Easing::EaseOutCubic);
     }
 }

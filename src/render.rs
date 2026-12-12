@@ -11,7 +11,9 @@ use rayon::prelude::*;
 
 use crate::animation::AnimationState;
 use crate::app_config::AppConfig;
-use crate::config::{Fit, ResolvedConfig, ResolvedEffects, ResolvedImage, ResolvedOutput};
+use crate::config::{
+    easing_function, Fit, ResolvedConfig, ResolvedEffects, ResolvedImage, ResolvedOutput,
+};
 use crate::effects;
 use crate::ffmpeg::{self, VideoEncoder};
 
@@ -63,60 +65,91 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
     }
 
     let frames_per_image = config.frames_per_image();
-    let total_frames: u64 = frames_per_image.iter().sum();
+    let slot_starts = config.slot_start_frames();
+    let total_frames = config.total_frames();
+    let image_count = config.images.len();
+    debug_assert_eq!(
+        slot_starts
+            .last()
+            .copied()
+            .unwrap_or(0)
+            .saturating_add(frames_per_image.last().copied().unwrap_or(0)),
+        total_frames
+    );
+
     let mut encoder = VideoEncoder::start(&config.output, &app.ffmpeg)?;
     let mut canvas = RgbaImage::from_pixel(
         config.output.width,
         config.output.height,
         config.output.background,
     );
+    let mut crossfade_canvas = RgbaImage::new(config.output.width, config.output.height);
+    let mut prepared: Vec<(usize, RgbaImage)> = Vec::with_capacity(2);
 
     let mut rendered_frames = 0u64;
     let mut next_progress = 5u64;
+    let mut current = 0usize;
+    let render_started = Instant::now();
 
-    for (index, image) in config.images.iter().enumerate() {
-        let image_started = Instant::now();
-        let frames = frames_per_image[index];
-        tracing::info!(
-            index = index + 1,
-            path = %image.path.display(),
-            frames,
-            "preparing image"
-        );
-
-        let base = prepare_image(image, &config.output, &config.global_effects)
-            .with_context(|| format!("failed to prepare image {}", image.path.display()))?;
-        tracing::debug!(
-            path = %image.path.display(),
-            width = base.width(),
-            height = base.height(),
-            "image prepared"
-        );
-
-        let slot_duration = frames as f64 / config.output.fps as f64;
-        for frame_index in 0..frames {
-            let t = frame_index as f64 / config.output.fps as f64;
-            let state = image.animation_state_with_duration(t, slot_duration);
-            render_frame(&mut canvas, &base, &state, &config.output);
-            encoder
-                .write_frame(&canvas)
-                .with_context(|| format!("failed to encode frame {rendered_frames}"))?;
-
-            rendered_frames += 1;
-            let percent = rendered_frames * 100 / total_frames;
-            if percent >= next_progress {
-                tracing::info!(frame = rendered_frames, total_frames, percent, "rendering");
-                next_progress = (percent / 5 + 1) * 5;
-            }
+    for frame_index in 0..total_frames {
+        // Advance past slots that have ended. During a crossfade the outgoing
+        // slot is still active, so `current` deliberately stays behind.
+        while current + 1 < image_count
+            && frame_index >= slot_starts[current] + frames_per_image[current]
+        {
+            current += 1;
         }
 
-        tracing::info!(
-            index = index + 1,
-            slot_seconds = slot_duration,
-            elapsed_ms = image_started.elapsed().as_millis() as u64,
-            "image rendered"
-        );
+        let slot_frames = frames_per_image[current];
+        let slot_duration = slot_frames as f64 / config.output.fps as f64;
+        let local_frame = frame_index - slot_starts[current];
+        {
+            let base = prepared_base(config, &mut prepared, current)?;
+            let t = local_frame as f64 / config.output.fps as f64;
+            let state = config.images[current].animation_state_with_duration(t, slot_duration);
+            render_frame(&mut canvas, base, &state, &config.output);
+        }
+
+        let next = current + 1;
+        if next < image_count && frame_index >= slot_starts[next] {
+            // Overlap: render the incoming image into a second canvas and
+            // blend the two full frames. Blending entire canvases (rather than
+            // compositing the image directly) makes `contain` letterboxing
+            // fade correctly.
+            let overlap = config.crossfade_frames[current];
+            debug_assert!(overlap > 0);
+            let next_local_frame = frame_index - slot_starts[next];
+            let next_slot_duration = frames_per_image[next] as f64 / config.output.fps as f64;
+            {
+                let base = prepared_base(config, &mut prepared, next)?;
+                let t = next_local_frame as f64 / config.output.fps as f64;
+                let state =
+                    config.images[next].animation_state_with_duration(t, next_slot_duration);
+                render_frame(&mut crossfade_canvas, base, &state, &config.output);
+            }
+
+            let progress = (next_local_frame as f64 + 1.0) / (overlap as f64 + 1.0);
+            let weight = easing_function(config.transition.easing)(progress as f32) as f64;
+            blend_frames(&mut canvas, &crossfade_canvas, weight as f32);
+        }
+
+        encoder
+            .write_frame(&canvas)
+            .with_context(|| format!("failed to encode frame {rendered_frames}"))?;
+
+        rendered_frames += 1;
+        let percent = rendered_frames * 100 / total_frames;
+        if percent >= next_progress {
+            tracing::info!(frame = rendered_frames, total_frames, percent, "rendering");
+            next_progress = (percent / 5 + 1) * 5;
+        }
     }
+
+    tracing::info!(
+        frames = rendered_frames,
+        elapsed_ms = render_started.elapsed().as_millis() as u64,
+        "frames rendered"
+    );
 
     encoder.finish()?;
 
@@ -194,6 +227,67 @@ pub fn prepare_image(
     effects::apply(&mut fitted, &image.effects);
     effects::apply(&mut fitted, global_effects);
     Ok(fitted)
+}
+
+/// Load an image into a small cache used by the render loop. At most two images
+/// are needed at a time (the outgoing and incoming images of a crossfade).
+fn prepared_base<'a>(
+    config: &ResolvedConfig,
+    cache: &'a mut Vec<(usize, RgbaImage)>,
+    index: usize,
+) -> Result<&'a RgbaImage> {
+    if let Some(position) = cache.iter().position(|(cached, _)| *cached == index) {
+        return Ok(&cache[position].1);
+    }
+
+    if cache.len() >= 2 {
+        cache.remove(0);
+    }
+
+    let image = &config.images[index];
+    tracing::info!(
+        index = index + 1,
+        path = %image.path.display(),
+        "preparing image"
+    );
+    let base = prepare_image(image, &config.output, &config.global_effects)
+        .with_context(|| format!("failed to prepare image {}", image.path.display()))?;
+    tracing::debug!(
+        path = %image.path.display(),
+        width = base.width(),
+        height = base.height(),
+        "image prepared"
+    );
+
+    cache.push((index, base));
+    Ok(&cache.last().expect("image was just pushed").1)
+}
+
+/// Blend `source` over `destination` by `weight` (0 = destination, 1 = source).
+/// Both are full canvases that already contain the background.
+fn blend_frames(destination: &mut RgbaImage, source: &RgbaImage, weight: f32) {
+    debug_assert_eq!(destination.dimensions(), source.dimensions());
+    let weight = weight.clamp(0.0, 1.0);
+    if weight <= 0.0 {
+        return;
+    }
+    if weight >= 1.0 {
+        destination.as_mut().copy_from_slice(source.as_raw());
+        return;
+    }
+
+    let inverse = 1.0 - weight;
+    destination
+        .as_mut()
+        .par_chunks_exact_mut(4)
+        .zip(source.as_raw().par_chunks_exact(4))
+        .for_each(|(destination_pixel, source_pixel)| {
+            for channel in 0..4 {
+                let value = source_pixel[channel] as f32 * weight
+                    + destination_pixel[channel] as f32 * inverse;
+                destination_pixel[channel] = value.round().clamp(0.0, 255.0) as u8;
+            }
+        });
 }
 
 /// Fit a source image to the canvas according to the configured strategy.
@@ -432,6 +526,21 @@ mod tests {
         let source = image(32, 16, Rgba([255, 0, 0, 255]));
         let fitted = fit_image(&source, Fit::Stretch, 100, 60);
         assert_eq!(fitted.dimensions(), (100, 60));
+    }
+
+    #[test]
+    fn blending_full_canvases_interpolates_channels() {
+        let mut destination = image(2, 2, Rgba([0, 0, 0, 255]));
+        let source = image(2, 2, Rgba([100, 200, 40, 255]));
+
+        blend_frames(&mut destination, &source, 0.25);
+        assert_eq!(destination.get_pixel(1, 1).0, [25, 50, 10, 255]);
+
+        blend_frames(&mut destination, &source, 1.0);
+        assert_eq!(destination.get_pixel(1, 1).0, [100, 200, 40, 255]);
+
+        blend_frames(&mut destination, &source, 0.0);
+        assert_eq!(destination.get_pixel(1, 1).0, [100, 200, 40, 255]);
     }
 
     #[test]

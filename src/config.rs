@@ -22,6 +22,10 @@
 //! [effects]
 //! vignette = 0.15
 //!
+//! # Overlap adjacent image slots with a crossfade.
+//! [transition]
+//! crossfade = true
+//!
 //! [[images]]
 //! path = "photos/01.jpg"
 //! duration = 3.0
@@ -80,8 +84,39 @@ pub struct UserConfig {
         alias = "global_effects"
     )]
     pub effects: Option<EffectsConfig>,
+    /// Transitions between image slots. See [`TransitionConfig`].
+    #[serde(default, skip_serializing_if = "TransitionConfig::is_empty")]
+    pub transition: TransitionConfig,
     #[serde(default)]
     pub images: Vec<ImageConfig>,
+}
+
+/// Transition settings between image slots.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TransitionConfig {
+    /// Enable a crossfade between adjacent images, or set its duration in
+    /// seconds. `true` uses the application's default duration, a number sets
+    /// the duration explicitly, and `false`/`0` disables it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crossfade: Option<CrossfadeConfig>,
+    /// Easing applied to the crossfade blend. Defaults to the app config.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub easing: Option<Easing>,
+}
+
+impl TransitionConfig {
+    fn is_empty(&self) -> bool {
+        self.crossfade.is_none() && self.easing.is_none()
+    }
+}
+
+/// How a usrcfg enables the crossfade. Accepts both `true`/`false` and a
+/// duration in seconds so that `crossfade = true` is enough for the common case.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CrossfadeConfig {
+    Enabled(bool),
+    Seconds(f64),
 }
 
 /// Optional overrides for the video output.
@@ -321,6 +356,15 @@ pub struct ResolvedOutput {
     pub background: Rgba<u8>,
 }
 
+/// Fully resolved transition settings.
+#[derive(Debug, Clone, Copy)]
+pub struct ResolvedTransition {
+    /// Crossfade duration in seconds. Zero disables the crossfade.
+    pub crossfade: f64,
+    /// Easing applied to the crossfade blend.
+    pub easing: Easing,
+}
+
 /// Fully resolved animation settings.
 #[derive(Debug, Clone)]
 pub struct ResolvedAnimation {
@@ -408,6 +452,12 @@ pub struct ResolvedConfig {
     /// Directory used to resolve relative paths.
     pub base_dir: PathBuf,
     pub output: ResolvedOutput,
+    /// Transition settings between image slots.
+    pub transition: ResolvedTransition,
+    /// Number of overlapping frames for every boundary between images. The
+    /// length is `images.len() - 1`; a zero entry means no crossfade for that
+    /// boundary.
+    pub crossfade_frames: Vec<u64>,
     /// Effects from the usrcfg's top-level `[effects]` section. Applied to
     /// every image after its own effects.
     pub global_effects: ResolvedEffects,
@@ -415,8 +465,9 @@ pub struct ResolvedConfig {
 }
 
 impl ResolvedConfig {
+    /// Duration of the encoded video, including frame rounding and overlaps.
     pub fn total_duration_seconds(&self) -> f64 {
-        self.images.iter().map(|image| image.duration).sum()
+        self.total_frames() as f64 / self.output.fps as f64
     }
 
     /// Number of frames rendered for each image. Rounding is done per image so
@@ -425,9 +476,43 @@ impl ResolvedConfig {
     pub fn frames_per_image(&self) -> Vec<u64> {
         self.images
             .iter()
-            .map(|image| ((image.duration * self.output.fps as f64).round() as u64).max(1))
+            .map(|image| frame_count(image.duration, self.output.fps))
             .collect()
     }
+
+    /// Global frame index where each image slot starts. Adjacent slots overlap
+    /// by their crossfade, so this is not simply the cumulative frame count.
+    pub fn slot_start_frames(&self) -> Vec<u64> {
+        let frames = self.frames_per_image();
+        let mut starts = Vec::with_capacity(frames.len());
+        let mut start = 0u64;
+        for (index, image_frames) in frames.iter().enumerate() {
+            starts.push(start);
+            start += image_frames;
+            if let Some(crossfade) = self.crossfade_frames.get(index) {
+                start = start.saturating_sub(*crossfade);
+            }
+        }
+        starts
+    }
+
+    /// Total number of encoded frames after accounting for crossfade overlap.
+    pub fn total_frames(&self) -> u64 {
+        let frames = self.frames_per_image();
+        let mut total = 0u64;
+        for (index, image_frames) in frames.iter().enumerate() {
+            total += image_frames;
+            if let Some(crossfade) = self.crossfade_frames.get(index) {
+                total = total.saturating_sub(*crossfade);
+            }
+        }
+        total
+    }
+}
+
+/// Frames occupied by an image slot.
+fn frame_count(duration: f64, fps: u32) -> u64 {
+    ((duration * fps as f64).round() as u64).max(1)
 }
 
 /// Options for generating a usrcfg from a directory of images.
@@ -535,6 +620,33 @@ impl UserConfig {
         let global_effects = resolve_effects(self.effects.as_ref());
         tracing::debug!(effects = ?global_effects, "resolved global effects");
 
+        let crossfade_easing = self
+            .transition
+            .easing
+            .unwrap_or(app.defaults.crossfade_easing);
+        let mut crossfade = match self.transition.crossfade {
+            None => {
+                if app.defaults.crossfade {
+                    app.defaults.crossfade_duration
+                } else {
+                    0.0
+                }
+            }
+            Some(CrossfadeConfig::Enabled(true)) => app.defaults.crossfade_duration,
+            Some(CrossfadeConfig::Enabled(false)) => 0.0,
+            Some(CrossfadeConfig::Seconds(seconds)) => seconds,
+        };
+        if !crossfade.is_finite() || crossfade < 0.0 {
+            bail!("transition.crossfade must be zero or a positive number of seconds");
+        }
+        if self.images.len() < 2 && crossfade > 0.0 {
+            tracing::warn!(
+                crossfade,
+                "crossfade needs at least two images; disabling it for this render"
+            );
+            crossfade = 0.0;
+        }
+
         let mut images = Vec::with_capacity(self.images.len());
         for (index, image) in self.images.iter().enumerate() {
             let label = format!("image #{} ({})", index + 1, image.path.display());
@@ -606,6 +718,16 @@ impl UserConfig {
             });
         }
 
+        let crossfade_frames = crossfade_frame_counts(&images, fps, crossfade);
+        if crossfade > 0.0 {
+            tracing::info!(
+                crossfade_seconds = crossfade,
+                crossfade_frames = ?crossfade_frames,
+                easing = ?crossfade_easing,
+                "crossfade enabled"
+            );
+        }
+
         Ok(ResolvedConfig {
             usrcfg_path,
             base_dir,
@@ -616,6 +738,11 @@ impl UserConfig {
                 fps,
                 background,
             },
+            transition: ResolvedTransition {
+                crossfade,
+                easing: crossfade_easing,
+            },
+            crossfade_frames,
             global_effects,
             images,
         })
@@ -721,6 +848,7 @@ impl UserConfig {
                 background: Some(app.video.background.clone()),
             },
             effects: None,
+            transition: TransitionConfig::default(),
             images,
         };
 
@@ -770,6 +898,11 @@ impl UserConfig {
 #   saturation = 1.0        # 0.0 .. 3.0
 #   vignette   = 0.0        # 0.0 .. 1.0
 #
+# Optional crossfade between image slots:
+#   [transition]
+#   crossfade = true        # true | false | seconds (0 disables)
+#   easing    = \"linear\"    # any easing name
+#
 # Relative paths are resolved against the directory containing this file.
 
 ",
@@ -791,6 +924,46 @@ impl UserConfig {
             image_count,
         })
     }
+}
+
+/// Convert the requested crossfade duration into a number of overlapping frames
+/// per boundary. The overlap is capped at half of the shorter adjacent slot so
+/// that two transitions can never touch and at most two images are blended in
+/// any frame.
+fn crossfade_frame_counts(images: &[ResolvedImage], fps: u32, crossfade: f64) -> Vec<u64> {
+    let count = images.len().saturating_sub(1);
+    if crossfade <= 0.0 || count == 0 {
+        return vec![0; count];
+    }
+
+    let requested = (crossfade * fps as f64).round().max(1.0) as u64;
+    let frames: Vec<u64> = images
+        .iter()
+        .map(|image| frame_count(image.duration, fps))
+        .collect();
+
+    let mut clamped = 0usize;
+    let counts: Vec<u64> = frames
+        .windows(2)
+        .map(|pair| {
+            let limit = pair[0].min(pair[1]) / 2;
+            if requested > limit {
+                clamped += 1;
+            }
+            requested.min(limit)
+        })
+        .collect();
+
+    if clamped > 0 {
+        tracing::warn!(
+            requested_frames = requested,
+            clamped_boundaries = clamped,
+            "crossfade is longer than some image slots allow; clamped to half of the \
+             shorter adjacent slot"
+        );
+    }
+
+    counts
 }
 
 fn resolve_animation(
@@ -1255,6 +1428,222 @@ mod tests {
         .unwrap();
         let error = config.resolve(&app(), &usrcfg_path).unwrap_err();
         assert!(error.to_string().contains("type is required"));
+    }
+
+    #[test]
+    fn crossfade_is_disabled_by_default() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.jpg"), b"x").unwrap();
+        std::fs::write(dir.path().join("b.jpg"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+
+        let config: UserConfig = parse_toml(
+            r#"
+                [output]
+                fps = 10
+
+                [[images]]
+                path = "a.jpg"
+                duration = 1.0
+
+                [[images]]
+                path = "b.jpg"
+                duration = 1.0
+            "#,
+        )
+        .unwrap();
+        let resolved = config.resolve(&app(), &usrcfg_path).unwrap();
+
+        assert_eq!(resolved.transition.crossfade, 0.0);
+        assert_eq!(resolved.crossfade_frames, vec![0]);
+        assert_eq!(resolved.total_frames(), 20);
+    }
+
+    #[test]
+    fn crossfade_true_uses_the_application_default_duration() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.jpg"), b"x").unwrap();
+        std::fs::write(dir.path().join("b.jpg"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+
+        let config: UserConfig = parse_toml(
+            r#"
+                [output]
+                fps = 10
+
+                [transition]
+                crossfade = true
+                easing = "ease-out-cubic"
+
+                [[images]]
+                path = "a.jpg"
+                duration = 1.0
+
+                [[images]]
+                path = "b.jpg"
+                duration = 1.0
+            "#,
+        )
+        .unwrap();
+        let resolved = config.resolve(&app(), &usrcfg_path).unwrap();
+
+        assert_eq!(resolved.transition.crossfade, 0.5);
+        assert_eq!(resolved.transition.easing, Easing::EaseOutCubic);
+        // 0.5s at 10 fps is 5 frames, and the 10-frame slots allow exactly 5.
+        assert_eq!(resolved.crossfade_frames, vec![5]);
+        assert_eq!(resolved.slot_start_frames(), vec![0, 5]);
+        assert_eq!(resolved.total_frames(), 15);
+        assert_eq!(resolved.total_duration_seconds(), 1.5);
+    }
+
+    #[test]
+    fn crossfade_seconds_are_clamped_to_half_of_the_shorter_slot() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.jpg"), b"x").unwrap();
+        std::fs::write(dir.path().join("b.jpg"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+
+        let config: UserConfig = parse_toml(
+            r#"
+                [output]
+                fps = 10
+
+                [transition]
+                crossfade = 2.0
+
+                [[images]]
+                path = "a.jpg"
+                duration = 1.0
+
+                [[images]]
+                path = "b.jpg"
+                duration = 1.0
+            "#,
+        )
+        .unwrap();
+        let resolved = config.resolve(&app(), &usrcfg_path).unwrap();
+
+        assert_eq!(resolved.transition.crossfade, 2.0);
+        // 2s would be 20 frames, but each slot is only 10 frames long.
+        assert_eq!(resolved.crossfade_frames, vec![5]);
+        assert_eq!(resolved.total_frames(), 15);
+    }
+
+    #[test]
+    fn crossfade_false_and_zero_disable_it() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.jpg"), b"x").unwrap();
+        std::fs::write(dir.path().join("b.jpg"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+
+        for value in ["false", "0.0"] {
+            let config: UserConfig = parse_toml(&format!(
+                r#"
+                    [output]
+                    fps = 10
+
+                    [transition]
+                    crossfade = {value}
+
+                    [[images]]
+                    path = "a.jpg"
+                    duration = 1.0
+
+                    [[images]]
+                    path = "b.jpg"
+                    duration = 1.0
+                "#
+            ))
+            .unwrap();
+            let resolved = config.resolve(&app(), &usrcfg_path).unwrap();
+            assert_eq!(resolved.transition.crossfade, 0.0, "value {value}");
+            assert_eq!(resolved.crossfade_frames, vec![0], "value {value}");
+            assert_eq!(resolved.total_frames(), 20, "value {value}");
+        }
+    }
+
+    #[test]
+    fn crossfade_with_one_image_is_disabled() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.jpg"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+
+        let config: UserConfig = parse_toml(
+            r#"
+                [output]
+                fps = 10
+
+                [transition]
+                crossfade = true
+
+                [[images]]
+                path = "a.jpg"
+                duration = 1.0
+            "#,
+        )
+        .unwrap();
+        let resolved = config.resolve(&app(), &usrcfg_path).unwrap();
+
+        assert_eq!(resolved.transition.crossfade, 0.0);
+        assert!(resolved.crossfade_frames.is_empty());
+        assert_eq!(resolved.total_frames(), 10);
+    }
+
+    #[test]
+    fn crossfade_defaults_overrides_and_invalid_values() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.jpg"), b"x").unwrap();
+        let path = dir.path().join("usrcfg.toml");
+        let mut defaults = app();
+        defaults.defaults.crossfade = true;
+        defaults.defaults.crossfade_duration = 0.3;
+        defaults.defaults.crossfade_easing = Easing::EaseOutCubic;
+        let images = "[output]\nfps = 10\n[[images]]\npath = 'a.jpg'\nduration = 1.0\n[[images]]\npath = 'a.jpg'\nduration = 1.0\n";
+
+        for (transition, duration, frames) in [
+            ("", 0.3, 3),
+            ("[transition]\ncrossfade = true\n", 0.3, 3),
+            ("[transition]\ncrossfade = false\n", 0.0, 0),
+            ("[transition]\ncrossfade = 0\n", 0.0, 0),
+            ("[transition]\ncrossfade = 1\n", 1.0, 5),
+        ] {
+            let config: UserConfig = parse_toml(&format!("{transition}{images}")).unwrap();
+            let resolved = config.resolve(&defaults, &path).unwrap();
+            assert_eq!(resolved.transition.crossfade, duration, "{transition}");
+            assert_eq!(resolved.transition.easing, Easing::EaseOutCubic);
+            assert_eq!(resolved.crossfade_frames, vec![frames]);
+        }
+
+        for value in ["-1", "inf", "nan"] {
+            let config: UserConfig =
+                parse_toml(&format!("[transition]\ncrossfade = {value}\n{images}")).unwrap();
+            assert!(config
+                .resolve(&defaults, &path)
+                .unwrap_err()
+                .to_string()
+                .contains("transition.crossfade"));
+        }
+    }
+
+    #[test]
+    fn crossfade_multiple_boundaries_use_frame_rounded_slot_lengths() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.jpg"), b"x").unwrap();
+        let config: UserConfig = parse_toml(
+            "[output]\nfps = 10\n[transition]\ncrossfade = 2\n\
+             [[images]]\npath = 'a.jpg'\nduration = 1.04\n\
+             [[images]]\npath = 'a.jpg'\nduration = 0.5\n\
+             [[images]]\npath = 'a.jpg'\nduration = 0.1\n",
+        )
+        .unwrap();
+        let resolved = config
+            .resolve(&app(), dir.path().join("usrcfg.toml"))
+            .unwrap();
+        assert_eq!(resolved.frames_per_image(), vec![10, 5, 1]);
+        assert_eq!(resolved.crossfade_frames, vec![2, 0]);
+        assert_eq!(resolved.slot_start_frames(), vec![0, 8, 13]);
+        assert_eq!(resolved.total_frames(), 14);
+        assert_eq!(resolved.total_duration_seconds(), 1.4);
     }
 
     #[test]

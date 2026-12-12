@@ -55,8 +55,42 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
   rustdoc with warnings denied, and a real CLI render with two sub-animations
   verified with `ffprobe`.
 
+### CR-003 — Crossfade between image slots
+
+- **Status:** in progress (`feature/crossfade`; implementation verified, merge pending)
+- **Request:** add a crossfade between image slots, with a usrcfg option to
+  enable it.
+- **Design:**
+  - New optional top-level `[transition]` section in the usrcfg.
+  - `crossfade` accepts either a boolean or a number:
+    - `true` enables it with the application default duration,
+    - `false` disables it; omission inherits the application default (off by default),
+    - a number sets the duration in seconds (`0` disables).
+  - Optional `easing` for the blend curve, defaulting to the app config.
+  - Crossfade is a true overlap: the incoming image's first N frames are
+    rendered on top of the outgoing image's last N frames, so the total video
+    gets shorter by the sum of the crossfades.
+  - Each transition is clamped to half the shorter adjacent image slot so
+    transitions cannot overlap each other and at most two images are blended at
+    once.
+  - The blend is done on two full canvases rendered over the background, so
+    `contain` letterboxing fades correctly.
+  - App config gains `defaults.crossfade` (bool, default false),
+    `defaults.crossfade_duration` (default 0.5) and `defaults.crossfade_easing`
+    (default `linear`).
+  - The single-image preview API stays image-local (no crossfade).
+- **Tasks:**
+  - [x] Add transition config types, app defaults and resolution.
+  - [x] Add frame-level transition timing to `ResolvedConfig`.
+  - [x] Restructure the render loop to overlap and blend adjacent slots.
+  - [x] Update `init` hints, README, crate docs and example app config.
+  - [x] Add unit/integration tests and a real end-to-end render check.
+  - [x] Run fmt, clippy, tests and rustdoc.
+  - [ ] Commit and merge to `main` (pending user authorization to commit).
+- **Verification:** 47 unit tests, 6 integration tests including an ffmpeg
+  render checked with ffprobe, and 1 doctest; fmt, clippy and rustdoc pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
-- Crossfade between image slots.
 - Animated effects (effects that change over time).

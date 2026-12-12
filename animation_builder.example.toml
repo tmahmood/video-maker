@@ -25,6 +25,10 @@ entry = "fade"
 exit = "fade"
 easing = "ease-in-out-cubic"
 fit = "contain"
+# Optional overlapping transitions between image slots.
+crossfade = false
+crossfade_duration = 0.5
+crossfade_easing = "linear"
 
 [ffmpeg]
 binary = "ffmpeg"

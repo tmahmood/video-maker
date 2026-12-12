@@ -131,6 +131,69 @@ fn sub_animation_pulse_fades_at_its_start_time_relative_to_the_image() {
 }
 
 #[test]
+fn renders_a_crossfade_between_image_slots() {
+    if !ffmpeg_available() {
+        eprintln!("skipping render test: ffmpeg not available");
+        return;
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    make_image(&dir.path().join("a.png"), [220, 60, 40]);
+    make_image(&dir.path().join("b.png"), [30, 70, 200]);
+
+    let usrcfg = r##"
+        [output]
+        path = "out.mp4"
+        width = 160
+        height = 120
+        fps = 10
+
+        [transition]
+        crossfade = 0.3
+
+        [[images]]
+        path = "a.png"
+        duration = 1.0
+
+        [images.entry]
+        type = "none"
+
+        [images.exit]
+        type = "none"
+
+        [[images]]
+        path = "b.png"
+        duration = 1.0
+
+        [images.entry]
+        type = "none"
+
+        [images.exit]
+        type = "none"
+    "##;
+    let usrcfg_path = dir.path().join("usrcfg.toml");
+    std::fs::write(&usrcfg_path, usrcfg).unwrap();
+
+    let engine = Engine::new(AppConfig::default());
+    let report = engine.render_file(&usrcfg_path).unwrap();
+
+    // Two 10-frame slots overlap by 3 frames.
+    assert_eq!(report.frames, 17);
+    assert!((report.duration.as_secs_f64() - 1.7).abs() < 1e-9);
+    assert!(dir.path().join("out.mp4").is_file());
+    if Command::new("ffprobe").arg("-version").output().is_ok() {
+        let probe = Command::new("ffprobe")
+            .args(["-v", "error", "-count_frames", "-select_streams", "v:0"])
+            .args(["-show_entries", "stream=nb_read_frames", "-of", "csv=p=0"])
+            .arg(dir.path().join("out.mp4"))
+            .output()
+            .unwrap();
+        assert!(probe.status.success());
+        assert_eq!(String::from_utf8_lossy(&probe.stdout).trim(), "17");
+    }
+}
+
+#[test]
 fn init_creates_a_renderable_usrcfg() {
     let dir = tempfile::tempdir().unwrap();
     make_image(&dir.path().join("10.png"), [10, 20, 30]);
