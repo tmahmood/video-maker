@@ -1,0 +1,42 @@
+[package]
+name = "animation_builder"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+description = "Turn a TOML description of images and animations into a video."
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+
+[[bin]]
+name = "animation_builder"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+csscolorparser = "0.9"
+image = { version = "0.25", default-features = false, features = [
+    "bmp",
+    "gif",
+    "jpeg",
+    "png",
+    "tiff",
+    "webp",
+] }
+imageproc = { version = "0.27", default-features = false, features = ["rayon"] }
+natord = "1"
+pathdiff = "0.2"
+rayon = "1"
+serde = { version = "1", features = ["derive"] }
+serde_ignored = "0.1"
+simple-easing = "1.1"
+tracing = "0.1"
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+toml = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = "thin"

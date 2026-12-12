@@ -1,0 +1,45 @@
+# Example application configuration for animation_builder.
+#
+# Copy this file to animation_builder.toml in the directory you run the tool
+# from, or pass it with `--config path/to/file.toml`.
+#
+# Every key is optional; omitted keys use the built-in defaults shown here.
+
+[video]
+# Canvas size. Can be overridden by [output] in a usrcfg.
+width = 1920
+height = 1080
+fps = 30
+# Canvas colour behind the images, any CSS colour.
+background = "#000000"
+# Output file when the usrcfg has no [output].path. Relative paths are
+# resolved against the usrcfg directory.
+default_output = "animation.mp4"
+
+[defaults]
+# Visible time for images that do not set `duration`.
+duration = 3.0
+# Entry/exit animation duration for animation sections that do not set one.
+animation_duration = 0.8
+entry = "fade"
+exit = "fade"
+easing = "ease-in-out-cubic"
+fit = "contain"
+
+[ffmpeg]
+binary = "ffmpeg"
+# libx264 preset: ultrafast, superfast, veryfast, faster, fast, medium, slow...
+preset = "medium"
+# libx264 CRF: lower is better quality and larger files.
+crf = 18
+# libvpx-vp9 CRF for webm output.
+webm_crf = 32
+# threads = 8
+# Extra ffmpeg arguments appended just before the output path.
+extra_args = []
+
+[logging]
+directory = "logs"
+# Any tracing filter directive, for example "debug" or
+# "animation_builder=debug".
+level = "info"

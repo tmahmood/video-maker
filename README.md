@@ -1,0 +1,314 @@
+# animation_builder
+
+`animation_builder` turns a set of images described by a TOML file into an
+animated video. You describe the order, how long each image is visible, its
+entry/exit animation and optional effects; the program renders the frames and
+streams them to `ffmpeg`.
+
+The project is API-first: the CLI is a thin wrapper around a library API, so a
+GUI or another program can drive the same engine later.
+
+## Requirements
+
+- Rust 1.89 or newer
+- `ffmpeg` available in `PATH` (or configured explicitly)
+
+## Build
+
+```bash
+cargo build --release
+./target/release/animation_builder --help
+```
+
+## Quick start
+
+Create a `usrcfg` from a directory of images:
+
+```bash
+animation_builder init ./photos
+```
+
+This writes `./photos/usrcfg.toml`, sorted naturally by file name
+(`2.jpg`, `10.jpg`, ...), and uses the application defaults for animations.
+Then render it:
+
+```bash
+animation_builder render ./photos/usrcfg.toml
+```
+
+The output file is written next to the usrcfg (by default
+`./photos/animation.mp4`). A log file is written to `./logs/`.
+
+To put the generated config or the video somewhere else:
+
+```bash
+animation_builder init ./photos -o ./project/usrcfg.toml --duration 2.5
+animation_builder render ./project/usrcfg.toml
+```
+
+## CLI
+
+```
+animation_builder [--config FILE] render <USRCFG>
+animation_builder [--config FILE] init <IMAGE_DIR> [-o FILE] [--duration SECONDS]
+```
+
+There are deliberately very few options. Everything else lives in the two
+configuration files.
+
+- `--config FILE` selects the application config. When omitted,
+  `./animation_builder.toml` is used if it exists; otherwise built-in defaults
+  are used.
+- `init` reads a directory (non-recursive), and writes a usrcfg. Supported
+  image extensions: `png`, `jpg`, `jpeg`, `webp`, `bmp`, `tif`, `tiff`, `gif`.
+- `render` validates the usrcfg, renders frames and encodes the video.
+
+## usrcfg
+
+A usrcfg is a TOML file. Relative paths are resolved against the directory that
+contains the usrcfg.
+
+```toml
+[output]
+path = "out.mp4"            # optional; defaults to the app config
+width = 1920                # optional; defaults to the app config
+height = 1080               # optional; defaults to the app config
+fps = 30                    # optional; defaults to the app config
+background = "#101010"      # optional; any CSS colour
+
+[[images]]
+path = "photos/01.jpg"
+duration = 3.0              # seconds
+fit = "contain"             # contain | cover | stretch
+
+[images.entry]
+type = "slide"              # none | fade | slide | zoom-in | zoom-out | rotate
+direction = "left"          # left | right | up | down (slide only)
+duration = 0.8
+easing = "ease-out-cubic"
+
+[images.exit]
+type = "fade"
+duration = 0.8
+easing = "ease-in-out-cubic"
+
+[images.effects]
+brightness = 0.05           # -1.0 .. 1.0
+vignette = 0.2              # 0.0 .. 1.0
+
+[[images]]
+path = "photos/02.jpg"
+# duration, fit and animations omitted -> application defaults
+```
+
+### `[output]`
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `path` | Output file (`mp4`, `mov`, `mkv`, `webm` or `gif`) | app config |
+| `width`, `height` | Canvas size in pixels | app config |
+| `fps` | Frames per second | app config |
+| `background` | Canvas colour behind the images | app config |
+
+### `[[images]]`
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `path` | Image path | required |
+| `duration` | Visible time in seconds | app config |
+| `fit` | `contain`, `cover` or `stretch` | app config |
+| `entry`, `exit`, `effects` | Optional tables described below | app defaults |
+
+### Animation sections
+
+`[images.entry]` and `[images.exit]` share the same keys.
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `type` | `none`, `fade`, `slide`, `zoom-in`, `zoom-out`, `rotate` | app config |
+| `duration` | Animation length in seconds | app config |
+| `easing` | Easing name (see below) | app config |
+| `direction` | `left`, `right`, `up`, `down` for `slide` | `left` |
+| `scale` | Alternate scale for `zoom-in`/`zoom-out` | `0.75` / `1.35` |
+| `degrees` | Rotation amount for `rotate` | `12` |
+| `distance` | Slide distance as a fraction of fully off-screen | `1.0` |
+
+Animation behaviour:
+
+- `fade` — opacity from 0 to 1 (entry) or 1 to 0 (exit).
+- `slide` — enters from the given side, or leaves towards it. `direction` for
+  an entry is the side the image comes **from**; for an exit it is the side it
+  leaves **towards**.
+- `zoom-in` — enters at `scale` and grows to 1.0 while fading in; exits by
+  shrinking from 1.0 to `scale` while fading out.
+- `zoom-out` — enters at `scale` (default larger than 1.0) and shrinks to 1.0
+  while fading in; exits by growing to `scale` while fading out.
+- `rotate` — enters from `-degrees` and rotates to 0 while fading in; exits by
+  rotating to `+degrees` while fading out.
+- `none` — no animation. Its duration is forced to zero.
+
+Entry and exit animations are combined if they overlap. A warning is logged
+when the sum of their durations exceeds the image duration; each animation is
+clamped to the image duration separately.
+
+Easing names are kebab-case versions of the
+[`simple-easing`](https://crates.io/crates/simple-easing) functions:
+
+`linear`, `ease-in-sine`, `ease-out-sine`, `ease-in-out-sine`,
+`ease-in-quad`, `ease-out-quad`, `ease-in-out-quad`,
+`ease-in-cubic`, `ease-out-cubic`, `ease-in-out-cubic`,
+`ease-in-quart`, `ease-out-quart`, `ease-in-out-quart`,
+`ease-in-quint`, `ease-out-quint`, `ease-in-out-quint`,
+`ease-in-expo`, `ease-out-expo`, `ease-in-out-expo`,
+`ease-in-circ`, `ease-out-circ`, `ease-in-out-circ`,
+`ease-in-back`, `ease-out-back`, `ease-in-out-back`,
+`ease-in-elastic`, `ease-out-elastic`, `ease-in-out-elastic`,
+`ease-in-bounce`, `ease-out-bounce`, `ease-in-out-bounce`.
+
+### `[images.effects]`
+
+Static effects are applied once per image, before animation. Order: blur →
+colour adjustments → vignette.
+
+| Key | Meaning | Range |
+| --- | --- | --- |
+| `blur` | Gaussian blur sigma in pixels | `>= 0` |
+| `grayscale` | Convert to grayscale | `bool` |
+| `sepia` | Sepia tone | `bool` |
+| `brightness` | Additive brightness | `-1.0 ..= 1.0` |
+| `contrast` | Contrast multiplier | `0.0 ..= 3.0` |
+| `saturation` | Saturation multiplier | `0.0 ..= 3.0` |
+| `vignette` | Darken the corners | `0.0 ..= 1.0` |
+
+Unknown keys are ignored but produce a warning in the log, which catches typos.
+
+## Application config
+
+The application config holds defaults and machine-specific settings. It is
+optional. Copy `animation_builder.example.toml` to `animation_builder.toml` in
+the working directory, or pass `--config`.
+
+```toml
+[video]
+width = 1920
+height = 1080
+fps = 30
+background = "#000000"
+default_output = "animation.mp4"
+
+[defaults]
+duration = 3.0
+animation_duration = 0.8
+entry = "fade"
+exit = "fade"
+easing = "ease-in-out-cubic"
+fit = "contain"
+
+[ffmpeg]
+binary = "ffmpeg"
+preset = "medium"           # libx264 preset
+crf = 18                    # libx264 quality
+webm_crf = 32               # libvpx-vp9 quality
+# threads = 8
+extra_args = []
+
+[logging]
+directory = "logs"
+level = "info"
+```
+
+Defaults are used when the corresponding usrcfg value is omitted. The
+`default_output` path is resolved against the usrcfg directory, like any other
+relative output path.
+
+## Logging
+
+Every run writes to a daily rolling file in the configured directory:
+
+```
+logs/animation_builder.log.2026-12-12
+```
+
+The log contains the resolved plan, every image's animation settings, the exact
+ffmpeg command, render progress, warnings and errors. Set `[logging].level` to
+`debug` for more detail, or use any `tracing` filter such as
+`animation_builder=debug`.
+
+## Library API
+
+```rust
+use animation_builder::{AppConfig, Engine, InitOptions};
+
+let engine = Engine::new(AppConfig::default());
+
+// Generate a config from a directory.
+let init_report = engine.init_from_directory(
+    "./photos",
+    &InitOptions { output: None, duration: Some(2.0) },
+)?;
+
+// Validate without rendering (useful for a future GUI timeline).
+let usrcfg = animation_builder::UserConfig::load(&init_report.config_path)?;
+let plan = engine.resolve(&usrcfg, &init_report.config_path)?;
+println!("total duration: {}s", plan.total_duration_seconds());
+
+// Render.
+let report = engine.render_file(&init_report.config_path)?;
+println!("wrote {} ({} frames)", report.output_path.display(), report.frames);
+
+// Render one preview frame to memory.
+let frame = engine.preview_frame(&usrcfg, &init_report.config_path, 0, 0.5)?;
+frame.save("preview.png")?;
+```
+
+The main public pieces:
+
+- `Engine` — owns the app config and drives init/resolve/render.
+- `UserConfig` — raw usrcfg; `resolve` fills defaults and validates.
+- `AppConfig` — defaults and ffmpeg/logging settings.
+- `ResolvedConfig` — validated render plan.
+- `render::prepare_image`, `render::render_frame` — lower-level helpers for a
+  custom renderer or preview UI.
+
+## Output formats
+
+The container is chosen from the output extension:
+
+- `mp4`, `mov`, `mkv` — H.264 (`libx264`) with `yuv420p`.
+- `webm` — VP9 (`libvpx-vp9`).
+- `gif` — animated GIF with a generated palette.
+
+Odd canvas dimensions are rounded down to even dimensions for codecs that
+require it, with a warning. Frames are streamed to ffmpeg as raw RGBA over stdin;
+no temporary frame files are created.
+
+## How it works
+
+1. Parse and validate the usrcfg, filling omitted values from the app config.
+2. Load each image, fit it to the canvas and apply static effects once.
+3. For every output frame, evaluate the entry/exit animations with a
+   [`simple-easing`](https://crates.io/crates/simple-easing) function.
+4. Apply scale/rotation/translation/opacity, alpha-composite the image over the
+   background, and write the raw RGBA frame to ffmpeg.
+5. ffmpeg encodes the stream to the chosen container.
+
+Rendering is deterministic: the frame count per image is
+`round(duration * fps)` (at least one), so rounding does not drift across
+images. The last frame of an image is at `(frames - 1) / fps`, as usual for
+video.
+
+## Tests
+
+```bash
+cargo test
+```
+
+The integration test renders a small MP4 when `ffmpeg` is available and skips
+cleanly otherwise.
+
+## Limits and future work
+
+- No audio track.
+- One entry animation and one exit animation per image.
+- Static effects only (they do not animate over time).
+- The API is ready for a GUI, but no GUI is included.
