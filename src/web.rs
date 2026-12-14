@@ -448,12 +448,13 @@ async fn upload_image(
     let mut session = load_session(&state, &id)?;
     let directory = state.session_dir(&id)?;
     let filename = sanitize_image_name(&query.name)?;
-    image::guess_format(&body)
-        .map_err(|_| ApiError::bad("the uploaded file is not a supported image"))?;
+    let dimensions = image_dimensions(&body)?;
     std::fs::create_dir_all(directory.join("images"))?;
     std::fs::write(directory.join("images").join(&filename), &body)?;
 
     let relative = PathBuf::from("images").join(&filename);
+    // The first image defines the video size, matching `animation_builder init`.
+    apply_first_image_size(&mut session.config, dimensions);
     session
         .config
         .images
@@ -661,6 +662,24 @@ fn default_config() -> UserConfig {
         effects: None,
         transition: TransitionConfig::default(),
         images: Vec::new(),
+    }
+}
+
+/// Read pixel dimensions from an uploaded image header without decoding it.
+fn image_dimensions(bytes: &[u8]) -> Result<(u32, u32), ApiError> {
+    image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|_| ApiError::bad("the uploaded file is not a supported image"))?
+        .into_dimensions()
+        .map_err(|_| ApiError::bad("could not read the dimensions of the uploaded image"))
+}
+
+/// Size a new session's canvas from its first image. Later uploads keep the
+/// size so that adding or replacing images does not resize an edited session.
+fn apply_first_image_size(config: &mut UserConfig, dimensions: (u32, u32)) {
+    if config.images.is_empty() {
+        config.output.width = Some(dimensions.0);
+        config.output.height = Some(dimensions.1);
     }
 }
 
@@ -904,6 +923,35 @@ mod tests {
             .ends_with(".png"));
         assert!(sanitize_image_name("clip.mp4").is_err());
         assert!(sanitize_image_name("..").is_err());
+    }
+
+    fn png(width: u32, height: u32) -> Vec<u8> {
+        let image = image::RgbaImage::from_pixel(width, height, image::Rgba([9, 8, 7, 255]));
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+        bytes.into_inner()
+    }
+
+    #[test]
+    fn uploaded_image_dimensions_are_read_from_the_header() {
+        assert_eq!(image_dimensions(&png(64, 48)).unwrap(), (64, 48));
+        assert!(image_dimensions(b"not an image").is_err());
+    }
+
+    #[test]
+    fn only_the_first_image_sets_the_output_size() {
+        let mut config = default_config();
+        apply_first_image_size(&mut config, (64, 48));
+        assert_eq!(config.output.width, Some(64));
+        assert_eq!(config.output.height, Some(48));
+
+        config.images.push(new_image_config(
+            PathBuf::from("images/second.png"),
+            &AppConfig::default(),
+        ));
+        apply_first_image_size(&mut config, (200, 100));
+        assert_eq!(config.output.width, Some(64));
+        assert_eq!(config.output.height, Some(48));
     }
 
     #[test]

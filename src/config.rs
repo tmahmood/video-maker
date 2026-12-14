@@ -846,6 +846,15 @@ impl UserConfig {
             )
         });
 
+        // The first image defines the video size, so the generated usrcfg does
+        // not have to rely on the application's default canvas.
+        let (width, height) = image::image_dimensions(&files[0]).with_context(|| {
+            format!(
+                "failed to read the dimensions of the first image {}",
+                files[0].display()
+            )
+        })?;
+
         let duration = options.duration.unwrap_or(app.defaults.duration);
         if !duration.is_finite() || duration <= 0.0 {
             bail!("generated image duration must be a positive number of seconds");
@@ -900,8 +909,8 @@ impl UserConfig {
         let config = UserConfig {
             output: OutputConfig {
                 path: Some(app.video.default_output.clone()),
-                width: Some(app.video.width),
-                height: Some(app.video.height),
+                width: Some(width),
+                height: Some(height),
                 fps: Some(app.video.fps),
                 background: Some(app.video.background.clone()),
             },
@@ -1868,9 +1877,12 @@ mod tests {
     #[test]
     fn generate_from_directory_sorts_naturally_and_roundtrips() {
         let dir = tempfile::tempdir().unwrap();
-        for name in ["10.jpg", "2.jpg", "1.jpg", "notes.txt"] {
-            std::fs::write(dir.path().join(name), b"x").unwrap();
+        for (name, width, height) in [("10.jpg", 10, 12), ("2.jpg", 20, 22), ("1.jpg", 40, 42)] {
+            image::RgbImage::from_pixel(width, height, image::Rgb([10, 20, 30]))
+                .save(dir.path().join(name))
+                .unwrap();
         }
+        std::fs::write(dir.path().join("notes.txt"), b"x").unwrap();
 
         let report =
             UserConfig::generate_from_directory(dir.path(), &app(), &InitOptions::default())
@@ -1885,7 +1897,9 @@ mod tests {
             .map(|image| image.path.to_string_lossy().into_owned())
             .collect();
         assert_eq!(names, ["1.jpg", "2.jpg", "10.jpg"]);
-        assert_eq!(parsed.output.width, Some(1920));
+        // The first image in natural order defines the video size.
+        assert_eq!(parsed.output.width, Some(40));
+        assert_eq!(parsed.output.height, Some(42));
         assert_eq!(parsed.images[0].duration, Some(3.0));
         assert_eq!(
             parsed.images[0].entry.as_ref().unwrap().kind,
@@ -1936,7 +1950,9 @@ mod tests {
     #[test]
     fn generated_config_uses_application_defaults() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("a.png"), b"x").unwrap();
+        image::RgbaImage::from_pixel(7, 5, Rgba([1, 2, 3, 255]))
+            .save(dir.path().join("a.png"))
+            .unwrap();
 
         let mut app = app();
         app.defaults.entry = AnimationKind::Slide;
@@ -1954,6 +1970,8 @@ mod tests {
         .unwrap();
         let parsed = UserConfig::load(&report.config_path).unwrap();
 
+        assert_eq!(parsed.output.width, Some(7));
+        assert_eq!(parsed.output.height, Some(5));
         assert_eq!(parsed.images[0].duration, Some(2.0));
         assert_eq!(
             parsed.images[0].entry.as_ref().unwrap().kind,

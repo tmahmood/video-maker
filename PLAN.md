@@ -271,6 +271,34 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
   during entry and hold (frames 1 and 5) and shows the next image only from the
   exit animation onwards (frames 8 and 9).
 
+### CR-018 — Size the video from the first image
+
+- **Status:** done on `feature/first-image-size` (committed, merge pending authorization).
+- **Request:** set the video size from the first image, both for the generated
+  usrcfg and in the web UI.
+- **Design:**
+  - `animation_builder init` writes `output.width`/`output.height` from the
+    first image in natural sort order instead of the application defaults.
+  - In the web UI, uploading the first image of an empty session sets the
+    canvas size to that image's pixel dimensions. Later uploads do not resize
+    the session, and the fields remain editable.
+  - Uploaded dimensions are read from the image header, so no full decode is
+    needed to size the session.
+  - `resolve` still fills omitted dimensions from the application config for
+    hand-written usrcfgs; generated usrcfgs now carry explicit sizes.
+- **Implementation:**
+  - `UserConfig::generate_from_directory` reads the first image's dimensions
+    and writes them into `[output]`.
+  - `src/web.rs` gains `image_dimensions` and `apply_first_image_size`; the
+    upload handler applies the size before appending the image.
+  - Unit and integration tests updated; README documents the behaviour.
+- **Verification:** 70 unit tests, 13 integration tests, 3 schema tests and 1
+  doctest pass; formatting and Clippy (`-D warnings`) pass. CLI `init` on
+  `1.png` (20x20), `2.png` (40x30) and `10.png` (64x48) wrote a 20x20 usrcfg
+  and rendered a 20x20 MP4. The web API sized a new session to 160x90 from its
+  first upload, kept 160x90 after a second 300x100 upload, and rendered a
+  160x90 MP4.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

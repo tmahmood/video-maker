@@ -62,6 +62,8 @@ configuration files.
   are used.
 - `init` reads a directory (non-recursive), and writes a usrcfg. Supported
   image extensions: `png`, `jpg`, `jpeg`, `webp`, `bmp`, `tif`, `tiff`, `gif`.
+  The output width and height are taken from the first image in natural sort
+  order, so the video matches the source images by default.
 - `render` validates the usrcfg, renders frames and encodes the video.
 - `serve` starts the built-in web interface. See [Web interface](#web-interface).
 
@@ -87,7 +89,8 @@ each session gets its own directory for uploaded images, `usrcfg.toml` and the
 rendered video. The UI lets you:
 
 - create, reopen and delete sessions;
-- upload images and reorder or remove them;
+- upload images and reorder or remove them; the first uploaded image sets the
+  video size (later images keep it, and you can still edit it);
 - edit output size, FPS, background and container, crossfade and global effects;
 - edit per-image duration, fit, entry/exit animations, effects and
   sub-animations;

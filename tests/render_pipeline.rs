@@ -526,6 +526,9 @@ fn init_creates_a_renderable_usrcfg() {
     let parsed = animation_builder::UserConfig::load(&report.config_path).unwrap();
     assert_eq!(parsed.images[0].path.to_string_lossy(), "2.png");
     assert_eq!(parsed.images[1].path.to_string_lossy(), "10.png");
+    // The first image in natural order defines the video size.
+    assert_eq!(parsed.output.width, Some(120));
+    assert_eq!(parsed.output.height, Some(90));
     assert_eq!(parsed.images[0].duration, Some(1.0));
 }
 
