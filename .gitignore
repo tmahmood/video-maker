@@ -1,5 +1,6 @@
 /target
 /logs
+/web_sessions
 *.mp4
 *.webm
 *.gif

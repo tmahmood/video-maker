@@ -18,6 +18,11 @@ fn make_image(path: &std::path::Path, colour: [u8; 3]) {
     image.save(path).unwrap();
 }
 
+fn make_sized_image(path: &std::path::Path, width: u32, height: u32, colour: [u8; 3]) {
+    let image = RgbaImage::from_pixel(width, height, Rgba([colour[0], colour[1], colour[2], 255]));
+    image.save(path).unwrap();
+}
+
 #[test]
 fn renders_a_video_from_a_usrcfg() {
     if !ffmpeg_available() {
@@ -438,6 +443,56 @@ fn renders_a_crossfade_between_image_slots() {
         assert!(probe.status.success());
         assert_eq!(String::from_utf8_lossy(&probe.stdout).trim(), "17");
     }
+}
+
+#[test]
+fn next_image_fills_the_background_during_transitions() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 30, 90, [255, 0, 0]);
+    make_sized_image(&dir.path().join("b.png"), 90, 30, [0, 0, 255]);
+    let usrcfg = r##"
+        [output]
+        width = 80
+        height = 60
+        background = "#000000"
+
+        [[images]]
+        path = "a.png"
+        duration = 1.0
+        fit = "contain"
+
+        [images.entry]
+        type = "none"
+
+        [images.exit]
+        type = "none"
+
+        [[images]]
+        path = "b.png"
+        duration = 1.0
+        fit = "contain"
+
+        [images.entry]
+        type = "none"
+
+        [images.exit]
+        type = "none"
+    "##;
+    let usrcfg_path = dir.path().join("usrcfg.toml");
+    std::fs::write(&usrcfg_path, usrcfg).unwrap();
+
+    let engine = Engine::with_defaults();
+    let config = animation_builder::UserConfig::load(&usrcfg_path).unwrap();
+
+    // The portrait first image leaves side bars, which show the landscape next
+    // image scaled to cover the canvas instead of the configured background.
+    let first = engine.preview_frame(&config, &usrcfg_path, 0, 0.5).unwrap();
+    assert_eq!(first.get_pixel(0, 30).0, [0, 0, 255, 255]);
+    assert_eq!(first.get_pixel(40, 30).0, [255, 0, 0, 255]);
+
+    // The last image has no next image, so the background colour remains.
+    let last = engine.preview_frame(&config, &usrcfg_path, 1, 0.5).unwrap();
+    assert_eq!(last.get_pixel(0, 0).0, [0, 0, 0, 255]);
 }
 
 #[test]

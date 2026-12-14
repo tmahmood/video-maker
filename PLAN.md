@@ -181,6 +181,67 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
 - **Design:** apply defaults to entries, exits, and sub-animations; preserve explicit overrides and radius precedence.
 - **Verification:** 62 unit tests, 15 integration tests, and 1 doctest pass; formatting, Clippy, and diff checks pass.
 
+### CR-015 — Next image as transition backdrop
+
+- **Status:** done on `feature/next-image-background` (committed, merge pending authorization).
+- **Request:** when transitioning from one image to another, use the next image
+  as the background instead of the configured background colour, including
+  entry/exit reveals without a crossfade.
+- **Design:**
+  - Each image is composited over the next image fitted with `cover` and sharp,
+    so the configured background is not exposed during reveals.
+  - The last image keeps the configured background because it has no next image.
+  - The backdrop includes the next image's own and global effects.
+  - The single-image preview API uses the same backdrop as the render loop.
+- **Implementation:**
+  - `PreparedImage` holds the configured-fit foreground and the cover-fit
+    backdrop, produced from one decode.
+  - `prepared_pair` loads the current image and its next-image backdrop.
+  - `render_frame_with_backdrop` fills the canvas with the background colour and
+    composites the optional backdrop before the animated image.
+- **Verification:** 63 unit tests, 13 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`) and rustdoc with warnings
+  denied pass. A real CLI render confirmed the first image's letterbox shows the
+  next image while the last image keeps the configured background.
+
+### CR-016 — Built-in web UI for sessions
+
+- **Status:** done on `feature/web-ui` (committed, merge pending authorization).
+- **Request:** build a simple, mobile-friendly web UI to add images and
+  customise the usrcfg, with the server built into the app. Save sessions in
+  SQLite so the last sessions can be listed and resumed.
+- **Design:**
+  - `animation_builder serve [--bind] [--port] [--data-dir]` starts an embedded
+    axum server serving one self-contained HTML page.
+  - SQLite (`rusqlite`, bundled) stores session id, name, JSON usrcfg,
+    image count, timestamps and the last rendered video file.
+  - Each session gets `<data-dir>/sessions/<id>/` with `images/`, a generated
+    `usrcfg.toml` and rendered output.
+  - Uploaded images are sanitised to supported extensions and unique names;
+    config paths are rewritten to `images/<name>` so they cannot escape the
+    session directory.
+  - The UI exposes output settings, crossfade, global and per-image effects,
+    duration/fit, entry/exit animations and sub-animations. Reordering happens
+    client-side and is saved with the config.
+  - Rendering reuses `Engine::render_user_config` on a blocking worker; the
+    rendered video is streamed back with byte-range support for in-browser
+    preview, seeking and download.
+  - JSON API under `/api/sessions`: create/list/get/update/delete, image
+    upload/delete/serve, usrcfg export, render and video streaming.
+- **Implementation:**
+  - New `src/web.rs` and embedded `src/web/index.html`.
+  - `web` module exported as `serve_web` / `WebOptions`.
+  - `Serve` subcommand in `src/main.rs`.
+  - SQLite dependencies added: axum, tokio, tokio-util, rusqlite, uuid,
+    mime_guess.
+- **Verification:** 68 unit tests, 13 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`) and embedded JS syntax check
+  pass. Live API smoke test covered create, upload, update, render (18-frame
+  MP4), usrcfg export, list, delete and HTTP byte-range video streaming, plus
+  400 responses for invalid uploads and configs. A headless Chromium run
+  exercised the UI: session list, opening the editor, thumbnail, save, adding a
+  sub-animation, rendering, in-browser video playback and the video badge.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

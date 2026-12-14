@@ -51,6 +51,7 @@ animation_builder render ./project/usrcfg.toml
 ```
 animation_builder [--config FILE] render <USRCFG>
 animation_builder [--config FILE] init <IMAGE_DIR> [-o FILE] [--duration SECONDS]
+animation_builder [--config FILE] serve [--bind ADDRESS] [--port PORT] [--data-dir DIR]
 ```
 
 There are deliberately very few options. Everything else lives in the two
@@ -62,6 +63,40 @@ configuration files.
 - `init` reads a directory (non-recursive), and writes a usrcfg. Supported
   image extensions: `png`, `jpg`, `jpeg`, `webp`, `bmp`, `tif`, `tiff`, `gif`.
 - `render` validates the usrcfg, renders frames and encodes the video.
+- `serve` starts the built-in web interface. See [Web interface](#web-interface).
+
+## Web interface
+
+The app can serve a small mobile-friendly web UI for creating sessions, adding
+images, editing the usrcfg fields and rendering the video:
+
+```bash
+animation_builder serve
+# open http://127.0.0.1:8080
+```
+
+To use it from a phone on the same network:
+
+```bash
+animation_builder serve --bind 0.0.0.0 --port 8080
+```
+
+Sessions are stored under `web_sessions/` by default (`--data-dir` changes it).
+The SQLite database keeps the session list, names and usrcfg configurations, and
+each session gets its own directory for uploaded images, `usrcfg.toml` and the
+rendered video. The UI lets you:
+
+- create, reopen and delete sessions;
+- upload images and reorder or remove them;
+- edit output size, FPS, background and container, crossfade and global effects;
+- edit per-image duration, fit, entry/exit animations, effects and
+  sub-animations;
+- render the video, preview it in the browser and download it, or download the
+  generated `usrcfg.toml`.
+
+The browser talks to a JSON API under `/api/`. The server has no
+authentication, so keep the default localhost binding unless you trust every
+device on the network.
 
 ## usrcfg
 
@@ -293,6 +328,9 @@ easing = "ease-in-out-cubic"
   crossfade to be the only transition.
 - The blend is applied to fully composited canvases, so `contain` letterboxing
   fades correctly.
+- During crossfades and entry/exit reveals, the next image is used as a sharp,
+  cover-fit backdrop behind the current image instead of the configured
+  background colour. The last image still uses the background colour.
 - A crossfade needs at least two images; it is ignored (with a warning) for a
   single-image usrcfg.
 
@@ -460,8 +498,9 @@ no temporary frame files are created.
 3. For every output frame, evaluate the entry/exit and sub-animations with a
    [`simple-easing`](https://crates.io/crates/simple-easing) function. During a
    crossfade, both adjacent slots are rendered and their canvases are blended.
-4. Apply scale/rotation/translation/opacity, alpha-composite the image over the
-   background, and write the raw RGBA frame to ffmpeg.
+4. Apply scale/rotation/translation/opacity and alpha-composite the image over
+   the next image (fitted with `cover`) or, for the last image, the configured
+   background, then write the raw RGBA frame to ffmpeg.
 5. ffmpeg encodes the stream to the chosen container.
 
 Rendering is deterministic: the frame count per image is
@@ -484,4 +523,6 @@ cleanly otherwise.
 - No audio track.
 - One entry animation and one exit animation per image.
 - Static effects only (they do not animate over time).
-- The API is ready for a GUI, but no GUI is included.
+- The web UI edits the common usrcfg fields. Animation-specific sweep options
+  and raw TOML editing are not exposed in the form; download the generated
+  `usrcfg.toml` for those.

@@ -84,7 +84,7 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
         config.output.background,
     );
     let mut crossfade_canvas = RgbaImage::new(config.output.width, config.output.height);
-    let mut prepared: Vec<(usize, RgbaImage)> = Vec::with_capacity(2);
+    let mut prepared_images: Vec<(usize, PreparedImage)> = Vec::with_capacity(2);
 
     let mut rendered_frames = 0u64;
     let mut next_progress = 5u64;
@@ -103,29 +103,45 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
         let slot_frames = frames_per_image[current];
         let slot_duration = slot_frames as f64 / config.output.fps as f64;
         let local_frame = frame_index - slot_starts[current];
+        let next = current + 1;
+        let next_index = (next < image_count).then_some(next);
         {
-            let base = prepared_base(config, &mut prepared, current)?;
             let t = local_frame as f64 / config.output.fps as f64;
             let state = config.images[current].animation_state_with_duration(t, slot_duration);
-            render_frame(&mut canvas, base, &state, &config.output);
+            let (prepared, backdrop) =
+                prepared_pair(config, &mut prepared_images, current, next_index)?;
+            render_frame_with_backdrop(
+                &mut canvas,
+                &prepared.foreground,
+                &state,
+                &config.output,
+                backdrop.map(|prepared| &prepared.backdrop),
+            );
         }
 
-        let next = current + 1;
         if next < image_count && frame_index >= slot_starts[next] {
-            // Overlap: render the incoming image into a second canvas and
-            // blend the two full frames. Blending entire canvases (rather than
-            // compositing the image directly) makes `contain` letterboxing
-            // fade correctly.
+            // Overlap: render the incoming image over its own next image as a
+            // backdrop into a second canvas and blend the two full frames.
+            // Blending entire canvases (rather than compositing the image
+            // directly) makes `contain` letterboxing fade correctly.
             let overlap = config.crossfade_frames[current];
             debug_assert!(overlap > 0);
             let next_local_frame = frame_index - slot_starts[next];
             let next_slot_duration = frames_per_image[next] as f64 / config.output.fps as f64;
             {
-                let base = prepared_base(config, &mut prepared, next)?;
                 let t = next_local_frame as f64 / config.output.fps as f64;
                 let state =
                     config.images[next].animation_state_with_duration(t, next_slot_duration);
-                render_frame(&mut crossfade_canvas, base, &state, &config.output);
+                let after = (next + 1 < image_count).then_some(next + 1);
+                let (prepared, backdrop) =
+                    prepared_pair(config, &mut prepared_images, next, after)?;
+                render_frame_with_backdrop(
+                    &mut crossfade_canvas,
+                    &prepared.foreground,
+                    &state,
+                    &config.output,
+                    backdrop.map(|prepared| &prepared.backdrop),
+                );
             }
 
             let progress = (next_local_frame as f64 + 1.0) / (overlap as f64 + 1.0);
@@ -199,6 +215,14 @@ fn encoded_dimensions(output: &ResolvedOutput) -> (u32, u32) {
     }
 }
 
+/// An image prepared for the render loop in the two variants the compositor
+/// needs: the configured fit for the image itself, and a cover fit used as the
+/// backdrop behind the previous image.
+struct PreparedImage {
+    foreground: RgbaImage,
+    backdrop: RgbaImage,
+}
+
 /// Load an image, fit it to the canvas and apply its static effects.
 ///
 /// The image's own effects are applied first, then `global_effects`, matching
@@ -208,6 +232,15 @@ pub fn prepare_image(
     output: &ResolvedOutput,
     global_effects: &ResolvedEffects,
 ) -> Result<RgbaImage> {
+    Ok(prepare_image_variants(image, output, global_effects)?.foreground)
+}
+
+/// Prepare the configured view and the cover-fit backdrop from one decode.
+fn prepare_image_variants(
+    image: &ResolvedImage,
+    output: &ResolvedOutput,
+    global_effects: &ResolvedEffects,
+) -> Result<PreparedImage> {
     let reader = image::ImageReader::open(&image.path)
         .with_context(|| format!("failed to open image {}", image.path.display()))?
         .with_guessed_format()
@@ -223,21 +256,34 @@ pub fn prepare_image(
         "image loaded"
     );
 
-    let mut fitted = fit_image(&source, image.fit, output.width, output.height);
-    effects::apply(&mut fitted, &image.effects);
-    effects::apply(&mut fitted, global_effects);
-    Ok(fitted)
+    Ok(PreparedImage {
+        foreground: fit_and_apply(&source, image.fit, image, output, global_effects),
+        backdrop: fit_and_apply(&source, Fit::Cover, image, output, global_effects),
+    })
 }
 
-/// Load an image into a small cache used by the render loop. At most two images
-/// are needed at a time (the outgoing and incoming images of a crossfade).
-fn prepared_base<'a>(
+fn fit_and_apply(
+    source: &RgbaImage,
+    fit: Fit,
+    image: &ResolvedImage,
+    output: &ResolvedOutput,
+    global_effects: &ResolvedEffects,
+) -> RgbaImage {
+    let mut fitted = fit_image(source, fit, output.width, output.height);
+    effects::apply(&mut fitted, &image.effects);
+    effects::apply(&mut fitted, global_effects);
+    fitted
+}
+
+/// Make sure both images needed by one frame are loaded into the small cache.
+/// At most two images (and their two variants) are kept at a time.
+fn ensure_prepared(
     config: &ResolvedConfig,
-    cache: &'a mut Vec<(usize, RgbaImage)>,
+    cache: &mut Vec<(usize, PreparedImage)>,
     index: usize,
-) -> Result<&'a RgbaImage> {
-    if let Some(position) = cache.iter().position(|(cached, _)| *cached == index) {
-        return Ok(&cache[position].1);
+) -> Result<()> {
+    if cache.iter().any(|(cached, _)| *cached == index) {
+        return Ok(());
     }
 
     if cache.len() >= 2 {
@@ -250,17 +296,46 @@ fn prepared_base<'a>(
         path = %image.path.display(),
         "preparing image"
     );
-    let base = prepare_image(image, &config.output, &config.global_effects)
+    let prepared = prepare_image_variants(image, &config.output, &config.global_effects)
         .with_context(|| format!("failed to prepare image {}", image.path.display()))?;
     tracing::debug!(
         path = %image.path.display(),
-        width = base.width(),
-        height = base.height(),
+        width = prepared.foreground.width(),
+        height = prepared.foreground.height(),
         "image prepared"
     );
 
-    cache.push((index, base));
-    Ok(&cache.last().expect("image was just pushed").1)
+    cache.push((index, prepared));
+    Ok(())
+}
+
+/// Prepare and borrow the current image together with the next image used as
+/// its backdrop.
+fn prepared_pair<'a>(
+    config: &ResolvedConfig,
+    cache: &'a mut Vec<(usize, PreparedImage)>,
+    first: usize,
+    second: Option<usize>,
+) -> Result<(&'a PreparedImage, Option<&'a PreparedImage>)> {
+    ensure_prepared(config, cache, first)?;
+    if let Some(second) = second {
+        ensure_prepared(config, cache, second)?;
+    }
+
+    let first_prepared = &cache
+        .iter()
+        .find(|(cached, _)| *cached == first)
+        .expect("first image was just prepared")
+        .1;
+    let second_prepared = second.map(|second| {
+        &cache
+            .iter()
+            .find(|(cached, _)| *cached == second)
+            .expect("second image was just prepared")
+            .1
+    });
+
+    Ok((first_prepared, second_prepared))
 }
 
 /// Blend `source` over `destination` by `weight` (0 = destination, 1 = source).
@@ -322,16 +397,36 @@ pub fn fit_image(source: &RgbaImage, fit: Fit, width: u32, height: u32) -> RgbaI
     }
 }
 
-/// Render one frame of the timeline onto `canvas`.
+/// Render one frame of the timeline onto `canvas`, using the configured
+/// background colour only.
 pub fn render_frame(
     canvas: &mut RgbaImage,
     base: &RgbaImage,
     state: &AnimationState,
     output: &ResolvedOutput,
 ) {
+    render_frame_with_backdrop(canvas, base, state, output, None);
+}
+
+/// Render one frame of the timeline onto `canvas`.
+///
+/// When `backdrop` is supplied it is composited over the configured background
+/// colour at full canvas size, so transitions reveal the next image instead of
+/// empty canvas.
+fn render_frame_with_backdrop(
+    canvas: &mut RgbaImage,
+    base: &RgbaImage,
+    state: &AnimationState,
+    output: &ResolvedOutput,
+    backdrop: Option<&RgbaImage>,
+) {
     canvas
         .pixels_mut()
         .for_each(|pixel| *pixel = output.background);
+
+    if let Some(backdrop) = backdrop {
+        composite(canvas, backdrop, 0, 0, 1.0, &AnimationState::default());
+    }
 
     if state.opacity <= 0.0 || state.circular_sweep <= 0.0 {
         return;
@@ -536,14 +631,22 @@ pub fn render_preview_frame(
         .images
         .get(image_index)
         .with_context(|| format!("image index {image_index} is out of range"))?;
-    let base = prepare_image(image, &config.output, &config.global_effects)?;
+    let next = (image_index + 1 < config.images.len()).then_some(image_index + 1);
+    let mut cache = Vec::new();
+    let (prepared, backdrop) = prepared_pair(config, &mut cache, image_index, next)?;
     let state = image.animation_state(t.clamp(0.0, image.duration));
     let mut canvas = RgbaImage::from_pixel(
         config.output.width,
         config.output.height,
         config.output.background,
     );
-    render_frame(&mut canvas, &base, &state, &config.output);
+    render_frame_with_backdrop(
+        &mut canvas,
+        &prepared.foreground,
+        &state,
+        &config.output,
+        backdrop.map(|prepared| &prepared.backdrop),
+    );
     Ok(canvas)
 }
 
@@ -902,6 +1005,39 @@ mod tests {
 
         blend_frames(&mut destination, &source, 0.0);
         assert_eq!(destination.get_pixel(1, 1).0, [100, 200, 40, 255]);
+    }
+
+    #[test]
+    fn backdrop_replaces_the_background_colour_behind_the_current_image() {
+        let output = ResolvedOutput {
+            path: "out.mp4".into(),
+            width: 10,
+            height: 10,
+            fps: 30,
+            background: Rgba([0, 0, 255, 255]),
+        };
+        let base = image(4, 4, Rgba([255, 0, 0, 255]));
+        let backdrop = image(10, 10, Rgba([0, 255, 0, 255]));
+        let hidden = AnimationState {
+            offset_x: -1.0,
+            ..AnimationState::default()
+        };
+
+        let mut canvas = image(10, 10, output.background);
+        render_frame_with_backdrop(&mut canvas, &base, &hidden, &output, Some(&backdrop));
+        assert!(canvas
+            .pixels()
+            .all(|pixel| *pixel == Rgba([0, 255, 0, 255])));
+
+        let mut canvas = image(10, 10, output.background);
+        render_frame_with_backdrop(&mut canvas, &base, &hidden, &output, None);
+        assert!(canvas.pixels().all(|pixel| *pixel == output.background));
+
+        let mut canvas = image(10, 10, output.background);
+        let visible = AnimationState::default();
+        render_frame_with_backdrop(&mut canvas, &base, &visible, &output, Some(&backdrop));
+        assert_eq!(canvas.get_pixel(0, 0).0, [0, 255, 0, 255]);
+        assert_eq!(canvas.get_pixel(5, 5).0, [255, 0, 0, 255]);
     }
 
     #[test]

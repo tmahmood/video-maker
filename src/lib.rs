@@ -36,6 +36,7 @@ pub mod effects;
 pub mod ffmpeg;
 pub mod logging;
 pub mod render;
+pub mod web;
 
 use std::path::{Path, PathBuf};
 
@@ -49,6 +50,7 @@ pub use config::{
     TransitionConfig, UserConfig,
 };
 pub use render::{render_preview_frame, save_preview_png, RenderReport};
+pub use web::{serve as serve_web, WebOptions};
 
 use crate::render::RenderReport as Report;
 

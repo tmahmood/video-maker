@@ -967,6 +967,10 @@ impl UserConfig {
 #   crossfade = true        # true | false | seconds (0 disables)
 #   easing    = \"linear\"    # any easing name
 #
+# Between images the next image is used as a sharp, cover-fit backdrop, so
+# entry/exit reveals and crossfades show the next image instead of the output
+# background colour. The last image still uses the background colour.
+#
 # Relative paths are resolved against the directory containing this file.
 
 ",

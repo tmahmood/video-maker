@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Animation Builder</title>
+<style>
+  :root {
+    --bg: #101216;
+    --card: #171a21;
+    --card-2: #1d212a;
+    --line: #2c313c;
+    --text: #eef1f6;
+    --muted: #9aa3b2;
+    --accent: #5b8cff;
+    --accent-2: #4072e8;
+    --danger: #ff6b6b;
+    --ok: #50d890;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    background: rgba(16, 18, 22, .94);
+    border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(8px);
+  }
+  header h1 { font-size: 1.05rem; margin: 0; letter-spacing: .01em; }
+  main { max-width: 920px; margin: 0 auto; padding: 16px; }
+  h2 { font-size: 1.05rem; margin: 0 0 12px; }
+  h3 { font-size: .95rem; margin: 0 0 8px; }
+  .muted { color: var(--muted); font-size: .85rem; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 14px;
+    margin: 0 0 14px;
+  }
+  .subcard {
+    background: var(--card-2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-top: 12px;
+  }
+  .subcard summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+  }
+  .field { display: flex; flex-direction: column; gap: 5px; font-size: .85rem; color: var(--muted); }
+  input, select, textarea {
+    width: 100%;
+    min-height: 42px;
+    padding: 9px 10px;
+    color: var(--text);
+    background: #0e1014;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    font: inherit;
+    font-size: 16px;
+  }
+  input[type="checkbox"] { width: auto; min-height: auto; accent-color: var(--accent); }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button, .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 10px 16px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card-2);
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  button:disabled { opacity: .5; cursor: wait; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.ghost { background: transparent; }
+  button.danger { color: var(--danger); }
+  button.small { min-height: 36px; padding: 6px 10px; font-size: .85rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 14px; }
+  .actions .button { flex: 1 1 auto; }
+  .top-actions { display: flex; gap: 8px; align-items: center; }
+  .sessions { display: grid; gap: 10px; }
+  .session {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    text-align: left;
+    min-height: 62px;
+  }
+  .session .name { font-weight: 650; }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #23344f;
+    color: #b9d0ff;
+    font-size: .72rem;
+    font-weight: 600;
+  }
+  .image-card { padding: 12px; }
+  .image-head { display: flex; align-items: center; gap: 10px; }
+  .thumb {
+    width: 58px;
+    height: 58px;
+    object-fit: cover;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: #000;
+    flex: 0 0 auto;
+  }
+  .image-title { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+  .image-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .icon-actions { display: flex; gap: 4px; flex: 0 0 auto; }
+  .icon-actions button { min-width: 38px; min-height: 38px; padding: 4px 8px; }
+  .anim-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 12px; }
+  .animation-box { background: var(--card-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  .animation-box h4 { margin: 0 0 8px; font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .sub-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; align-items: end; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .drop {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 78px;
+    margin-bottom: 12px;
+    border: 2px dashed var(--line);
+    border-radius: var(--radius);
+    color: var(--muted);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .drop:hover { border-color: var(--accent); color: var(--text); }
+  .status { min-height: 24px; font-size: .9rem; color: var(--muted); }
+  .status.ok { color: var(--ok); }
+  .status.error { color: var(--danger); }
+  video { width: 100%; max-height: 70vh; border-radius: 12px; background: #000; margin-bottom: 10px; }
+  .empty { padding: 24px 12px; text-align: center; color: var(--muted); }
+  [hidden] { display: none !important; }
+  @media (max-width: 520px) {
+    main { padding: 12px; }
+    .actions button, .actions .button { flex-basis: 100%; }
+    .image-head { align-items: flex-start; }
+    .icon-actions { flex-wrap: wrap; justify-content: flex-end; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Animation Builder</h1>
+  <span id="header-note" class="muted"></span>
+</header>
+<main>
+  <section id="home">
+    <div class="actions">
+      <button id="new-session" class="primary">+ New session</button>
+    </div>
+    <div id="sessions" class="sessions"></div>
+    <p id="home-status" class="status"></p>
+  </section>
+
+  <section id="editor" hidden>
+    <div class="actions">
+      <button id="back" class="ghost">← Sessions</button>
+    </div>
+
+    <div class="card">
+      <label class="field">Session name
+        <input id="session-name" maxlength="120" autocomplete="off">
+      </label>
+      <div class="grid" style="margin-top:10px">
+        <label class="field">Width
+          <input id="out-width" type="number" min="2" max="16384" step="1" placeholder="app default">
+        </label>
+        <label class="field">Height
+          <input id="out-height" type="number" min="2" max="16384" step="1" placeholder="app default">
+        </label>
+        <label class="field">FPS
+          <input id="out-fps" type="number" min="1" max="240" step="1" placeholder="app default">
+        </label>
+        <label class="field">Background
+          <input id="out-background" type="text" placeholder="#000000">
+        </label>
+        <label class="field">Output file
+          <input id="out-path" type="text" placeholder="animation.mp4">
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Transition</h2>
+      <div class="grid">
+        <label class="field">Crossfade
+          <select id="crossfade-enabled">
+            <option value="off">Off</option>
+            <option value="on">On</option>
+          </select>
+        </label>
+        <label class="field">Crossfade duration (s)
+          <input id="crossfade-duration" type="number" min="0" step="0.1" placeholder="0.5">
+        </label>
+        <label class="field">Crossfade easing
+          <select id="crossfade-easing"></select>
+        </label>
+      </div>
+    </div>
+
+    <details class="card">
+      <summary><strong>Global effects</strong></summary>
+      <div id="global-effects" class="grid" style="margin-top:12px"></div>
+    </details>
+
+    <div class="card">
+      <h2>Images</h2>
+      <label class="drop" id="drop">
+        + Add images
+        <input id="file-input" type="file" accept="image/*" multiple hidden>
+      </label>
+      <div id="images"></div>
+    </div>
+
+    <div class="actions">
+      <button id="save">Save</button>
+      <button id="render" class="primary">Render video</button>
+      <a id="download-usrcfg" class="button" href="#" download>Download usrcfg</a>
+    </div>
+    <button id="delete-session" class="ghost danger small">Delete this session</button>
+    <p id="status" class="status"></p>
+
+    <div id="video-wrap" hidden>
+      <div class="card">
+        <h2>Rendered video</h2>
+        <video id="video" controls playsinline></video>
+        <a id="download-video" class="button" download>Download video</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const ANIMATION_TYPES = ['fade', 'none', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep'];
+const SUB_TYPES = ['fade', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep'];
+const EASINGS = [
+  'linear', 'ease-in-sine', 'ease-out-sine', 'ease-in-out-sine',
+  'ease-in-quad', 'ease-out-quad', 'ease-in-out-quad',
+  'ease-in-cubic', 'ease-out-cubic', 'ease-in-out-cubic',
+  'ease-in-quart', 'ease-out-quart', 'ease-in-out-quart',
+  'ease-in-quint', 'ease-out-quint', 'ease-in-out-quint',
+  'ease-in-expo', 'ease-out-expo', 'ease-in-out-expo',
+  'ease-in-circ', 'ease-out-circ', 'ease-in-out-circ',
+  'ease-in-back', 'ease-out-back', 'ease-in-out-back',
+  'ease-in-elastic', 'ease-out-elastic', 'ease-in-out-elastic',
+  'ease-in-bounce', 'ease-out-bounce', 'ease-in-out-bounce'
+];
+const FITS = ['contain', 'cover', 'stretch'];
+const DIRECTIONS = ['left', 'right', 'up', 'down'];
+const MODES = ['pulse', 'in', 'out'];
+
+let session = null;
+let config = null;
+let busy = false;
+
+const $ = (selector) => document.querySelector(selector);
+const pretty = (value) => String(value).replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+function h(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === undefined || value === null) continue;
+    if (key === 'class') node.className = value;
+    else if (key === 'text') node.textContent = value;
+    else if (key === 'html') node.innerHTML = value;
+    else if (key.startsWith('on') && typeof value === 'function') {
+      node.addEventListener(key.slice(2).toLowerCase(), value);
+    } else if (key === 'checked' || key === 'selected') node[key] = Boolean(value);
+    else if (key === 'value') node.value = value;
+    else node.setAttribute(key, value);
+  }
+  for (const child of children.flat()) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(child.nodeType ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+function field(label, control) {
+  return h('label', { class: 'field' }, h('span', { text: label }), control);
+}
+
+function bindNullable(object, key, value) {
+  if (value === null || value === undefined || value === '') delete object[key];
+  else object[key] = value;
+}
+
+function numberControl(value, setter, attrs = {}) {
+  return h('input', {
+    type: 'number', step: 'any', value: value ?? '', ...attrs,
+    oninput: (event) => setter(event.target.value === '' ? null : Number(event.target.value))
+  });
+}
+
+function selectControl(options, value, setter) {
+  const select = h('select', {
+    onchange: (event) => setter(event.target.value === '' ? null : event.target.value)
+  });
+  for (const option of options) {
+    const item = document.createElement('option');
+    const optionValue = typeof option === 'string' ? option : option.value;
+    item.value = optionValue;
+    item.textContent = typeof option === 'string' ? pretty(option) : option.label;
+    if ((value ?? '') === optionValue) item.selected = true;
+    select.append(item);
+  }
+  return select;
+}
+
+function checkboxControl(value, setter) {
+  const checkbox = h('input', {
+    type: 'checkbox',
+    onchange: (event) => setter(event.target.checked)
+  });
+  checkbox.checked = Boolean(value);
+  return checkbox;
+}
+
+function details(title, child) {
+  return h('details', { class: 'subcard' }, h('summary', { text: title }), child);
+}
+
+async function api(path, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (options.body && typeof options.body === 'string') headers['content-type'] = 'application/json';
+  const response = await fetch(path, { ...options, headers });
+  if (!response.ok) {
+    let message = `${response.status} ${response.statusText}`;
+    try {
+      const data = await response.json();
+      if (data.error) message = data.error;
+    } catch (_) { /* not JSON */ }
+    throw new Error(message);
+  }
+  if (response.status === 204) return null;
+  return response.json();
+}
+
+function setStatus(element, message, kind = '') {
+  element.textContent = message;
+  element.className = `status ${kind}`;
+}
+
+function setBusy(value, message) {
+  busy = value;
+  for (const button of document.querySelectorAll('button')) {
+    if (value) {
+      if (!button.disabled) {
+        button.dataset.enabledBeforeBusy = '1';
+        button.disabled = true;
+      }
+    } else if (button.dataset.enabledBeforeBusy) {
+      button.disabled = false;
+      delete button.dataset.enabledBeforeBusy;
+    }
+  }
+  if (value) $('#back').disabled = false;
+  if (message) setStatus($('#status'), message);
+}
+
+function formatTime(timestamp) {
+  if (!timestamp) return '';
+  return new Date(timestamp * 1000).toLocaleString();
+}
+
+function showHome() {
+  session = null;
+  config = null;
+  $('#editor').hidden = true;
+  $('#home').hidden = false;
+  $('#header-note').textContent = '';
+  loadSessions();
+}
+
+function showEditor() {
+  $('#home').hidden = true;
+  $('#editor').hidden = false;
+}
+
+async function loadSessions() {
+  const target = $('#sessions');
+  target.replaceChildren(h('div', { class: 'empty', text: 'Loading sessions…' }));
+  try {
+    const sessions = await api('/api/sessions');
+    target.replaceChildren();
+    if (!sessions.length) {
+      target.append(h('div', { class: 'empty', text: 'No sessions yet. Create one to get started.' }));
+      return;
+    }
+    for (const item of sessions) {
+      const meta = `${item.image_count} image${item.image_count === 1 ? '' : 's'} · ${formatTime(item.updated_at)}`;
+      const row = h('button', {
+        class: 'session card',
+        onclick: () => openSession(item.id)
+      },
+        h('div', {},
+          h('div', { class: 'name', text: item.name }),
+          h('div', { class: 'muted', text: meta })
+        ),
+        item.has_video ? h('span', { class: 'badge', text: 'Video' }) : null
+      );
+      target.append(row);
+    }
+  } catch (error) {
+    target.replaceChildren(h('div', { class: 'empty', text: error.message }));
+  }
+}
+
+async function createSession() {
+  try {
+    const created = await api('/api/sessions', { method: 'POST', body: '{}' });
+    await openSession(created.id);
+  } catch (error) {
+    setStatus($('#home-status'), error.message, 'error');
+  }
+}
+
+async function openSession(id) {
+  try {
+    session = await api(`/api/sessions/${encodeURIComponent(id)}`);
+    config = structuredClone(session.config);
+    showEditor();
+    renderEditor();
+  } catch (error) {
+    setStatus($('#home-status'), error.message, 'error');
+  }
+}
+
+function renderEditor() {
+  $('#session-name').value = session.name;
+  $('#out-width').value = config.output?.width ?? '';
+  $('#out-height').value = config.output?.height ?? '';
+  $('#out-fps').value = config.output?.fps ?? '';
+  $('#out-background').value = config.output?.background ?? '';
+  $('#out-path').value = config.output?.path ?? '';
+  $('#header-note').textContent = session.name;
+  $('#download-usrcfg').href = session.usrcfg_url;
+  renderTransition();
+  renderGlobalEffects();
+  renderImages();
+  updateVideo(session.video_url);
+  setStatus($('#status'), '');
+}
+
+function renderTransition() {
+  const crossfade = config.transition?.crossfade;
+  const enabled = crossfade === true || typeof crossfade === 'number';
+  const duration = typeof crossfade === 'number' ? crossfade : 0.5;
+  const enabledSelect = $('#crossfade-enabled');
+  enabledSelect.value = enabled ? 'on' : 'off';
+  const durationInput = $('#crossfade-duration');
+  durationInput.value = duration;
+  durationInput.disabled = !enabled;
+  const easingSelect = $('#crossfade-easing');
+  easingSelect.replaceChildren();
+  for (const option of [{ value: '', label: 'Default' }, ...EASINGS]) {
+    const item = document.createElement('option');
+    item.value = typeof option === 'string' ? option : option.value;
+    item.textContent = typeof option === 'string' ? pretty(option) : option.label;
+    if ((config.transition?.easing ?? '') === item.value) item.selected = true;
+    easingSelect.append(item);
+  }
+
+  enabledSelect.onchange = () => {
+    config.transition ||= {};
+    const on = enabledSelect.value === 'on';
+    durationInput.disabled = !on;
+    if (on) config.transition.crossfade = Number(durationInput.value) || 0.5;
+    else config.transition.crossfade = false;
+  };
+  durationInput.oninput = () => {
+    if (enabledSelect.value !== 'on') return;
+    config.transition ||= {};
+    config.transition.crossfade = durationInput.value === '' ? 0 : Number(durationInput.value);
+  };
+  easingSelect.onchange = () => {
+    config.transition ||= {};
+    bindNullable(config.transition, 'easing', easingSelect.value || null);
+  };
+}
+
+function renderGlobalEffects() {
+  const container = $('#global-effects');
+  container.replaceChildren();
+  const editor = effectsEditor(
+    () => config.effects,
+    (effects) => { config.effects = effects; }
+  );
+  container.append(editor);
+}
+
+function effectsEditor(getEffects, setEffects) {
+  const container = h('div', { class: 'grid' });
+  const update = (key, value) => {
+    const effects = { ...(getEffects() || {}) };
+    if (value === null || value === undefined || value === '') delete effects[key];
+    else effects[key] = value;
+    setEffects(Object.keys(effects).length ? effects : null);
+  };
+  const current = () => getEffects() || {};
+
+  const entries = [
+    ['blur', 'Blur', 'number', { min: '0', step: '0.1' }],
+    ['brightness', 'Brightness', 'number', { min: '-1', max: '1', step: '0.05' }],
+    ['contrast', 'Contrast', 'number', { min: '0', max: '3', step: '0.05' }],
+    ['saturation', 'Saturation', 'number', { min: '0', max: '3', step: '0.05' }],
+    ['vignette', 'Vignette', 'number', { min: '0', max: '1', step: '0.05' }]
+  ];
+  for (const [key, label, type, attrs] of entries) {
+    container.append(field(label, numberControl(current()[key], (value) => update(key, value), attrs)));
+  }
+  for (const [key, label] of [['grayscale', 'Grayscale'], ['sepia', 'Sepia']]) {
+    container.append(field(label, checkboxControl(current()[key], (checked) => update(key, checked ? true : null))));
+  }
+  return container;
+}
+
+function renderImages() {
+  const container = $('#images');
+  container.replaceChildren();
+  const images = config.images || [];
+  if (!images.length) {
+    container.append(h('div', { class: 'empty', text: 'No images yet. Add a few to build the sequence.' }));
+    return;
+  }
+  images.forEach((image, index) => container.append(imageCard(image, index)));
+}
+
+function imageCard(image, index) {
+  const fileName = String(image.path || '').split('/').pop();
+  const card = h('div', { class: 'card image-card' });
+
+  card.append(h('div', { class: 'image-head' },
+    h('img', { class: 'thumb', src: `/api/sessions/${session.id}/files/${encodeURIComponent(fileName)}`, alt: '' }),
+    h('div', { class: 'image-title' },
+      h('strong', { text: `Image ${index + 1}` }),
+      h('span', { class: 'muted', text: fileName })
+    ),
+    h('div', { class: 'icon-actions' },
+      h('button', { class: 'ghost small', title: 'Move up', text: '↑', disabled: index === 0, onclick: () => moveImage(index, -1) }),
+      h('button', { class: 'ghost small', title: 'Move down', text: '↓', disabled: index === config.images.length - 1, onclick: () => moveImage(index, 1) }),
+      h('button', { class: 'ghost danger small', title: 'Remove image', text: '✕', onclick: () => removeImage(index) })
+    )
+  ));
+
+  card.append(h('div', { class: 'grid', style: 'margin-top:12px' },
+    field('Duration (s)', numberControl(image.duration, (value) => bindNullable(image, 'duration', value), { min: '0.1', step: '0.1' })),
+    field('Fit', selectControl(FITS, image.fit, (value) => bindNullable(image, 'fit', value)))
+  ));
+
+  card.append(h('div', { class: 'anim-grid' },
+    animationEditor(image, 'entry', 'Entry'),
+    animationEditor(image, 'exit', 'Exit')
+  ));
+
+  card.append(details('Image effects', effectsEditor(() => image.effects, (effects) => { image.effects = effects; })));
+  card.append(details(`Sub-animations (${(image.sub_animations || []).length})`, subAnimationEditor(image)));
+  return card;
+}
+
+function animationEditor(image, key, title) {
+  const box = h('div', { class: 'animation-box' }, h('h4', { text: title }));
+  const animation = image[key];
+  const set = (fieldName, value) => {
+    if (value === null || value === undefined || value === '') delete image[key]?.[fieldName];
+    else {
+      image[key] ||= {};
+      image[key][fieldName] = value;
+    }
+  };
+
+  const typeSelect = selectControl(
+    [{ value: '', label: 'Default' }, ...ANIMATION_TYPES],
+    animation?.type ?? null,
+    (value) => {
+      if (value === null) delete image[key];
+      else {
+        image[key] ||= {};
+        image[key].type = value;
+      }
+    }
+  );
+
+  box.append(field('Type', typeSelect));
+  box.append(h('div', { class: 'grid', style: 'margin-top:8px' },
+    field('Duration (s)', numberControl(animation?.duration, (value) => set('duration', value), { min: '0', step: '0.1' })),
+    field('Easing', selectControl([{ value: '', label: 'Default' }, ...EASINGS], animation?.easing ?? null, (value) => set('easing', value))),
+    field('Direction', selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], animation?.direction ?? null, (value) => set('direction', value)))
+  ));
+  return box;
+}
+
+function subAnimationEditor(image) {
+  const container = h('div');
+  const subAnimations = image.sub_animations || [];
+  subAnimations.forEach((sub, index) => {
+    const remove = h('button', {
+      class: 'ghost danger small',
+      text: 'Remove',
+      onclick: () => {
+        subAnimations.splice(index, 1);
+        image.sub_animations = subAnimations;
+        renderImages();
+      }
+    });
+    container.append(h('div', { class: 'sub-row' },
+      field('Type', selectControl(SUB_TYPES, sub.type, (value) => { if (value) sub.type = value; })),
+      field('Start (s)', numberControl(sub.start, (value) => { sub.start = value ?? 0; }, { min: '0', step: '0.1' })),
+      field('Duration (s)', numberControl(sub.duration, (value) => bindNullable(sub, 'duration', value), { min: '0', step: '0.1' })),
+      field('Mode', selectControl([{ value: '', label: 'Default' }, ...MODES], sub.mode ?? null, (value) => bindNullable(sub, 'mode', value))),
+      field('Easing', selectControl([{ value: '', label: 'Default' }, ...EASINGS], sub.easing ?? null, (value) => bindNullable(sub, 'easing', value))),
+      field('Direction', selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], sub.direction ?? null, (value) => bindNullable(sub, 'direction', value))),
+      remove
+    ));
+  });
+  container.append(h('button', {
+    class: 'ghost small',
+    text: '+ Add sub-animation',
+    style: 'margin-top:10px',
+    onclick: () => {
+      image.sub_animations ||= [];
+      image.sub_animations.push({ type: 'fade', start: 0.5, duration: 0.5, mode: 'pulse', easing: 'ease-in-out-cubic' });
+      renderImages();
+    }
+  }));
+  return container;
+}
+
+function moveImage(index, offset) {
+  const target = index + offset;
+  if (target < 0 || target >= config.images.length) return;
+  const [image] = config.images.splice(index, 1);
+  config.images.splice(target, 0, image);
+  renderImages();
+}
+
+async function removeImage(index) {
+  if (!confirm('Remove this image from the session?')) return;
+  try {
+    setBusy(true, 'Removing image…');
+    session = await api(`/api/sessions/${session.id}/images/${index}`, { method: 'DELETE' });
+    config = structuredClone(session.config);
+    renderEditor();
+    setStatus($('#status'), 'Image removed.', 'ok');
+  } catch (error) {
+    setStatus($('#status'), error.message, 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function uploadFiles(files) {
+  if (!files.length) return;
+  setBusy(true);
+  try {
+    let index = 0;
+    for (const file of files) {
+      index += 1;
+      setStatus($('#status'), `Uploading ${index}/${files.length}: ${file.name}`);
+      const response = await fetch(
+        `/api/sessions/${session.id}/images?name=${encodeURIComponent(file.name)}`,
+        { method: 'POST', body: file }
+      );
+      if (!response.ok) {
+        let message = `upload failed (${response.status})`;
+        try { const data = await response.json(); if (data.error) message = data.error; } catch (_) { /* noop */ }
+        throw new Error(message);
+      }
+      session = await response.json();
+      config = structuredClone(session.config);
+    }
+    renderEditor();
+    setStatus($('#status'), `${files.length} image${files.length === 1 ? '' : 's'} added.`, 'ok');
+  } catch (error) {
+    setStatus($('#status'), error.message, 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
+function updateVideo(url) {
+  const wrap = $('#video-wrap');
+  const video = $('#video');
+  const download = $('#download-video');
+  if (!url) {
+    wrap.hidden = true;
+    video.removeAttribute('src');
+    download.removeAttribute('href');
+    return;
+  }
+  wrap.hidden = false;
+  video.src = url;
+  download.href = url;
+}
+
+async function save({ quiet = false } = {}) {
+  if (busy) return;
+  setBusy(true, quiet ? '' : 'Saving…');
+  try {
+    session = await api(`/api/sessions/${session.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ name: $('#session-name').value, config })
+    });
+    config = structuredClone(session.config);
+    renderEditor();
+    if (!quiet) setStatus($('#status'), 'Saved.', 'ok');
+  } catch (error) {
+    setStatus($('#status'), error.message, 'error');
+    throw error;
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function renderVideo() {
+  try {
+    await save({ quiet: true });
+    setBusy(true, 'Rendering video… this can take a while.');
+    const result = await api(`/api/sessions/${session.id}/render`, { method: 'POST' });
+    session.video_url = result.video_url;
+    updateVideo(result.video_url);
+    setStatus(
+      $('#status'),
+      `Rendered ${result.frames} frames · ${result.duration_seconds.toFixed(2)}s · ${(result.file_size_bytes / 1024 / 1024).toFixed(1)} MB`,
+      'ok'
+    );
+    loadSessions();
+  } catch (error) {
+    setStatus($('#status'), error.message, 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function deleteSession() {
+  if (!confirm('Delete this session and all of its images? This cannot be undone.')) return;
+  try {
+    await api(`/api/sessions/${session.id}`, { method: 'DELETE' });
+    showHome();
+  } catch (error) {
+    setStatus($('#status'), error.message, 'error');
+  }
+}
+
+$('#new-session').addEventListener('click', createSession);
+$('#back').addEventListener('click', showHome);
+$('#save').addEventListener('click', () => save());
+$('#render').addEventListener('click', renderVideo);
+$('#delete-session').addEventListener('click', deleteSession);
+$('#file-input').addEventListener('change', (event) => {
+  const files = Array.from(event.target.files || []);
+  event.target.value = '';
+  uploadFiles(files);
+});
+
+$('#session-name').addEventListener('input', () => {
+  $('#header-note').textContent = $('#session-name').value;
+});
+
+for (const [id, key] of [['out-width', 'width'], ['out-height', 'height'], ['out-fps', 'fps'], ['out-background', 'background'], ['out-path', 'path']]) {
+  $(`#${id}`).addEventListener('input', (event) => {
+    config.output ||= {};
+    const raw = event.target.value;
+    const numeric = key === 'width' || key === 'height' || key === 'fps';
+    bindNullable(config.output, key, numeric ? (raw === '' ? null : Number(raw)) : raw);
+  });
+}
+
+loadSessions();
+</script>
+</body>
+</html>

@@ -50,6 +50,20 @@ enum Command {
         #[arg(long, value_name = "SECONDS")]
         duration: Option<f64>,
     },
+    /// Start the built-in web interface for editing sessions.
+    Serve {
+        /// Address to bind to. Use 0.0.0.0 to allow access from other devices.
+        #[arg(long, default_value = "127.0.0.1")]
+        bind: String,
+
+        /// TCP port to listen on.
+        #[arg(long, default_value_t = 8080)]
+        port: u16,
+
+        /// Directory for the session database and uploaded files.
+        #[arg(long, default_value = "web_sessions", value_name = "DIR")]
+        data_dir: PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
@@ -138,6 +152,21 @@ fn execute(engine: &Engine, command: Command) -> Result<()> {
                 "Logs: {}",
                 logging::log_directory(&engine.app_config().logging).display()
             );
+        }
+        Command::Serve {
+            bind,
+            port,
+            data_dir,
+        } => {
+            animation_builder::serve_web(
+                engine.app_config().clone(),
+                animation_builder::WebOptions {
+                    bind,
+                    port,
+                    data_dir,
+                },
+            )
+            .context("web interface failed")?;
         }
     }
 
