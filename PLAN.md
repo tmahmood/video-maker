@@ -199,6 +199,8 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
   - `prepared_pair` loads the current image and its next-image backdrop.
   - `render_frame_with_backdrop` fills the canvas with the background colour and
     composites the optional backdrop before the animated image.
+  - Refined by CR-017: the backdrop is now shown only during the exit animation,
+    not during entry.
 - **Verification:** 63 unit tests, 13 integration tests, 3 schema tests and 1
   doctest pass; formatting, Clippy (`-D warnings`) and rustdoc with warnings
   denied pass. A real CLI render confirmed the first image's letterbox shows the
@@ -241,6 +243,33 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
   400 responses for invalid uploads and configs. A headless Chromium run
   exercised the UI: session list, opening the editor, thumbnail, save, adding a
   sub-animation, rendering, in-browser video playback and the video badge.
+
+### CR-017 — Show the next-image backdrop only during exit
+
+- **Status:** done on `feature/exit-only-backdrop` (committed, merge pending authorization).
+- **Request:** the next image should only be visible during the current
+  image's exit animation, not on its entry animation.
+- **Design:**
+  - The cover-fit next-image backdrop is composited only while the current
+    image's exit animation is running (`t >= duration - exit.duration` and the
+    exit is active).
+  - Entry animations and the hold between entry and exit use the configured
+    background colour, so a next image no longer leaks into an entry reveal or
+    letterbox before the exit starts.
+  - An image with no exit animation never shows a backdrop; the last image
+    keeps the background because it has no next image.
+  - The same rule is applied to the main render loop, the crossfade overlap
+    canvas and `render_preview_frame`.
+- **Implementation:**
+  - New `shows_exit_backdrop` helper in `src/render.rs`; `prepared_pair` is only
+    asked for the next image once the exit window opens.
+  - README transition notes and render pipeline description updated.
+  - Integration test replaced with entry/hold/exit pixel checks.
+- **Verification:** 68 unit tests, 13 integration tests, 3 schema tests and 1
+  doctest pass; formatting and Clippy (`-D warnings`) pass. A CLI render of a
+  two-image usrcfg confirmed the `contain` letterbox keeps the background colour
+  during entry and hold (frames 1 and 5) and shows the next image only from the
+  exit animation onwards (frames 8 and 9).
 
 ## Known follow-ups / ideas
 

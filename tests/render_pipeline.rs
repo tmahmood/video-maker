@@ -446,7 +446,7 @@ fn renders_a_crossfade_between_image_slots() {
 }
 
 #[test]
-fn next_image_fills_the_background_during_transitions() {
+fn next_image_is_only_a_backdrop_during_the_exit_animation() {
     let dir = tempfile::tempdir().unwrap();
     make_sized_image(&dir.path().join("a.png"), 30, 90, [255, 0, 0]);
     make_sized_image(&dir.path().join("b.png"), 90, 30, [0, 0, 255]);
@@ -455,6 +455,7 @@ fn next_image_fills_the_background_during_transitions() {
         width = 80
         height = 60
         background = "#000000"
+        fps = 10
 
         [[images]]
         path = "a.png"
@@ -462,10 +463,12 @@ fn next_image_fills_the_background_during_transitions() {
         fit = "contain"
 
         [images.entry]
-        type = "none"
+        type = "fade"
+        duration = 0.2
 
         [images.exit]
-        type = "none"
+        type = "fade"
+        duration = 0.2
 
         [[images]]
         path = "b.png"
@@ -484,11 +487,18 @@ fn next_image_fills_the_background_during_transitions() {
     let engine = Engine::with_defaults();
     let config = animation_builder::UserConfig::load(&usrcfg_path).unwrap();
 
-    // The portrait first image leaves side bars, which show the landscape next
-    // image scaled to cover the canvas instead of the configured background.
-    let first = engine.preview_frame(&config, &usrcfg_path, 0, 0.5).unwrap();
-    assert_eq!(first.get_pixel(0, 30).0, [0, 0, 255, 255]);
-    assert_eq!(first.get_pixel(40, 30).0, [255, 0, 0, 255]);
+    let first = |t| engine.preview_frame(&config, &usrcfg_path, 0, t).unwrap();
+
+    // During the entry animation the portrait image's side bars keep the
+    // configured background colour instead of already showing the next image.
+    assert_eq!(first(0.1).get_pixel(0, 30).0, [0, 0, 0, 255]);
+    // The hold between entry and exit also keeps the background colour.
+    let hold = first(0.5);
+    assert_eq!(hold.get_pixel(0, 30).0, [0, 0, 0, 255]);
+    assert_eq!(hold.get_pixel(40, 30).0, [255, 0, 0, 255]);
+    // Only once the exit animation starts does the landscape next image show
+    // through the side bars (cover-fit blue).
+    assert_eq!(first(0.85).get_pixel(0, 30).0, [0, 0, 255, 255]);
 
     // The last image has no next image, so the background colour remains.
     let last = engine.preview_frame(&config, &usrcfg_path, 1, 0.5).unwrap();

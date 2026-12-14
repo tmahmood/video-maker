@@ -108,8 +108,13 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
         {
             let t = local_frame as f64 / config.output.fps as f64;
             let state = config.images[current].animation_state_with_duration(t, slot_duration);
+            let backdrop_index = if shows_exit_backdrop(&config.images[current], t, slot_duration) {
+                next_index
+            } else {
+                None
+            };
             let (prepared, backdrop) =
-                prepared_pair(config, &mut prepared_images, current, next_index)?;
+                prepared_pair(config, &mut prepared_images, current, backdrop_index)?;
             render_frame_with_backdrop(
                 &mut canvas,
                 &prepared.foreground,
@@ -123,7 +128,8 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
             // Overlap: render the incoming image over its own next image as a
             // backdrop into a second canvas and blend the two full frames.
             // Blending entire canvases (rather than compositing the image
-            // directly) makes `contain` letterboxing fade correctly.
+            // directly) makes `contain` letterboxing fade correctly. The
+            // backdrop only appears during that image's exit animation.
             let overlap = config.crossfade_frames[current];
             debug_assert!(overlap > 0);
             let next_local_frame = frame_index - slot_starts[next];
@@ -133,8 +139,14 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
                 let state =
                     config.images[next].animation_state_with_duration(t, next_slot_duration);
                 let after = (next + 1 < image_count).then_some(next + 1);
+                let backdrop_index =
+                    if shows_exit_backdrop(&config.images[next], t, next_slot_duration) {
+                        after
+                    } else {
+                        None
+                    };
                 let (prepared, backdrop) =
-                    prepared_pair(config, &mut prepared_images, next, after)?;
+                    prepared_pair(config, &mut prepared_images, next, backdrop_index)?;
                 render_frame_with_backdrop(
                     &mut crossfade_canvas,
                     &prepared.foreground,
@@ -216,8 +228,8 @@ fn encoded_dimensions(output: &ResolvedOutput) -> (u32, u32) {
 }
 
 /// An image prepared for the render loop in the two variants the compositor
-/// needs: the configured fit for the image itself, and a cover fit used as the
-/// backdrop behind the previous image.
+/// needs: the configured fit for the image itself, and a cover fit revealed
+/// behind the previous image while it exits.
 struct PreparedImage {
     foreground: RgbaImage,
     backdrop: RgbaImage,
@@ -310,7 +322,7 @@ fn ensure_prepared(
 }
 
 /// Prepare and borrow the current image together with the next image used as
-/// its backdrop.
+/// its exit backdrop.
 fn prepared_pair<'a>(
     config: &ResolvedConfig,
     cache: &'a mut Vec<(usize, PreparedImage)>,
@@ -336,6 +348,16 @@ fn prepared_pair<'a>(
     });
 
     Ok((first_prepared, second_prepared))
+}
+
+/// Whether the next image should be used as the backdrop at `t` seconds into a
+/// `duration`-second slot.
+///
+/// The backdrop is only revealed while this image is playing its exit
+/// animation, so entry animations and the hold in between show the configured
+/// background colour instead of the next image.
+fn shows_exit_backdrop(image: &ResolvedImage, t: f64, duration: f64) -> bool {
+    image.exit.is_active() && t >= duration - image.exit.duration
 }
 
 /// Blend `source` over `destination` by `weight` (0 = destination, 1 = source).
@@ -411,8 +433,8 @@ pub fn render_frame(
 /// Render one frame of the timeline onto `canvas`.
 ///
 /// When `backdrop` is supplied it is composited over the configured background
-/// colour at full canvas size, so transitions reveal the next image instead of
-/// empty canvas.
+/// colour at full canvas size, so an exit animation reveals the next image
+/// instead of empty canvas.
 fn render_frame_with_backdrop(
     canvas: &mut RgbaImage,
     base: &RgbaImage,
@@ -631,10 +653,13 @@ pub fn render_preview_frame(
         .images
         .get(image_index)
         .with_context(|| format!("image index {image_index} is out of range"))?;
-    let next = (image_index + 1 < config.images.len()).then_some(image_index + 1);
+    let t = t.clamp(0.0, image.duration);
+    let next = (image_index + 1 < config.images.len())
+        .then_some(image_index + 1)
+        .filter(|_| shows_exit_backdrop(image, t, image.duration));
     let mut cache = Vec::new();
     let (prepared, backdrop) = prepared_pair(config, &mut cache, image_index, next)?;
-    let state = image.animation_state(t.clamp(0.0, image.duration));
+    let state = image.animation_state(t);
     let mut canvas = RgbaImage::from_pixel(
         config.output.width,
         config.output.height,

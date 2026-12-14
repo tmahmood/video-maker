@@ -328,9 +328,10 @@ easing = "ease-in-out-cubic"
   crossfade to be the only transition.
 - The blend is applied to fully composited canvases, so `contain` letterboxing
   fades correctly.
-- During crossfades and entry/exit reveals, the next image is used as a sharp,
-  cover-fit backdrop behind the current image instead of the configured
-  background colour. The last image still uses the background colour.
+- While an image plays its exit animation, the next image is used as a sharp,
+  cover-fit backdrop behind it instead of the configured background colour.
+  Entry animations and the hold between entry and exit keep the configured
+  background, and the last image has no next image.
 - A crossfade needs at least two images; it is ignored (with a warning) for a
   single-image usrcfg.
 
@@ -499,8 +500,9 @@ no temporary frame files are created.
    [`simple-easing`](https://crates.io/crates/simple-easing) function. During a
    crossfade, both adjacent slots are rendered and their canvases are blended.
 4. Apply scale/rotation/translation/opacity and alpha-composite the image over
-   the next image (fitted with `cover`) or, for the last image, the configured
-   background, then write the raw RGBA frame to ffmpeg.
+   the next image (fitted with `cover`) while its exit animation runs, or over
+   the configured background during entry and hold (and for the last image),
+   then write the raw RGBA frame to ffmpeg.
 5. ffmpeg encodes the stream to the chosen container.
 
 Rendering is deterministic: the frame count per image is
