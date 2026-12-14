@@ -93,7 +93,8 @@ rendered video. The UI lets you:
   video size (later images keep it, and you can still edit it);
 - edit output size, FPS, background and container, crossfade and global effects;
 - edit per-image duration, fit, entry/exit animations, effects and
-  sub-animations;
+  sub-animations, including the circular-sweep options (random start/radius,
+  sideways growth, vary pace, wedges and seed);
 - render the video, preview it in the browser and download it, or download the
   generated `usrcfg.toml`.
 
@@ -528,6 +529,7 @@ cleanly otherwise.
 - No audio track.
 - One entry animation and one exit animation per image.
 - Static effects only (they do not animate over time).
-- The web UI edits the common usrcfg fields. Animation-specific sweep options
-  and raw TOML editing are not exposed in the form; download the generated
-  `usrcfg.toml` for those.
+- The web UI edits the common usrcfg fields. It exposes entry, exit and
+  sub-animation types including the circular-sweep options, but not raw TOML
+  editing or the `zoom-in`/`zoom-out` scale, `rotate` degrees and `slide`
+  distance options; download the generated `usrcfg.toml` for those.

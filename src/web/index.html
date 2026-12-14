@@ -141,6 +141,8 @@
   .anim-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 12px; }
   .animation-box { background: var(--card-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
   .animation-box h4 { margin: 0 0 8px; font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .sweep-box { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .sweep-box h4 { margin: 0 0 8px; font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
   .sub-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; align-items: end; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .drop {
     display: flex;
@@ -321,6 +323,58 @@ function numberControl(value, setter, attrs = {}) {
     type: 'number', step: 'any', value: value ?? '', ...attrs,
     oninput: (event) => setter(event.target.value === '' ? null : Number(event.target.value))
   });
+}
+
+function integerControl(value, setter, options = {}) {
+  const { min = 0, ...attrs } = options;
+  return h('input', {
+    type: 'number', step: '1', min: String(min), value: value ?? '', ...attrs,
+    oninput: (event) => {
+      const raw = event.target.value;
+      if (raw === '') return setter(null);
+      const number = Math.trunc(Number(raw));
+      setter(Number.isFinite(number) ? Math.max(min, number) : null);
+    }
+  });
+}
+
+const BOOLEAN_OPTIONS = [
+  { value: '', label: 'Default' },
+  { value: 'true', label: 'On' },
+  { value: 'false', label: 'Off' }
+];
+
+function booleanControl(value, setter) {
+  const current = value === undefined || value === null ? null : String(value);
+  return selectControl(BOOLEAN_OPTIONS, current, (raw) => setter(raw === null ? null : raw === 'true'));
+}
+
+function sweepOptionsEditor(getAnimation) {
+  const current = () => getAnimation() || {};
+  const set = (key, value) => {
+    const animation = getAnimation();
+    if (!animation) return;
+    if (value === null || value === undefined || value === '') delete animation[key];
+    else animation[key] = value;
+  };
+
+  const box = h('div', { class: 'sweep-box' },
+    h('h4', { text: 'Circular sweep' }),
+    h('div', { class: 'grid' },
+      field('Random start', booleanControl(current().sweep_random_start, (value) => set('sweep_random_start', value))),
+      field('Random radius', booleanControl(current().sweep_random_radius, (value) => set('sweep_random_radius', value))),
+      field('Sideways growth', booleanControl(current().sweep_sideways, (value) => set('sweep_sideways', value))),
+      field('Vary pace', booleanControl(current().sweep_vary_pace, (value) => set('sweep_vary_pace', value))),
+      field('Wedges', integerControl(current().sweep_wedges, (value) => set('sweep_wedges', value), { min: 1, placeholder: '8' })),
+      field('Seed', integerControl(current().sweep_seed, (value) => set('sweep_seed', value), { min: 0, placeholder: 'Random' }))
+    )
+  );
+
+  const sync = () => {
+    box.hidden = (getAnimation()?.type ?? '') !== 'circular-sweep';
+  };
+  sync();
+  return { box, sync };
 }
 
 function selectControl(options, value, setter) {
@@ -599,6 +653,7 @@ function animationEditor(image, key, title) {
       image[key][fieldName] = value;
     }
   };
+  const sweep = sweepOptionsEditor(() => image[key]);
 
   const typeSelect = selectControl(
     [{ value: '', label: 'Default' }, ...ANIMATION_TYPES],
@@ -609,6 +664,7 @@ function animationEditor(image, key, title) {
         image[key] ||= {};
         image[key].type = value;
       }
+      sweep.sync();
     }
   );
 
@@ -618,6 +674,7 @@ function animationEditor(image, key, title) {
     field('Easing', selectControl([{ value: '', label: 'Default' }, ...EASINGS], animation?.easing ?? null, (value) => set('easing', value))),
     field('Direction', selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], animation?.direction ?? null, (value) => set('direction', value)))
   ));
+  box.append(sweep.box);
   return box;
 }
 
@@ -634,8 +691,13 @@ function subAnimationEditor(image) {
         renderImages();
       }
     });
+    const sweep = sweepOptionsEditor(() => sub);
+    const typeSelect = selectControl(SUB_TYPES, sub.type, (value) => {
+      if (value) sub.type = value;
+      sweep.sync();
+    });
     container.append(h('div', { class: 'sub-row' },
-      field('Type', selectControl(SUB_TYPES, sub.type, (value) => { if (value) sub.type = value; })),
+      field('Type', typeSelect),
       field('Start (s)', numberControl(sub.start, (value) => { sub.start = value ?? 0; }, { min: '0', step: '0.1' })),
       field('Duration (s)', numberControl(sub.duration, (value) => bindNullable(sub, 'duration', value), { min: '0', step: '0.1' })),
       field('Mode', selectControl([{ value: '', label: 'Default' }, ...MODES], sub.mode ?? null, (value) => bindNullable(sub, 'mode', value))),
@@ -643,6 +705,7 @@ function subAnimationEditor(image) {
       field('Direction', selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], sub.direction ?? null, (value) => bindNullable(sub, 'direction', value))),
       remove
     ));
+    container.append(sweep.box);
   });
   container.append(h('button', {
     class: 'ghost small',

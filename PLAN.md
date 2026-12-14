@@ -299,9 +299,33 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
   first upload, kept 160x90 after a second 300x100 upload, and rendered a
   160x90 MP4.
 
+### CR-019 — Circular-sweep options in the web UI
+
+- **Status:** done (merged to `main`).
+- **Request:** add configuration options for circular-sweep in the web UI.
+- **Design:**
+  - Entry, exit and sub-animation editors show a "Circular sweep" section only
+    while the animation type is `circular-sweep`.
+  - Exposed fields: random start, random radius, sideways growth and vary pace
+    as Default/On/Off selects (so omitted values keep the app defaults), plus
+    wedges (minimum 1) and an optional seed (minimum 0).
+  - Switching to another type hides the section without discarding its values,
+    so switching back restores them.
+- **Implementation:**
+  - New `integerControl`, `booleanControl` and `sweepOptionsEditor` helpers in
+    `src/web/index.html`; the type selects call `sync()` to toggle the section.
+  - The circular-sweep section is appended to both animation boxes and each
+    sub-animation row, with a small separator style.
+- **Verification:** JavaScript syntax check and a headless Chromium run passed:
+  the defaults were hidden, entry/exit/sub-animation sweeps were configured,
+  saved and confirmed through the API, the section hid and restored across type
+  changes, a render succeeded, and the values reappeared after reloading the
+  page. 70 unit tests, 13 integration tests, 3 schema tests and 1 doctest pass;
+  formatting and Clippy (`-D warnings`) pass.
+
 ### CR-020 — Image reordering in the web UI
 
-- **Status:** done on `fix/web-image-reorder` (committed, merge pending authorization).
+- **Status:** done (merged to `main`).
 - **Request:** image reordering in the web UI is not working.
 - **Root cause:** the `h()` helper wrote `disabled` with `setAttribute`, so both
   move buttons were rendered with `disabled="false"`. Any presence of the
