@@ -406,8 +406,6 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
   - [x] Add tests and run fmt, clippy, tests and rustdoc.
   - [x] Merge to `main`.
 
-## Known follow-ups / ideas
-
 ### CR-023 — Edge bevel effect
 
 - **Status:** implementation verified on `feature/bevel-effect`; commit and merge pending authorization.
@@ -426,6 +424,8 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
   - [x] Add unit/integration tests and run fmt, clippy, tests and rustdoc.
   - [x] Commit and merge to `main` (pending explicit authorization to commit).
 - **Verification:** 87 unit tests, 16 integration tests, 3 schema tests and 1 doctest pass; formatting, Clippy and rustdoc pass.
+
+## Known follow-ups / ideas
 
 - Optional audio track.
 - Animated effects (effects that change over time).
