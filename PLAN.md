@@ -183,7 +183,7 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
 
 ### CR-015 — Next image as transition backdrop
 
-- **Status:** done on `feature/next-image-background` (committed, merge pending authorization).
+- **Status:** done (merged to `main`).
 - **Request:** when transitioning from one image to another, use the next image
   as the background instead of the configured background colour, including
   entry/exit reveals without a crossfade.
@@ -208,7 +208,7 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
 
 ### CR-016 — Built-in web UI for sessions
 
-- **Status:** done on `feature/web-ui` (committed, merge pending authorization).
+- **Status:** done (merged to `main`).
 - **Request:** build a simple, mobile-friendly web UI to add images and
   customise the usrcfg, with the server built into the app. Save sessions in
   SQLite so the last sessions can be listed and resumed.
@@ -246,7 +246,7 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
 
 ### CR-017 — Show the next-image backdrop only during exit
 
-- **Status:** done on `feature/exit-only-backdrop` (committed, merge pending authorization).
+- **Status:** done (merged to `main`).
 - **Request:** the next image should only be visible during the current
   image's exit animation, not on its entry animation.
 - **Design:**
@@ -273,7 +273,7 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
 
 ### CR-018 — Size the video from the first image
 
-- **Status:** done on `feature/first-image-size` (committed, merge pending authorization).
+- **Status:** done (merged to `main`).
 - **Request:** set the video size from the first image, both for the generated
   usrcfg and in the web UI.
 - **Design:**
