@@ -25,14 +25,11 @@ fn schema_covers_nested_config_and_animation_types() {
         .iter()
         .any(|v| v == "path"));
     assert!(schema["$defs"]["SubAnimationConfig"]["properties"]["sweep_wedges"].is_object());
-    assert!(
-        schema["$defs"]["AnimationKind"]["oneOf"]
-            .to_string()
-            .contains("circular-sweep")
-            || schema["$defs"]["AnimationKind"]["enum"]
-                .to_string()
-                .contains("circular-sweep")
-    );
+    assert!(schema["$defs"]["SubAnimationConfig"]["properties"]["break_columns"].is_object());
+    let kinds = schema["$defs"]["AnimationKind"]["oneOf"].to_string()
+        + &schema["$defs"]["AnimationKind"]["enum"].to_string();
+    assert!(kinds.contains("circular-sweep"));
+    assert!(kinds.contains("break-away"));
 }
 
 #[test]

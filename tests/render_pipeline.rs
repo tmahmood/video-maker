@@ -90,6 +90,50 @@ fn renders_a_video_from_a_usrcfg() {
 }
 
 #[test]
+fn break_away_shatters_the_image_and_is_seeded() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 80, 60, [255, 0, 0]);
+    let path = dir.path().join("usrcfg.toml");
+    let render = |seed: u64, time: f64| {
+        std::fs::write(
+            &path,
+            format!(
+                r##"
+                [output]
+                width = 80
+                height = 60
+                background = "#000000"
+                [[images]]
+                path = "a.png"
+                duration = 2.0
+                fit = "stretch"
+                [images.entry]
+                type = "break-away"
+                duration = 1.0
+                easing = "linear"
+                break_seed = {seed}
+                [images.exit]
+                type = "none"
+            "##
+            ),
+        )
+        .unwrap();
+        let config = animation_builder::UserConfig::load(&path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, time)
+            .unwrap()
+    };
+
+    assert!(render(1, 0.0).pixels().all(|pixel| pixel.0[0] == 0));
+    assert!(render(1, 1.0).pixels().all(|pixel| pixel.0[0] == 255));
+    let middle = render(1, 0.5);
+    assert!(middle.pixels().any(|pixel| pixel.0[0] == 0));
+    assert!(middle.pixels().any(|pixel| pixel.0[0] > 0));
+    assert_eq!(middle, render(1, 0.5));
+    assert_ne!(middle, render(2, 0.5));
+}
+
+#[test]
 fn configured_wedges_change_sweep_rendering() {
     let dir = tempfile::tempdir().unwrap();
     make_image(&dir.path().join("a.png"), [255, 0, 0]);

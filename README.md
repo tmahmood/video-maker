@@ -94,7 +94,8 @@ rendered video. The UI lets you:
 - edit output size, FPS, background and container, crossfade and global effects;
 - edit per-image duration, fit, entry/exit animations, effects and
   sub-animations, including the circular-sweep options (random start/radius,
-  sideways growth, vary pace, wedges and seed);
+  sideways growth, vary pace, wedges and seed) and the break-away options
+  (columns, rows, distance, rotation and seed);
 - render the video, preview it in the browser and download it, or download the
   generated `usrcfg.toml`.
 
@@ -148,7 +149,7 @@ duration = 3.0              # seconds
 fit = "contain"             # contain | cover | stretch
 
 [images.entry]
-type = "slide"              # none | fade | slide | zoom-in | zoom-out | rotate | circular-sweep
+type = "slide"              # none | fade | slide | zoom-in | zoom-out | rotate | circular-sweep | break-away
 direction = "left"          # left | right | up | down (slide only)
 duration = 0.8
 easing = "ease-out-cubic"
@@ -198,7 +199,7 @@ path = "photos/02.jpg"
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `type` | `none`, `fade`, `slide`, `zoom-in`, `zoom-out`, `rotate`, `circular-sweep` | app config |
+| `type` | `none`, `fade`, `slide`, `zoom-in`, `zoom-out`, `rotate`, `circular-sweep`, `break-away` | app config |
 | `duration` | Animation length in seconds | app config |
 | `easing` | Easing name (see below) | app config |
 | `direction` | `left`, `right`, `up`, `down` for `slide` | `left` |
@@ -211,6 +212,11 @@ path = "photos/02.jpg"
 | `sweep_vary_pace` | Grow angular wedges outward at different seeded rates | `true` |
 | `sweep_wedges` | Number of sweep segments or sideways radial bands (positive integer) | `8` |
 | `sweep_seed` | Seed for reproducible sweep variations | derived from image and animation position |
+| `break_columns` | Columns the image splits into for `break-away` (1–16) | `4` |
+| `break_rows` | Rows the image splits into for `break-away` (1–16) | `4` |
+| `break_distance` | Piece travel distance as a fraction of fully off-screen | `0.6` |
+| `break_rotation` | Maximum piece rotation in degrees | `20` |
+| `break_seed` | Seed for reproducible break-away scatter | derived from image and animation position |
 
 Animation behaviour:
 
@@ -227,6 +233,9 @@ Animation behaviour:
 - `circular-sweep` — reveals the image clockwise from a seeded random radius on
   entry; reverses the reveal on exit. The sweep reaches the corners, so the
   entire rectangular image is visible when complete.
+- `break-away` — shatters the image into a grid of pieces. On entry the pieces
+  fly in from outside and assemble; on exit they break apart, spin and fade
+  out. Pieces travel away from the image centre with a seeded scatter.
 - `none` — no animation. Its duration is forced to zero.
 
 For a sweep with a reproducible random pattern:
@@ -261,6 +270,25 @@ rates while retaining the single starting line. This also applies to exits and
 sub-animations. `sweep_random_radius` takes precedence when both are enabled,
 so set it to `false` to use the separate pacing variation;
 combining it or `sweep_vary_pace` with `sweep_sideways` limits the radial extent.
+
+A break-away shatter can be tuned per animation:
+
+```toml
+[images.exit]
+type = "break-away"
+duration = 1.0
+break_columns = 5   # grid of pieces
+break_rows = 4
+break_distance = 0.8
+break_rotation = 35
+break_seed = 7      # optional; change for another scatter pattern
+```
+
+`break_columns` and `break_rows` split the image into at most 16 pieces each.
+Larger `break_distance` and `break_rotation` values make the pieces travel
+further and spin more. Like sweeps, the scatter is stable across frames and
+preview renders, and the seed defaults to a value derived from the image and
+animation position.
 
 Entry and exit animations are combined if they overlap. A warning is logged
 when the sum of their durations exceeds the image duration; each animation is
@@ -530,6 +558,6 @@ cleanly otherwise.
 - One entry animation and one exit animation per image.
 - Static effects only (they do not animate over time).
 - The web UI edits the common usrcfg fields. It exposes entry, exit and
-  sub-animation types including the circular-sweep options, but not raw TOML
-  editing or the `zoom-in`/`zoom-out` scale, `rotate` degrees and `slide`
-  distance options; download the generated `usrcfg.toml` for those.
+  sub-animation types including the circular-sweep and break-away options, but
+  not raw TOML editing or the `zoom-in`/`zoom-out` scale, `rotate` degrees and
+  `slide` distance options; download the generated `usrcfg.toml` for those.

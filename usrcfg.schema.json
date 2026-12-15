@@ -57,6 +57,49 @@
       "description": "An entry or exit animation section.",
       "type": "object",
       "properties": {
+        "break_columns": {
+          "description": "Number of columns the image splits into for `break-away` (default: 4).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "break_distance": {
+          "description": "How far `break-away` pieces travel, as a multiple of fully off-screen\n(default: 0.6).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "break_rotation": {
+          "description": "Maximum rotation of each `break-away` piece in degrees (default: 20).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "break_rows": {
+          "description": "Number of rows the image splits into for `break-away` (default: 4).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "break_seed": {
+          "description": "Seed for reproducible `break-away` scatter.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
         "degrees": {
           "description": "Rotation amount in degrees for `rotate`. The default is `12`.",
           "type": [
@@ -207,6 +250,11 @@
           "description": "Reveal or hide the image with a clockwise circular sweep.",
           "type": "string",
           "const": "circular-sweep"
+        },
+        {
+          "description": "Shatter the image into pieces that fly apart from the centre. On entry\nthe pieces assemble into the image; on exit they break away from it.",
+          "type": "string",
+          "const": "break-away"
         }
       ]
     },
@@ -604,6 +652,49 @@
       "description": "One additional animation inside an image section, timed from that image's\nstart.",
       "type": "object",
       "properties": {
+        "break_columns": {
+          "description": "Number of columns the image splits into for `break-away` (default: 4).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "break_distance": {
+          "description": "How far `break-away` pieces travel, as a multiple of fully off-screen\n(default: 0.6).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "break_rotation": {
+          "description": "Maximum rotation of each `break-away` piece in degrees (default: 20).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "break_rows": {
+          "description": "Number of rows the image splits into for `break-away` (default: 4).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "break_seed": {
+          "description": "Seed for reproducible `break-away` scatter.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
         "degrees": {
           "description": "Rotation amount in degrees for `rotate`. The default is `12`.",
           "type": [

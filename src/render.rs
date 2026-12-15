@@ -492,7 +492,95 @@ fn render_frame_with_backdrop(
     let x = (centre_x - image_width / 2.0).round() as i64;
     let y = (centre_y - image_height / 2.0).round() as i64;
 
-    composite(canvas, transformed, x, y, state.opacity as f32, state);
+    if state.break_away > 1e-6 {
+        composite_broken(canvas, transformed, x, y, state.opacity as f32, state);
+    } else {
+        composite(canvas, transformed, x, y, state.opacity as f32, state);
+    }
+}
+
+/// Composite an image that has shattered into a grid of pieces.
+///
+/// Every piece drifts away from the image centre, spins by a seeded amount and
+/// fades as the break completes. At `break_away == 0` the pieces sit exactly in
+/// place, so the image looks untouched; at `1` they are fully transparent.
+fn composite_broken(
+    canvas: &mut RgbaImage,
+    image: &RgbaImage,
+    x: i64,
+    y: i64,
+    opacity: f32,
+    state: &AnimationState,
+) {
+    let columns = state.break_columns.clamp(1, 16);
+    let rows = state.break_rows.clamp(1, 16);
+    let image_width = image.width();
+    let image_height = image.height();
+    if image_width == 0 || image_height == 0 {
+        return;
+    }
+
+    let progress = state.break_away.clamp(0.0, 1.0);
+    let opacity = opacity.clamp(0.0, 1.0) * (1.0 - progress * progress) as f32;
+    if opacity <= 0.0 {
+        return;
+    }
+
+    let cell_width = image_width.div_ceil(columns);
+    let cell_height = image_height.div_ceil(rows);
+    let half_width = image_width as f64 / 2.0;
+    let half_height = image_height as f64 / 2.0;
+    let travel_x = (canvas.width() as f64 + image_width as f64) / 2.0;
+    let travel_y = (canvas.height() as f64 + image_height as f64) / 2.0;
+    let spread = progress * state.break_distance;
+    let masked = AnimationState {
+        circular_sweep: 1.0,
+        ..*state
+    };
+
+    for row in 0..rows {
+        let top = row * cell_height;
+        if top >= image_height {
+            break;
+        }
+        let height = cell_height.min(image_height - top);
+        for column in 0..columns {
+            let left = column * cell_width;
+            if left >= image_width {
+                break;
+            }
+            let width = cell_width.min(image_width - left);
+            let piece = image::imageops::crop_imm(image, left, top, width, height).to_image();
+
+            let seed = state
+                .break_seed
+                .wrapping_add(u64::from(row * columns + column));
+            let direction_x = (left as f64 + width as f64 / 2.0 - half_width) / half_width;
+            let direction_y = (top as f64 + height as f64 / 2.0 - half_height) / half_height;
+            let jitter_x = random_fraction(seed) * 2.0 - 1.0;
+            let jitter_y = random_fraction(seed ^ 0x9e37_79b9_7f4a_7c15) * 2.0 - 1.0;
+            let offset_x = (direction_x + jitter_x * 0.5) * spread * travel_x;
+            let offset_y = (direction_y + jitter_y * 0.5) * spread * travel_y;
+
+            let spin =
+                (random_fraction(seed ^ 0x5eed_5eed_5eed_5eed) * 2.0 - 1.0) * state.break_rotation;
+            let rotated: Option<RgbaImage> = if spin.abs() > 1e-6 {
+                Some(rotate_about_center_no_crop(
+                    &piece,
+                    (spin as f32).to_radians(),
+                    Interpolation::Bilinear,
+                    Border::Constant(Rgba([0, 0, 0, 0])),
+                ))
+            } else {
+                None
+            };
+            let rotated_ref = rotated.as_ref().unwrap_or(&piece);
+
+            let target_x = x + left as i64 + offset_x.round() as i64;
+            let target_y = y + top as i64 + offset_y.round() as i64;
+            composite(canvas, rotated_ref, target_x, target_y, opacity, &masked);
+        }
+    }
 }
 
 /// Alpha-composite `image` onto `canvas` at `(x, y)` with an extra opacity
@@ -994,6 +1082,72 @@ mod tests {
             }
             assert_eq!(previous, image(81, 57, background));
         }
+    }
+
+    #[test]
+    fn break_away_shatters_pieces_and_reaches_endpoints() {
+        let background = Rgba([0, 0, 0, 255]);
+        let output = ResolvedOutput {
+            path: "out.mp4".into(),
+            width: 80,
+            height: 60,
+            fps: 30,
+            background,
+        };
+        let source = image(80, 60, Rgba([255, 255, 255, 255]));
+        let render = |progress, seed| {
+            let mut canvas = image(80, 60, background);
+            let state = AnimationState {
+                break_away: progress,
+                break_seed: seed,
+                ..AnimationState::default()
+            };
+            render_frame(&mut canvas, &source, &state, &output);
+            canvas
+        };
+
+        assert_eq!(render(0.0, 3), source);
+        assert_eq!(render(1.0, 3), image(80, 60, background));
+
+        let middle = render(0.5, 3);
+        assert_eq!(middle, render(0.5, 3));
+        assert_ne!(middle, render(0.5, 4));
+        assert!(middle.pixels().any(|pixel| *pixel == background));
+        assert!(middle.pixels().any(|pixel| *pixel != background));
+    }
+
+    #[test]
+    fn break_away_pieces_diverge_from_the_centre() {
+        let background = Rgba([0, 0, 0, 0]);
+        let output = ResolvedOutput {
+            path: "out.mp4".into(),
+            width: 80,
+            height: 60,
+            fps: 30,
+            background,
+        };
+        let source = image(80, 60, Rgba([255, 255, 255, 255]));
+        let render = |progress| {
+            let mut canvas = image(80, 60, background);
+            let state = AnimationState {
+                break_away: progress,
+                break_distance: 0.5,
+                break_seed: 1,
+                ..AnimationState::default()
+            };
+            render_frame(&mut canvas, &source, &state, &output);
+            canvas
+        };
+
+        let intact = render(0.0);
+        let broken = render(0.3);
+        // The centre of the image keeps most of its coverage, while the outer
+        // edges open up gaps between pieces.
+        let covered = |canvas: &RgbaImage, y: u32| {
+            (0..80).filter(|x| canvas.get_pixel(*x, y).0[3] > 0).count()
+        };
+        assert!(covered(&broken, 30) > 40);
+        assert!(covered(&broken, 5) < covered(&intact, 5));
     }
 
     #[test]

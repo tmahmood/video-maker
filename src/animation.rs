@@ -31,6 +31,13 @@ pub struct AnimationState {
     pub sweep_wedges: u32,
     pub sweep_seed: u64,
     pub sweep_exit: bool,
+    /// How far the image has shattered apart: 0 is intact, 1 is fully away.
+    pub break_away: f64,
+    pub break_columns: u32,
+    pub break_rows: u32,
+    pub break_distance: f64,
+    pub break_rotation: f64,
+    pub break_seed: u64,
 }
 
 impl Default for AnimationState {
@@ -49,6 +56,12 @@ impl Default for AnimationState {
             sweep_wedges: 8,
             sweep_seed: 0,
             sweep_exit: false,
+            break_away: 0.0,
+            break_columns: 4,
+            break_rows: 4,
+            break_distance: 0.6,
+            break_rotation: 20.0,
+            break_seed: 0,
         }
     }
 }
@@ -69,6 +82,12 @@ impl AnimationState {
             sweep_wedges: self.sweep_wedges.max(1),
             sweep_seed: self.sweep_seed,
             sweep_exit: self.sweep_exit,
+            break_away: self.break_away.clamp(0.0, 1.0),
+            break_columns: self.break_columns.clamp(1, 16),
+            break_rows: self.break_rows.clamp(1, 16),
+            break_distance: self.break_distance.max(0.0),
+            break_rotation: self.break_rotation,
+            break_seed: self.break_seed,
         }
     }
 }
@@ -201,6 +220,17 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
                 state.opacity *= 1.0 - eased;
             }
         }
+        AnimationKind::BreakAway => {
+            let strength = (if entry { 1.0 - eased } else { eased }).clamp(0.0, 1.0);
+            if strength > state.break_away {
+                state.break_away = strength;
+                state.break_columns = animation.break_columns;
+                state.break_rows = animation.break_rows;
+                state.break_distance = animation.break_distance as f64;
+                state.break_rotation = animation.break_rotation as f64;
+                state.break_seed = animation.break_seed;
+            }
+        }
     }
 }
 
@@ -238,6 +268,11 @@ mod tests {
             sweep_vary_pace: false,
             sweep_wedges: 8,
             sweep_seed: 0,
+            break_columns: 4,
+            break_rows: 4,
+            break_distance: 0.6,
+            break_rotation: 20.0,
+            break_seed: 0,
         }
     }
 
@@ -361,6 +396,49 @@ mod tests {
             animation: sweep,
         }];
         assert!(evaluate(&none, &none, &sub, 1.0, 3.0).sweep_exit);
+    }
+
+    #[test]
+    fn break_away_entry_exit_and_options() {
+        let mut break_away = animation(AnimationKind::BreakAway, 2.0);
+        break_away.break_columns = 3;
+        break_away.break_rows = 5;
+        break_away.break_distance = 0.9;
+        break_away.break_rotation = 45.0;
+        break_away.break_seed = 99;
+        let none = animation(AnimationKind::None, 0.0);
+
+        for (t, expected) in [(0.0, 1.0), (1.0, 0.5), (2.0, 0.0), (3.0, 0.0)] {
+            let state = evaluate(&break_away, &none, &[], t, 4.0);
+            assert!((state.break_away - expected).abs() < 1e-9);
+        }
+        let state = evaluate(&break_away, &none, &[], 1.0, 4.0);
+        assert_eq!(
+            (state.break_columns, state.break_rows, state.break_seed),
+            (3, 5, 99)
+        );
+        assert!((state.break_distance - 0.9).abs() < 1e-6);
+        assert!((state.break_rotation - 45.0).abs() < 1e-6);
+
+        for (t, expected) in [(2.0, 0.0), (3.0, 0.5), (4.0, 1.0)] {
+            let state = evaluate(&none, &break_away, &[], t, 4.0);
+            assert!((state.break_away - expected).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn break_away_sub_animation_modes() {
+        let none = animation(AnimationKind::None, 0.0);
+        for (mode, expected) in [
+            (SubAnimationMode::In, [0.0, 1.0, 0.5, 0.0, 0.0]),
+            (SubAnimationMode::Out, [0.0, 0.0, 0.5, 1.0, 1.0]),
+            (SubAnimationMode::Pulse, [0.0, 0.0, 1.0, 0.0, 0.0]),
+        ] {
+            let sub = [sub_animation(AnimationKind::BreakAway, 1.0, mode)];
+            for (t, expected) in [0.5, 1.0, 1.5, 2.0, 2.5].into_iter().zip(expected) {
+                assert!((evaluate(&none, &none, &sub, t, 3.0).break_away - expected).abs() < 1e-9);
+            }
+        }
     }
 
     #[test]

@@ -234,6 +234,22 @@ pub struct AnimationConfig {
     /// Seed for reproducible circular sweep variations.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sweep_seed: Option<u64>,
+    /// Number of columns the image splits into for `break-away` (default: 4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub break_columns: Option<u32>,
+    /// Number of rows the image splits into for `break-away` (default: 4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub break_rows: Option<u32>,
+    /// How far `break-away` pieces travel, as a multiple of fully off-screen
+    /// (default: 0.6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub break_distance: Option<f32>,
+    /// Maximum rotation of each `break-away` piece in degrees (default: 20).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub break_rotation: Option<f32>,
+    /// Seed for reproducible `break-away` scatter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub break_seed: Option<u64>,
 }
 
 /// One additional animation inside an image section, timed from that image's
@@ -293,6 +309,9 @@ pub enum AnimationKind {
     Rotate,
     /// Reveal or hide the image with a clockwise circular sweep.
     CircularSweep,
+    /// Shatter the image into pieces that fly apart from the centre. On entry
+    /// the pieces assemble into the image; on exit they break away from it.
+    BreakAway,
 }
 
 /// Direction used by the `slide` animation. For an entry it is the side the
@@ -433,6 +452,11 @@ pub struct ResolvedAnimation {
     pub sweep_vary_pace: bool,
     pub sweep_wedges: u32,
     pub sweep_seed: u64,
+    pub break_columns: u32,
+    pub break_rows: u32,
+    pub break_distance: f32,
+    pub break_rotation: f32,
+    pub break_seed: u64,
 }
 
 impl ResolvedAnimation {
@@ -934,7 +958,7 @@ impl UserConfig {
 #
 # Optional animation sections (one per image):
 #   [images.entry] / [images.exit]
-#   type      = \"none\" | \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\"
+#   type      = \"none\" | \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\"
 #   duration  = seconds
 #   easing    = \"linear\" | \"ease-in-out-cubic\" | \"ease-out-back\" | ...
 #   direction = \"left\" | \"right\" | \"up\" | \"down\"   (slide only)
@@ -947,10 +971,15 @@ impl UserConfig {
 #   sweep_vary_pace = true                            (circular-sweep only)
 #   sweep_wedges = 8                                  (positive integer)
 #   sweep_seed = 42                                   (optional reproducible seed)
+#   break_columns = 4                                 (break-away only)
+#   break_rows = 4                                    (break-away only)
+#   break_distance = 0.6                              (break-away only)
+#   break_rotation = 20                               (break-away only)
+#   break_seed = 42                                   (optional reproducible seed)
 #
 # Optional sub-animations (repeatable, start is relative to this image):
 #   [[images.sub_animations]]
-#   type      = \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\"
+#   type      = \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\"
 #   start     = 0.0        # seconds from the start of this image
 #   duration  = 0.5
 #   mode      = \"pulse\"    # pulse | in | out
@@ -1112,6 +1141,26 @@ fn resolve_animation(
         bail!("{label}: sweep_wedges must be greater than zero");
     }
 
+    let break_columns = config.and_then(|c| c.break_columns).unwrap_or(4);
+    if !(1..=16).contains(&break_columns) {
+        bail!("{label}: break_columns must be between 1 and 16");
+    }
+    let break_rows = config.and_then(|c| c.break_rows).unwrap_or(4);
+    if !(1..=16).contains(&break_rows) {
+        bail!("{label}: break_rows must be between 1 and 16");
+    }
+    let break_distance = config.and_then(|c| c.break_distance).unwrap_or(0.6);
+    if !break_distance.is_finite() || break_distance <= 0.0 {
+        bail!("{label}: break_distance must be greater than zero");
+    }
+    if break_distance > 10.0 {
+        bail!("{label}: break_distance must not exceed 10.0");
+    }
+    let break_rotation = config.and_then(|c| c.break_rotation).unwrap_or(20.0);
+    if !break_rotation.is_finite() {
+        bail!("{label}: break_rotation must be a finite number");
+    }
+
     Ok(ResolvedAnimation {
         kind,
         duration,
@@ -1125,11 +1174,24 @@ fn resolve_animation(
         sweep_sideways: config.and_then(|c| c.sweep_sideways).unwrap_or(false),
         sweep_vary_pace: config.and_then(|c| c.sweep_vary_pace).unwrap_or(true),
         sweep_wedges,
-        sweep_seed: config.and_then(|c| c.sweep_seed).unwrap_or_else(|| {
-            label.bytes().fold(0xcbf29ce484222325u64, |hash, byte| {
-                (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
-            })
-        }),
+        sweep_seed: config
+            .and_then(|c| c.sweep_seed)
+            .unwrap_or_else(|| derived_seed(label)),
+        break_columns,
+        break_rows,
+        break_distance,
+        break_rotation,
+        break_seed: config
+            .and_then(|c| c.break_seed)
+            .unwrap_or_else(|| derived_seed(label)),
+    })
+}
+
+/// Derive a stable seed from an animation label so repeated renders of the same
+/// usrcfg produce the same random pattern.
+fn derived_seed(label: &str) -> u64 {
+    label.bytes().fold(0xcbf29ce484222325u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
     })
 }
 
@@ -1157,7 +1219,9 @@ fn resolve_sub_animations(
             continue;
         }
         if config.animation.kind.is_none() {
-            bail!("{item}: type is required (none, fade, slide, zoom-in, zoom-out, rotate)");
+            bail!(
+                "{item}: type is required (none, fade, slide, zoom-in, zoom-out, rotate, circular-sweep, break-away)"
+            );
         }
 
         let remaining = image_duration - config.start;

@@ -264,8 +264,8 @@
 </main>
 
 <script>
-const ANIMATION_TYPES = ['fade', 'none', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep'];
-const SUB_TYPES = ['fade', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep'];
+const ANIMATION_TYPES = ['fade', 'none', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away'];
+const SUB_TYPES = ['fade', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away'];
 const EASINGS = [
   'linear', 'ease-in-sine', 'ease-out-sine', 'ease-in-out-sine',
   'ease-in-quad', 'ease-out-quad', 'ease-in-out-quad',
@@ -372,6 +372,33 @@ function sweepOptionsEditor(getAnimation) {
 
   const sync = () => {
     box.hidden = (getAnimation()?.type ?? '') !== 'circular-sweep';
+  };
+  sync();
+  return { box, sync };
+}
+
+function breakAwayOptionsEditor(getAnimation) {
+  const current = () => getAnimation() || {};
+  const set = (key, value) => {
+    const animation = getAnimation();
+    if (!animation) return;
+    if (value === null || value === undefined || value === '') delete animation[key];
+    else animation[key] = value;
+  };
+
+  const box = h('div', { class: 'sweep-box' },
+    h('h4', { text: 'Break away' }),
+    h('div', { class: 'grid' },
+      field('Columns', integerControl(current().break_columns, (value) => set('break_columns', value), { min: 1, max: 16, placeholder: '4' })),
+      field('Rows', integerControl(current().break_rows, (value) => set('break_rows', value), { min: 1, max: 16, placeholder: '4' })),
+      field('Distance', numberControl(current().break_distance, (value) => set('break_distance', value), { min: '0.1', step: '0.1', placeholder: '0.6' })),
+      field('Rotation (°)', numberControl(current().break_rotation, (value) => set('break_rotation', value), { step: '1', placeholder: '20' })),
+      field('Seed', integerControl(current().break_seed, (value) => set('break_seed', value), { min: 0, placeholder: 'Random' }))
+    )
+  );
+
+  const sync = () => {
+    box.hidden = (getAnimation()?.type ?? '') !== 'break-away';
   };
   sync();
   return { box, sync };
@@ -654,6 +681,7 @@ function animationEditor(image, key, title) {
     }
   };
   const sweep = sweepOptionsEditor(() => image[key]);
+  const breakAway = breakAwayOptionsEditor(() => image[key]);
 
   const typeSelect = selectControl(
     [{ value: '', label: 'Default' }, ...ANIMATION_TYPES],
@@ -665,6 +693,7 @@ function animationEditor(image, key, title) {
         image[key].type = value;
       }
       sweep.sync();
+      breakAway.sync();
     }
   );
 
@@ -675,6 +704,7 @@ function animationEditor(image, key, title) {
     field('Direction', selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], animation?.direction ?? null, (value) => set('direction', value)))
   ));
   box.append(sweep.box);
+  box.append(breakAway.box);
   return box;
 }
 
@@ -692,9 +722,11 @@ function subAnimationEditor(image) {
       }
     });
     const sweep = sweepOptionsEditor(() => sub);
+    const breakAway = breakAwayOptionsEditor(() => sub);
     const typeSelect = selectControl(SUB_TYPES, sub.type, (value) => {
       if (value) sub.type = value;
       sweep.sync();
+      breakAway.sync();
     });
     container.append(h('div', { class: 'sub-row' },
       field('Type', typeSelect),
@@ -706,6 +738,7 @@ function subAnimationEditor(image) {
       remove
     ));
     container.append(sweep.box);
+    container.append(breakAway.box);
   });
   container.append(h('button', {
     class: 'ghost small',

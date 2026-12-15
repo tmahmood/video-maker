@@ -339,6 +339,47 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
   70 unit tests, 13 integration tests, 3 schema tests and 1 doctest pass;
   formatting and Clippy (`-D warnings`) pass.
 
+### CR-021 — Break-away animation
+
+- **Status:** done on `feature/break-away-animation` (committed, merge pending authorization).
+- **Request:** add a break-away animation.
+- **Design:**
+  - New `break-away` animation type for entry, exit and sub-animations.
+  - The image is split into a grid of pieces that fly away from its centre,
+    spin and fade out. An entry runs the reverse: scattered pieces assemble.
+  - Options: `break_columns` and `break_rows` (1–16 each, default 4),
+    `break_distance` (piece travel as a fraction of fully off-screen, default
+    0.6), `break_rotation` (maximum piece spin in degrees, default 20) and
+    `break_seed` for a reproducible scatter.
+  - The scatter is seeded and stable across frames and preview renders.
+- **Implementation:**
+  - `AnimationKind::BreakAway`, `AnimationConfig` and `ResolvedAnimation`
+    fields; `resolve_animation` validates the grid size (1–16) and derives a
+    stable seed from the animation label when none is given.
+  - `AnimationState` carries the dispersion and its options; `evaluate` keeps
+    the strongest active break-away.
+  - `render::composite_broken` crops the image into pieces, offsets each one
+    away from the centre with seeded jitter, spins it about its own centre and
+    fades the pieces as the break completes.
+  - The web UI shows a "Break away" section (columns, rows, distance, rotation
+    and seed) only for `break-away` entries, exits and sub-animations.
+- **Tasks:**
+  - [x] Add the animation kind, config fields and resolution.
+  - [x] Evaluate break-away into the animation state.
+  - [x] Render the shattered pieces.
+  - [x] Expose the options in the web UI.
+  - [x] Update `init` hints, README and schema.
+  - [x] Add unit, integration and schema tests.
+  - [x] Run fmt, clippy, tests and rustdoc; verify the web UI.
+  - [x] Commit.
+- **Verification:** 74 unit tests, 14 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`) and rustdoc (`-D warnings`)
+  pass. A real 320x180 render with break-away entry and exit produced 96 frames
+  and the expected assemble/break-apart frames. A headless Chromium run set
+  columns, rows, distance, rotation and seed for an entry and a sub-animation,
+  saved and confirmed them through the API and the session `usrcfg.toml`,
+  rendered the video, and restored the values after reloading.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
