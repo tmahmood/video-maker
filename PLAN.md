@@ -341,7 +341,7 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
 
 ### CR-021 — Break-away animation
 
-- **Status:** done on `feature/break-away-animation` (committed, merge pending authorization).
+- **Status:** done (merged to `main`).
 - **Request:** add a break-away animation.
 - **Design:**
   - New `break-away` animation type for entry, exit and sub-animations.
