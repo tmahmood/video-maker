@@ -456,6 +456,22 @@
       "description": "Static effects applied to an image before it is animated.",
       "type": "object",
       "properties": {
+        "bevel_strength": {
+          "description": "Edge bevel strength (0 is flat). Defaults to `1.0`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "bevel_width": {
+          "description": "Edge bevel width in pixels. When greater than `0`, draws a raised 3D\nborder along the image silhouette. Defaults to `0` (off).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
         "blur": {
           "description": "Gaussian blur sigma in pixels.",
           "type": [

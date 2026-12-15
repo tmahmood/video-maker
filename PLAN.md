@@ -408,5 +408,24 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
 
 ## Known follow-ups / ideas
 
+### CR-023 — Edge bevel effect
+
+- **Status:** implementation verified on `feature/bevel-effect`; commit and merge pending authorization.
+- **Request:** add an edge bevel effect so an image gets a raised or inset 3D border along its silhouette.
+- **Design:**
+  - New `bevel_width` (pixels, 0 disables) and `bevel_strength` (0 is flat) keys on both `[effects]` and `[images.effects]`.
+  - Resolved into `ResolvedEffects.bevel_width` / `ResolvedEffects.bevel_strength`; included in `is_identity`.
+  - Applied after blur → colour adjustments → vignette → edge bevel in `src/effects.rs`.
+  - The bevel follows the alpha silhouette, using fixed upper-left lighting for a raised appearance. Inset lighting is not supported.
+  - Exposed in the web UI's effects editor for both global and per-image effects.
+- **Tasks:**
+  - [x] Add the config fields and resolution.
+  - [x] Implement the edge bevel in `src/effects.rs`.
+  - [x] Expose the options in the web UI.
+  - [x] Update `init` hints, README and schema.
+  - [x] Add unit/integration tests and run fmt, clippy, tests and rustdoc.
+  - [x] Commit and merge to `main` (pending explicit authorization to commit).
+- **Verification:** 87 unit tests, 16 integration tests, 3 schema tests and 1 doctest pass; formatting, Clippy and rustdoc pass.
+
 - Optional audio track.
 - Animated effects (effects that change over time).

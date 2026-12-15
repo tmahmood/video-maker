@@ -24,6 +24,48 @@ fn make_sized_image(path: &std::path::Path, width: u32, height: u32, colour: [u8
 }
 
 #[test]
+fn bevel_is_applied_from_global_and_image_effects_in_preview() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 40, 40, [128, 128, 128]);
+    let path = dir.path().join("usrcfg.toml");
+    let preview = |global: &str, image_effects: &str| {
+        std::fs::write(
+            &path,
+            format!(
+                r#"
+            [output]
+            width = 40
+            height = 40
+            {global}
+            [[images]]
+            path = "a.png"
+            duration = 2.0
+            fit = "stretch"
+            {image_effects}
+        "#
+            ),
+        )
+        .unwrap();
+        let config = animation_builder::UserConfig::load(&path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, 1.0)
+            .unwrap()
+    };
+    for (global, image_effects) in [
+        ("[effects]\nbevel_width = 4\nbevel_strength = 0.5", ""),
+        (
+            "",
+            "[images.effects]\nbevel_width = 4\nbevel_strength = 0.5",
+        ),
+    ] {
+        let frame = preview(global, image_effects);
+        assert!(frame.get_pixel(20, 0)[0] > 128);
+        assert!(frame.get_pixel(20, 39)[0] < 128);
+        assert_eq!(frame.get_pixel(20, 20)[0], 128);
+    }
+}
+
+#[test]
 fn renders_a_video_from_a_usrcfg() {
     if !ffmpeg_available() {
         eprintln!("skipping render test: ffmpeg not available");

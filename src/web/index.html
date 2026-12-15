@@ -694,7 +694,9 @@ function effectsEditor(getEffects, setEffects) {
     ['brightness', 'Brightness', 'number', { min: '-1', max: '1', step: '0.05' }],
     ['contrast', 'Contrast', 'number', { min: '0', max: '3', step: '0.05' }],
     ['saturation', 'Saturation', 'number', { min: '0', max: '3', step: '0.05' }],
-    ['vignette', 'Vignette', 'number', { min: '0', max: '1', step: '0.05' }]
+    ['vignette', 'Vignette', 'number', { min: '0', max: '1', step: '0.05' }],
+    ['bevel_width', 'Bevel width (px)', 'number', { min: '0', step: '1' }],
+    ['bevel_strength', 'Bevel strength', 'number', { min: '0', max: '1000', step: '0.1' }]
   ];
   for (const [key, label, type, attrs] of entries) {
     container.append(field(label, numberControl(current()[key], (value) => update(key, value), attrs)));

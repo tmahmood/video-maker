@@ -337,6 +337,13 @@ pub struct EffectsConfig {
     /// Vignette strength in `0.0..=1.0`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vignette: Option<f32>,
+    /// Edge bevel width in pixels. When greater than `0`, draws a raised 3D
+    /// border along the image silhouette. Defaults to `0` (off).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bevel_width: Option<f32>,
+    /// Edge bevel strength (0 is flat). Defaults to `1.0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bevel_strength: Option<f32>,
 }
 
 /// Animation types. Used in `[images.entry]` and `[images.exit]`.
@@ -550,6 +557,10 @@ pub struct ResolvedEffects {
     pub contrast: f32,
     pub saturation: f32,
     pub vignette: f32,
+    /// Edge bevel width in pixels. Zero disables it.
+    pub bevel_width: f32,
+    /// Edge bevel strength (0 is flat).
+    pub bevel_strength: f32,
 }
 
 impl ResolvedEffects {
@@ -561,6 +572,7 @@ impl ResolvedEffects {
             && (self.contrast - 1.0).abs() <= f32::EPSILON
             && (self.saturation - 1.0).abs() <= f32::EPSILON
             && self.vignette <= f32::EPSILON
+            && (self.bevel_width <= f32::EPSILON || self.bevel_strength <= f32::EPSILON)
     }
 }
 
@@ -1070,6 +1082,8 @@ impl UserConfig {
 #   contrast   = 1.0        # 0.0 .. 3.0
 #   saturation = 1.0        # 0.0 .. 3.0
 #   vignette   = 0.0        # 0.0 .. 1.0
+#   bevel_width = 0         # pixels; 0 disables the edge bevel
+#   bevel_strength = 1.0    # bevel strength; 0 is flat
 #
 # Optional crossfade between image slots:
 #   [transition]
@@ -1408,6 +1422,7 @@ fn resolve_effects(config: Option<&EffectsConfig>) -> ResolvedEffects {
         return ResolvedEffects {
             contrast: 1.0,
             saturation: 1.0,
+            bevel_strength: 1.0,
             ..ResolvedEffects::default()
         };
     };
@@ -1419,7 +1434,8 @@ fn resolve_effects(config: Option<&EffectsConfig>) -> ResolvedEffects {
     let vignette = config.vignette.unwrap_or(0.0);
     let grayscale = config.grayscale.unwrap_or(false);
     let sepia = config.sepia.unwrap_or(false);
-
+    let bevel_width = config.bevel_width.unwrap_or(0.0);
+    let bevel_strength = config.bevel_strength.unwrap_or(1.0);
     if !blur.is_finite() || blur < 0.0 {
         tracing::warn!(blur, "invalid blur sigma; using 0");
     } else if blur > 100.0 {
@@ -1468,6 +1484,16 @@ fn resolve_effects(config: Option<&EffectsConfig>) -> ResolvedEffects {
             vignette.clamp(0.0, 1.0)
         } else {
             0.0
+        },
+        bevel_width: if bevel_width.is_finite() && bevel_width > 0.0 {
+            bevel_width.clamp(0.0, 1000.0)
+        } else {
+            0.0
+        },
+        bevel_strength: if bevel_strength.is_finite() {
+            bevel_strength.clamp(0.0, 1000.0)
+        } else {
+            1.0
         },
     }
 }
@@ -1644,6 +1670,34 @@ mod tests {
         assert!(resolved.images[0].effects.sepia);
         assert_eq!(resolved.images[0].effects.brightness, 0.1);
         assert!(!resolved.images[0].effects.grayscale);
+    }
+
+    #[test]
+    fn bevel_effects_are_resolved_with_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.jpg"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+
+        let config: UserConfig = parse_toml(
+            r#"
+                [effects]
+                bevel_width = 4
+
+                [[images]]
+                path = "a.jpg"
+
+                [images.effects]
+                bevel_width = 8
+                bevel_strength = 0.5
+            "#,
+        )
+        .unwrap();
+        let resolved = config.resolve(&app(), &usrcfg_path).unwrap();
+
+        assert_eq!(resolved.global_effects.bevel_width, 4.0);
+        assert_eq!(resolved.global_effects.bevel_strength, 1.0);
+        assert_eq!(resolved.images[0].effects.bevel_width, 8.0);
+        assert_eq!(resolved.images[0].effects.bevel_strength, 0.5);
     }
 
     #[test]

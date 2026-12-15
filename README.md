@@ -437,14 +437,16 @@ after the image's own `[images.effects]` and before any animation transform:
 4. entry/exit animation
 
 The keys are exactly the same as `[images.effects]` below. Within each effects
-section the order is: blur → colour adjustments → vignette. The global section
-is useful for a consistent look (for example a shared vignette or colour tint)
-on top of per-image corrections.
+section the order is: blur → colour adjustments → vignette → edge bevel. The
+global section is useful for a consistent look (for example a shared vignette
+or colour tint) on top of per-image corrections.
 
 ```toml
 [effects]
 contrast = 1.05
 vignette = 0.15
+bevel_width = 4
+bevel_strength = 1.0
 ```
 
 ### `[images.effects]`
@@ -462,6 +464,11 @@ vignette.
 | `contrast` | Contrast multiplier | `0.0 ..= 3.0` |
 | `saturation` | Saturation multiplier | `0.0 ..= 3.0` |
 | `vignette` | Darken the corners | `0.0 ..= 1.0` |
+| `bevel_width` | Edge bevel width in pixels (0 disables) | `0` |
+| `bevel_strength` | Edge bevel strength (0 is flat) | `1.0` |
+
+The bevel uses fixed upper-left lighting and follows the image's alpha silhouette.
+Width and strength are clamped to `0..=1000`; inset lighting is not supported.
 
 Unknown keys are ignored but produce a warning in the log, which catches typos.
 
