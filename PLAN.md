@@ -380,6 +380,32 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
   saved and confirmed them through the API and the session `usrcfg.toml`,
   rendered the video, and restored the values after reloading.
 
+### CR-022 — Text watermark
+
+- **Status:** implemented on `feature/text-watermark`; awaiting merge approval.
+- **Request:** add a text-based watermark with a position that stays in every
+  frame for the whole video, with configurable font, text size and letter
+  spacing.
+- **Design:**
+  - Optional top-level `[watermark]` section with `text`, `font`, `size`,
+    `letter_spacing`, `color`, `opacity`, `position` and `margin`.
+  - Nine named anchors (corners, edge centres and centre); `margin` keeps the
+    text away from the edges.
+  - An embedded DejaVu Sans font is the default; a `.ttf`/`.otf` file can be
+    configured relative to the usrcfg.
+  - The watermark is drawn after every frame is composited (including crossfades
+    and the next-image backdrop) and is included in preview frames too.
+  - The web UI has a Watermark card and font uploads stored in the session's
+    `fonts/` directory.
+- **Tasks:**
+  - [x] Add the config, resolution and embedded font.
+  - [x] Implement glyph layout with letter spacing and frame drawing.
+  - [x] Draw on rendered and preview frames.
+  - [x] Add the web UI card and font upload endpoint.
+  - [x] Update `init` hints, README and schema.
+  - [x] Add tests and run fmt, clippy, tests and rustdoc.
+  - [ ] Merge to `main` (waiting for approval).
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

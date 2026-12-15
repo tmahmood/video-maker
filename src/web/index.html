@@ -231,6 +231,41 @@
       </div>
     </div>
 
+    <div class="card">
+      <h2>Watermark</h2>
+      <div class="grid">
+        <label class="field">Text
+          <input id="watermark-text" type="text" placeholder="No watermark" autocomplete="off">
+        </label>
+        <label class="field">Position
+          <select id="watermark-position"></select>
+        </label>
+        <label class="field">Size (px)
+          <input id="watermark-size" type="number" min="1" step="1" placeholder="32">
+        </label>
+        <label class="field">Letter spacing
+          <input id="watermark-letter-spacing" type="number" step="0.5" placeholder="0">
+        </label>
+        <label class="field">Colour
+          <input id="watermark-color" type="text" placeholder="#ffffff">
+        </label>
+        <label class="field">Opacity
+          <input id="watermark-opacity" type="number" min="0" max="1" step="0.05" placeholder="1">
+        </label>
+        <label class="field">Margin (px)
+          <input id="watermark-margin" type="number" min="0" step="1" placeholder="24">
+        </label>
+        <label class="field">Font
+          <select id="watermark-font"></select>
+        </label>
+      </div>
+      <div class="actions" style="margin:10px 0 0">
+        <label class="button ghost">Upload font
+          <input id="font-input" type="file" accept=".ttf,.otf" hidden>
+        </label>
+      </div>
+    </div>
+
     <details class="card">
       <summary><strong>Global effects</strong></summary>
       <div id="global-effects" class="grid" style="margin-top:12px"></div>
@@ -281,6 +316,11 @@ const EASINGS = [
 const FITS = ['contain', 'cover', 'stretch'];
 const DIRECTIONS = ['left', 'right', 'up', 'down'];
 const MODES = ['pulse', 'in', 'out'];
+const WATERMARK_POSITIONS = [
+  'top-left', 'top-center', 'top-right',
+  'center-left', 'center', 'center-right',
+  'bottom-left', 'bottom-center', 'bottom-right'
+];
 
 let session = null;
 let config = null;
@@ -548,6 +588,7 @@ function renderEditor() {
   $('#header-note').textContent = session.name;
   $('#download-usrcfg').href = session.usrcfg_url;
   renderTransition();
+  renderWatermark();
   renderGlobalEffects();
   renderImages();
   updateVideo(session.video_url);
@@ -589,6 +630,43 @@ function renderTransition() {
     config.transition ||= {};
     bindNullable(config.transition, 'easing', easingSelect.value || null);
   };
+}
+
+function renderWatermark() {
+  const watermark = config.watermark || {};
+  $('#watermark-text').value = watermark.text ?? '';
+  $('#watermark-size').value = watermark.size ?? '';
+  $('#watermark-letter-spacing').value = watermark.letter_spacing ?? '';
+  $('#watermark-color').value = watermark.color ?? '';
+  $('#watermark-opacity').value = watermark.opacity ?? '';
+  $('#watermark-margin').value = watermark.margin ?? '';
+
+  const position = $('#watermark-position');
+  position.replaceChildren();
+  for (const option of [{ value: '', label: 'Default (bottom right)' }, ...WATERMARK_POSITIONS]) {
+    const item = document.createElement('option');
+    item.value = typeof option === 'string' ? option : option.value;
+    item.textContent = typeof option === 'string' ? pretty(option) : option.label;
+    if ((watermark.position ?? '') === item.value) item.selected = true;
+    position.append(item);
+  }
+
+  const font = $('#watermark-font');
+  font.replaceChildren();
+  const fonts = [
+    { value: '', label: 'Default (DejaVu Sans)' },
+    ...(session.fonts || []).map((path) => ({ value: path, label: path.split('/').pop() }))
+  ];
+  if (watermark.font && !fonts.some((option) => option.value === watermark.font)) {
+    fonts.push({ value: watermark.font, label: watermark.font });
+  }
+  for (const option of fonts) {
+    const item = document.createElement('option');
+    item.value = option.value;
+    item.textContent = option.label;
+    if ((watermark.font ?? '') === option.value) item.selected = true;
+    font.append(item);
+  }
 }
 
 function renderGlobalEffects() {
@@ -805,6 +883,31 @@ async function uploadFiles(files) {
   }
 }
 
+async function uploadFont(file) {
+  setBusy(true, `Uploading font ${file.name}…`);
+  try {
+    const response = await fetch(
+      `/api/sessions/${session.id}/fonts?name=${encodeURIComponent(file.name)}`,
+      { method: 'POST', body: file }
+    );
+    if (!response.ok) {
+      let message = `font upload failed (${response.status})`;
+      try { const data = await response.json(); if (data.error) message = data.error; } catch (_) { /* noop */ }
+      throw new Error(message);
+    }
+    const result = await response.json();
+    session.fonts = [...(session.fonts || []), result.path];
+    config.watermark ||= {};
+    config.watermark.font = result.path;
+    renderWatermark();
+    setStatus($('#status'), `Font ${file.name} uploaded. Save to keep it.`, 'ok');
+  } catch (error) {
+    setStatus($('#status'), error.message, 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
 function updateVideo(url) {
   const wrap = $('#video-wrap');
   const video = $('#video');
@@ -879,9 +982,44 @@ $('#file-input').addEventListener('change', (event) => {
   event.target.value = '';
   uploadFiles(files);
 });
+$('#font-input').addEventListener('change', (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (file) uploadFont(file);
+});
 
 $('#session-name').addEventListener('input', () => {
   $('#header-note').textContent = $('#session-name').value;
+});
+
+$('#watermark-text').addEventListener('input', (event) => {
+  config.watermark ||= {};
+  config.watermark.text = event.target.value;
+});
+for (const [id, key] of [
+  ['watermark-size', 'size'],
+  ['watermark-letter-spacing', 'letter_spacing'],
+  ['watermark-opacity', 'opacity'],
+  ['watermark-margin', 'margin']
+]) {
+  $(`#${id}`).addEventListener('input', (event) => {
+    config.watermark ||= {};
+    const raw = event.target.value;
+    bindNullable(config.watermark, key, raw === '' ? null : Number(raw));
+  });
+}
+for (const [id, key] of [
+  ['watermark-position', 'position'],
+  ['watermark-font', 'font']
+]) {
+  $(`#${id}`).addEventListener('change', (event) => {
+    config.watermark ||= {};
+    bindNullable(config.watermark, key, event.target.value || null);
+  });
+}
+$('#watermark-color').addEventListener('input', (event) => {
+  config.watermark ||= {};
+  bindNullable(config.watermark, 'color', event.target.value || null);
 });
 
 for (const [id, key] of [['out-width', 'width'], ['out-height', 'height'], ['out-fps', 'fps'], ['out-background', 'background'], ['out-path', 'path']]) {

@@ -36,6 +36,7 @@ pub mod effects;
 pub mod ffmpeg;
 pub mod logging;
 pub mod render;
+pub mod watermark;
 pub mod web;
 
 use std::path::{Path, PathBuf};
@@ -46,8 +47,8 @@ pub use app_config::AppConfig;
 pub use config::{
     AnimationConfig, AnimationKind, CrossfadeConfig, Direction, Easing, EffectsConfig, Fit,
     ImageConfig, InitOptions, InitReport, OutputConfig, ResolvedAnimation, ResolvedConfig,
-    ResolvedSubAnimation, ResolvedTransition, SubAnimationConfig, SubAnimationMode,
-    TransitionConfig, UserConfig,
+    ResolvedSubAnimation, ResolvedTransition, ResolvedWatermark, SubAnimationConfig,
+    SubAnimationMode, TransitionConfig, UserConfig, WatermarkConfig, WatermarkPosition,
 };
 pub use render::{render_preview_frame, save_preview_png, RenderReport};
 pub use web::{serve as serve_web, WebOptions};

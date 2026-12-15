@@ -134,6 +134,74 @@ fn break_away_shatters_the_image_and_is_seeded() {
 }
 
 #[test]
+fn watermark_is_on_every_frame_and_respects_its_options() {
+    let dir = tempfile::tempdir().unwrap();
+    make_image(&dir.path().join("a.png"), [0, 0, 0]);
+    std::fs::write(
+        dir.path().join("custom.ttf"),
+        animation_builder::watermark::default_font(),
+    )
+    .unwrap();
+    let path = dir.path().join("usrcfg.toml");
+    let render = |watermark: &str, time: f64| {
+        std::fs::write(
+            &path,
+            format!(
+                r##"
+                [output]
+                width = 160
+                height = 90
+                background = "#000000"
+                [[images]]
+                path = "a.png"
+                duration = 1.0
+                fit = "stretch"
+                [images.entry]
+                type = "none"
+                [images.exit]
+                type = "none"
+                {watermark}
+            "##
+            ),
+        )
+        .unwrap();
+        let config = animation_builder::UserConfig::load(&path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, time)
+            .unwrap()
+    };
+
+    let watermark = r##"
+        [watermark]
+        text = "HELLO"
+        size = 24
+        color = "#ff0000"
+        position = "top-left"
+        margin = 4
+    "##;
+    assert_eq!(render(watermark, 0.0), render(watermark, 0.9));
+
+    let frame = render(watermark, 0.5);
+    assert!(frame.pixels().any(|pixel| pixel.0[0] > 0));
+    assert!(frame
+        .enumerate_pixels()
+        .all(|(x, y, pixel)| pixel.0[0] == 0 || (x < 140 && y < 60)));
+    assert!(render("", 0.5)
+        .pixels()
+        .all(|pixel| pixel.0 == [0, 0, 0, 255]));
+
+    let larger = watermark.replace("size = 24", "size = 36");
+    let spaced = watermark.replace("margin = 4", "margin = 4\n        letter_spacing = 8");
+    let moved = watermark.replace("top-left", "bottom-right");
+    assert_ne!(frame, render(&larger, 0.5));
+    assert_ne!(frame, render(&spaced, 0.5));
+    assert_ne!(frame, render(&moved, 0.5));
+
+    let custom_font = watermark.replace("margin = 4", "margin = 4\n        font = \"custom.ttf\"");
+    assert_eq!(frame, render(&custom_font, 0.5));
+}
+
+#[test]
 fn configured_wedges_change_sweep_rendering() {
     let dir = tempfile::tempdir().unwrap();
     make_image(&dir.path().join("a.png"), [255, 0, 0]);

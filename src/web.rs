@@ -148,6 +148,7 @@ fn router(state: AppState) -> Router {
         )
         .route("/api/sessions/{id}/images", post(upload_image))
         .route("/api/sessions/{id}/images/{index}", delete(delete_image))
+        .route("/api/sessions/{id}/fonts", post(upload_font))
         .route("/api/sessions/{id}/files/{name}", get(serve_image))
         .route("/api/sessions/{id}/video", get(serve_video))
         .route("/api/sessions/{id}/usrcfg", get(export_usrcfg))
@@ -263,6 +264,8 @@ struct SessionDetail {
     video_url: Option<String>,
     usrcfg_url: String,
     image_urls: Vec<String>,
+    /// Font files uploaded to this session, relative to the session directory.
+    fonts: Vec<String>,
 }
 
 impl Session {
@@ -298,8 +301,28 @@ impl Session {
             video_url,
             usrcfg_url: format!("/api/sessions/{}/usrcfg", self.id),
             image_urls,
+            fonts: session_fonts(&directory),
         }
     }
+}
+
+/// Font files in a session's `fonts` directory, as `fonts/<name>` paths.
+fn session_fonts(directory: &Path) -> Vec<String> {
+    let mut fonts: Vec<String> = std::fs::read_dir(directory.join("fonts"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let extension = Path::new(&name)
+                .extension()
+                .and_then(|extension| extension.to_str())?
+                .to_ascii_lowercase();
+            matches!(extension.as_str(), "ttf" | "otf").then(|| format!("fonts/{name}"))
+        })
+        .collect();
+    fonts.sort();
+    fonts
 }
 
 #[derive(Deserialize)]
@@ -357,6 +380,7 @@ async fn create_session(
     let id = uuid::Uuid::new_v4().simple().to_string();
     let directory = state.session_dir(&id)?;
     std::fs::create_dir_all(directory.join("images"))?;
+    std::fs::create_dir_all(directory.join("fonts"))?;
 
     let name = payload
         .name
@@ -462,6 +486,33 @@ async fn upload_image(
     persist_session(&state, &mut session)?;
 
     Ok(Json(session.detail(&state)))
+}
+
+#[derive(Serialize)]
+struct UploadedFont {
+    path: String,
+}
+
+async fn upload_font(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Query(query): Query<UploadQuery>,
+    body: Bytes,
+) -> Result<Json<UploadedFont>, ApiError> {
+    if body.is_empty() {
+        return Err(ApiError::bad("the uploaded font is empty"));
+    }
+
+    let _session = load_session(&state, &id)?;
+    let directory = state.session_dir(&id)?;
+    let filename = sanitize_font_name(&query.name)?;
+    crate::watermark::validate_font(&body).map_err(|error| ApiError::bad(format!("{error:#}")))?;
+    std::fs::create_dir_all(directory.join("fonts"))?;
+    std::fs::write(directory.join("fonts").join(&filename), &body)?;
+
+    Ok(Json(UploadedFont {
+        path: format!("fonts/{filename}"),
+    }))
 }
 
 async fn delete_image(
@@ -661,6 +712,7 @@ fn default_config() -> UserConfig {
         },
         effects: None,
         transition: TransitionConfig::default(),
+        watermark: None,
         images: Vec::new(),
     }
 }
@@ -740,6 +792,29 @@ fn sanitize_config(config: &mut UserConfig, directory: &Path) -> Result<()> {
         image.path = relative;
     }
 
+    if config
+        .watermark
+        .as_ref()
+        .is_some_and(|watermark| watermark.text.trim().is_empty())
+    {
+        config.watermark = None;
+    }
+    if let Some(watermark) = config.watermark.as_mut() {
+        if let Some(font) = &watermark.font {
+            let name = font
+                .file_name()
+                .and_then(|name| name.to_str())
+                .filter(|name| !name.is_empty())
+                .ok_or_else(|| anyhow::anyhow!("watermark font has no file name"))?
+                .to_owned();
+            let relative = PathBuf::from("fonts").join(&name);
+            if !directory.join(&relative).is_file() {
+                bail!("watermark font {name} is missing; upload it again");
+            }
+            watermark.font = Some(relative);
+        }
+    }
+
     Ok(())
 }
 
@@ -795,6 +870,40 @@ fn sanitize_image_name(original: &str) -> Result<String, ApiError> {
         })
         .collect();
     let stem = if stem.is_empty() { "image" } else { &stem };
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    Ok(format!("{stem}-{}.{extension}", &id[..8]))
+}
+
+fn sanitize_font_name(original: &str) -> Result<String, ApiError> {
+    let name = Path::new(original)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| ApiError::bad("the uploaded font has no name"))?;
+    let extension = Path::new(name)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase)
+        .ok_or_else(|| ApiError::bad("the uploaded font has no extension"))?;
+    if !matches!(extension.as_str(), "ttf" | "otf") {
+        return Err(ApiError::bad(format!(
+            "unsupported font type {extension:?}; use a .ttf or .otf file"
+        )));
+    }
+
+    let stem: String = Path::new(name)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("font")
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || character == '-' || character == '_' {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let stem = if stem.is_empty() { "font" } else { &stem };
     let id = uuid::Uuid::new_v4().simple().to_string();
     Ok(format!("{stem}-{}.{extension}", &id[..8]))
 }

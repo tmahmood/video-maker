@@ -89,6 +89,9 @@ pub struct UserConfig {
     /// Transitions between image slots. See [`TransitionConfig`].
     #[serde(default, skip_serializing_if = "TransitionConfig::is_empty")]
     pub transition: TransitionConfig,
+    /// Optional text watermark drawn on every frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watermark: Option<WatermarkConfig>,
     #[serde(default)]
     pub images: Vec<ImageConfig>,
 }
@@ -110,6 +113,52 @@ impl TransitionConfig {
     fn is_empty(&self) -> bool {
         self.crossfade.is_none() && self.easing.is_none()
     }
+}
+
+/// A text watermark drawn over every video frame.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct WatermarkConfig {
+    /// The text to draw.
+    pub text: String,
+    /// Font file (`.ttf` or `.otf`). Relative paths are resolved against the
+    /// usrcfg directory. Omit to use the embedded DejaVu Sans font.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font: Option<PathBuf>,
+    /// Font size in pixels. Defaults to `32`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<f32>,
+    /// Extra space between letters in pixels. Negative values tighten the text.
+    /// Defaults to `0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letter_spacing: Option<f32>,
+    /// Text colour in any CSS colour format. Defaults to `#ffffff`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// Text opacity from `0.0` to `1.0`. Defaults to `1.0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<f32>,
+    /// Where the text sits on the canvas. Defaults to `bottom-right`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<WatermarkPosition>,
+    /// Distance from the canvas edges in pixels. Defaults to `24`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub margin: Option<f32>,
+}
+
+/// Anchor for the text watermark.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum WatermarkPosition {
+    TopLeft,
+    TopCenter,
+    TopRight,
+    CenterLeft,
+    Center,
+    CenterRight,
+    BottomLeft,
+    BottomCenter,
+    #[default]
+    BottomRight,
 }
 
 /// How a usrcfg enables the crossfade. Accepts both `true`/`false` and a
@@ -436,6 +485,22 @@ pub struct ResolvedTransition {
     pub easing: Easing,
 }
 
+/// Fully resolved text watermark.
+#[derive(Debug, Clone)]
+pub struct ResolvedWatermark {
+    pub text: String,
+    /// Parsed font bytes (the embedded default or a configured file).
+    pub font: std::sync::Arc<Vec<u8>>,
+    /// Font source used in error messages.
+    pub font_name: String,
+    pub size: f32,
+    pub letter_spacing: f32,
+    pub color: Rgba<u8>,
+    pub opacity: f32,
+    pub position: WatermarkPosition,
+    pub margin: f32,
+}
+
 /// Fully resolved animation settings.
 #[derive(Debug, Clone)]
 pub struct ResolvedAnimation {
@@ -543,6 +608,8 @@ pub struct ResolvedConfig {
     /// Effects from the usrcfg's top-level `[effects]` section. Applied to
     /// every image after its own effects.
     pub global_effects: ResolvedEffects,
+    /// Optional text watermark drawn on every frame.
+    pub watermark: Option<ResolvedWatermark>,
     pub images: Vec<ResolvedImage>,
 }
 
@@ -810,6 +877,8 @@ impl UserConfig {
             );
         }
 
+        let watermark = resolve_watermark(self.watermark.as_ref(), &base_dir)?;
+
         Ok(ResolvedConfig {
             usrcfg_path,
             base_dir,
@@ -826,6 +895,7 @@ impl UserConfig {
             },
             crossfade_frames,
             global_effects,
+            watermark,
             images,
         })
     }
@@ -940,6 +1010,7 @@ impl UserConfig {
             },
             effects: None,
             transition: TransitionConfig::default(),
+            watermark: None,
             images,
         };
 
@@ -1004,6 +1075,17 @@ impl UserConfig {
 #   [transition]
 #   crossfade = true        # true | false | seconds (0 disables)
 #   easing    = \"linear\"    # any easing name
+#
+# Optional text watermark drawn on every frame:
+#   [watermark]
+#   text = \"Your text\"
+#   font = \"fonts/MyFont.ttf\"   # optional; embedded DejaVu Sans by default
+#   size = 32
+#   letter_spacing = 0
+#   color = \"#ffffff\"
+#   opacity = 1.0
+#   position = \"bottom-right\"   # top-left | top-center | ... | bottom-right
+#   margin = 24
 #
 # Between images the next image is used as a sharp, cover-fit backdrop, so
 # entry/exit reveals and crossfades show the next image instead of the output
@@ -1259,6 +1341,66 @@ fn resolve_sub_animations(
     }
 
     Ok(resolved)
+}
+
+/// Resolve the optional text watermark, loading and validating its font.
+fn resolve_watermark(
+    config: Option<&WatermarkConfig>,
+    base_dir: &Path,
+) -> Result<Option<ResolvedWatermark>> {
+    let Some(config) = config else {
+        return Ok(None);
+    };
+    if config.text.trim().is_empty() {
+        return Ok(None);
+    }
+
+    let (font, font_name) = match &config.font {
+        Some(path) => {
+            let path = resolve_path(base_dir, path);
+            let bytes = std::fs::read(&path)
+                .with_context(|| format!("watermark: failed to read font {}", path.display()))?;
+            crate::watermark::validate_font(&bytes)
+                .with_context(|| format!("watermark: failed to parse font {}", path.display()))?;
+            (std::sync::Arc::new(bytes), path.display().to_string())
+        }
+        None => (
+            std::sync::Arc::new(crate::watermark::default_font().to_vec()),
+            "embedded DejaVu Sans".to_owned(),
+        ),
+    };
+
+    let size = config.size.unwrap_or(32.0);
+    if !size.is_finite() || !(1.0..=1000.0).contains(&size) {
+        bail!("watermark.size must be between 1 and 1000 pixels");
+    }
+    let letter_spacing = config.letter_spacing.unwrap_or(0.0);
+    if !letter_spacing.is_finite() || letter_spacing.abs() > 1000.0 {
+        bail!("watermark.letter_spacing must be between -1000 and 1000 pixels");
+    }
+    let color_value = config.color.as_deref().unwrap_or("#ffffff");
+    let color = parse_color(color_value)
+        .with_context(|| format!("invalid watermark colour {color_value:?}"))?;
+    let opacity = config.opacity.unwrap_or(1.0);
+    if !opacity.is_finite() || !(0.0..=1.0).contains(&opacity) {
+        bail!("watermark.opacity must be between 0 and 1");
+    }
+    let margin = config.margin.unwrap_or(24.0);
+    if !margin.is_finite() || !(0.0..=10000.0).contains(&margin) {
+        bail!("watermark.margin must be between 0 and 10000 pixels");
+    }
+
+    Ok(Some(ResolvedWatermark {
+        text: config.text.clone(),
+        font,
+        font_name,
+        size,
+        letter_spacing,
+        color,
+        opacity,
+        position: config.position.unwrap_or_default(),
+        margin,
+    }))
 }
 
 fn resolve_effects(config: Option<&EffectsConfig>) -> ResolvedEffects {
@@ -2042,6 +2184,108 @@ mod tests {
             Some(AnimationKind::Slide)
         );
         assert!(parsed.images[0].exit.is_none());
+    }
+
+    #[test]
+    fn watermark_defaults_and_overrides_are_resolved() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.png"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+
+        let config: UserConfig = parse_toml(
+            r##"
+                [[images]]
+                path = "a.png"
+
+                [watermark]
+                text = "hello"
+            "##,
+        )
+        .unwrap();
+        let resolved = config.resolve(&app(), &usrcfg_path).unwrap();
+        let watermark = resolved.watermark.unwrap();
+        assert_eq!(watermark.text, "hello");
+        assert_eq!(watermark.size, 32.0);
+        assert_eq!(watermark.letter_spacing, 0.0);
+        assert_eq!(watermark.color, Rgba([255, 255, 255, 255]));
+        assert_eq!(watermark.opacity, 1.0);
+        assert_eq!(watermark.position, WatermarkPosition::BottomRight);
+        assert_eq!(watermark.margin, 24.0);
+        assert_eq!(watermark.font_name, "embedded DejaVu Sans");
+
+        let config: UserConfig = parse_toml(
+            r##"
+                [[images]]
+                path = "a.png"
+
+                [watermark]
+                text = "custom"
+                size = 48
+                letter_spacing = -1.5
+                color = "#ff0000"
+                opacity = 0.4
+                position = "top-center"
+                margin = 8
+            "##,
+        )
+        .unwrap();
+        let watermark = config
+            .resolve(&app(), &usrcfg_path)
+            .unwrap()
+            .watermark
+            .unwrap();
+        assert_eq!(watermark.size, 48.0);
+        assert_eq!(watermark.letter_spacing, -1.5);
+        assert_eq!(watermark.color, Rgba([255, 0, 0, 255]));
+        assert_eq!(watermark.opacity, 0.4);
+        assert_eq!(watermark.position, WatermarkPosition::TopCenter);
+        assert_eq!(watermark.margin, 8.0);
+    }
+
+    #[test]
+    fn watermark_rejects_invalid_options_and_fonts() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.png"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+        let resolve = |extra: &str| {
+            let config: UserConfig = parse_toml(&format!(
+                "[[images]]\npath = \"a.png\"\n[watermark]\ntext = \"x\"\n{extra}\n"
+            ))
+            .unwrap();
+            config.resolve(&app(), &usrcfg_path)
+        };
+
+        assert!(resolve("size = 0").is_err());
+        assert!(resolve("opacity = 2").is_err());
+        assert!(resolve("margin = -1").is_err());
+        assert!(resolve("color = \"not a colour\"").is_err());
+        assert!(resolve("font = \"missing.ttf\"").is_err());
+        assert!(resolve("letter_spacing = 2000").is_err());
+
+        std::fs::write(dir.path().join("bad.ttf"), b"not a font").unwrap();
+        assert!(resolve("font = \"bad.ttf\"").is_err());
+    }
+
+    #[test]
+    fn empty_watermark_text_disables_it() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.png"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+        let config: UserConfig = parse_toml(
+            r#"
+                [[images]]
+                path = "a.png"
+
+                [watermark]
+                text = "   "
+            "#,
+        )
+        .unwrap();
+        assert!(config
+            .resolve(&app(), &usrcfg_path)
+            .unwrap()
+            .watermark
+            .is_none());
     }
 
     #[test]

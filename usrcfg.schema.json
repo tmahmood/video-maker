@@ -40,6 +40,17 @@
     "transition": {
       "description": "Transitions between image slots. See [`TransitionConfig`].",
       "$ref": "#/$defs/TransitionConfig"
+    },
+    "watermark": {
+      "description": "Optional text watermark drawn on every frame.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WatermarkConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "allOf": [
@@ -868,6 +879,91 @@
           ]
         }
       }
+    },
+    "WatermarkConfig": {
+      "description": "A text watermark drawn over every video frame.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "Text colour in any CSS colour format. Defaults to `#ffffff`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "font": {
+          "description": "Font file (`.ttf` or `.otf`). Relative paths are resolved against the\nusrcfg directory. Omit to use the embedded DejaVu Sans font.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "letter_spacing": {
+          "description": "Extra space between letters in pixels. Negative values tighten the text.\nDefaults to `0`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "margin": {
+          "description": "Distance from the canvas edges in pixels. Defaults to `24`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "opacity": {
+          "description": "Text opacity from `0.0` to `1.0`. Defaults to `1.0`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "position": {
+          "description": "Where the text sits on the canvas. Defaults to `bottom-right`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WatermarkPosition"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "description": "Font size in pixels. Defaults to `32`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "text": {
+          "description": "The text to draw.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "WatermarkPosition": {
+      "description": "Anchor for the text watermark.",
+      "type": "string",
+      "enum": [
+        "top-left",
+        "top-center",
+        "top-right",
+        "center-left",
+        "center",
+        "center-right",
+        "bottom-left",
+        "bottom-center",
+        "bottom-right"
+      ]
     }
   }
 }

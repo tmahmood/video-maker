@@ -12,6 +12,7 @@ name = "animation_builder"
 path = "src/main.rs"
 
 [dependencies]
+ab_glyph = "0.2"
 anyhow = "1"
 axum = "0.8"
 clap = { version = "4", features = ["derive"] }

@@ -92,6 +92,8 @@ rendered video. The UI lets you:
 - upload images and reorder or remove them; the first uploaded image sets the
   video size (later images keep it, and you can still edit it);
 - edit output size, FPS, background and container, crossfade and global effects;
+- add an optional text watermark with position, size, letter spacing, colour,
+  opacity, margin, and an embedded or uploaded font;
 - edit per-image duration, fit, entry/exit animations, effects and
   sub-animations, including the circular-sweep options (random start/radius,
   sideways growth, vary pace, wedges and seed) and the break-away options
@@ -142,6 +144,17 @@ vignette = 0.1
 # Optional overlap between image slots. `true` uses the app default duration.
 [transition]
 crossfade = true
+
+# Optional text watermark drawn over every frame.
+[watermark]
+text = "© 2026 Your Name"
+size = 32                  # pixels
+letter_spacing = 1.5       # extra pixels between letters
+position = "bottom-right"  # one of the nine anchors
+color = "#ffffff"
+opacity = 0.8
+margin = 24
+# font = "fonts/MyFont.ttf" # optional; embedded DejaVu Sans by default
 
 [[images]]
 path = "photos/01.jpg"
@@ -380,6 +393,38 @@ Easing names are kebab-case versions of the
 `ease-in-back`, `ease-out-back`, `ease-in-out-back`,
 `ease-in-elastic`, `ease-out-elastic`, `ease-in-out-elastic`,
 `ease-in-bounce`, `ease-out-bounce`, `ease-in-out-bounce`.
+
+### `[watermark]` — text over every frame
+
+An optional watermark is drawn on top of every rendered frame, including
+crossfades. Only the presence of `text` is needed:
+
+```toml
+[watermark]
+text = "© 2026 Your Name"
+font = "fonts/MyFont.ttf"  # optional; .ttf or .otf
+size = 32
+letter_spacing = 1.5
+color = "#ffffff"
+opacity = 0.8
+position = "bottom-right"
+margin = 24
+```
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `text` | Text to draw; an empty value disables the watermark | required |
+| `font` | `.ttf` or `.otf` file, resolved like image paths | embedded DejaVu Sans |
+| `size` | Font size in pixels (1–1000) | `32` |
+| `letter_spacing` | Extra space between letters in pixels; negative values tighten the text | `0` |
+| `color` | Any CSS colour | `#ffffff` |
+| `opacity` | `0.0`–`1.0` | `1.0` |
+| `position` | `top-left`, `top-center`, `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`, `bottom-right` | `bottom-right` |
+| `margin` | Distance from the canvas edges in pixels | `24` |
+
+The embedded font is DejaVu Sans (see `assets/fonts/LICENSE-DejaVu.txt`). The
+watermark is drawn after all image compositing, so it stays sharp and identical
+for the whole video. It is also included in preview frames.
 
 ### `[effects]` (global)
 

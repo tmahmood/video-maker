@@ -16,6 +16,7 @@ use crate::config::{
 };
 use crate::effects;
 use crate::ffmpeg::{self, VideoEncoder};
+use crate::watermark::Watermark;
 
 /// Summary of a completed render.
 #[derive(Debug, Clone)]
@@ -78,6 +79,7 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
     );
 
     let mut encoder = VideoEncoder::start(&config.output, &app.ffmpeg)?;
+    let watermark = config.watermark.as_ref().map(Watermark::load).transpose()?;
     let mut canvas = RgbaImage::from_pixel(
         config.output.width,
         config.output.height,
@@ -159,6 +161,10 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
             let progress = (next_local_frame as f64 + 1.0) / (overlap as f64 + 1.0);
             let weight = easing_function(config.transition.easing)(progress as f32) as f64;
             blend_frames(&mut canvas, &crossfade_canvas, weight as f32);
+        }
+
+        if let Some(watermark) = &watermark {
+            watermark.draw(&mut canvas);
         }
 
         encoder
@@ -760,6 +766,9 @@ pub fn render_preview_frame(
         &config.output,
         backdrop.map(|prepared| &prepared.backdrop),
     );
+    if let Some(watermark) = &config.watermark {
+        Watermark::load(watermark)?.draw(&mut canvas);
+    }
     Ok(canvas)
 }
 

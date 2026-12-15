@@ -30,6 +30,10 @@ fn schema_covers_nested_config_and_animation_types() {
         + &schema["$defs"]["AnimationKind"]["enum"].to_string();
     assert!(kinds.contains("circular-sweep"));
     assert!(kinds.contains("break-away"));
+    assert!(schema["$defs"]["WatermarkConfig"]["properties"]["letter_spacing"].is_object());
+    assert!(schema["$defs"]["WatermarkPosition"]
+        .to_string()
+        .contains("bottom-right"));
 }
 
 #[test]
