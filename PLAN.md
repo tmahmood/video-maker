@@ -382,7 +382,7 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
 
 ### CR-022 — Text watermark
 
-- **Status:** implemented on `feature/text-watermark`; awaiting merge approval.
+- **Status:** merged to `main` at `c88df1d`.
 - **Request:** add a text-based watermark with a position that stays in every
   frame for the whole video, with configurable font, text size and letter
   spacing.
@@ -404,7 +404,7 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
   - [x] Add the web UI card and font upload endpoint.
   - [x] Update `init` hints, README and schema.
   - [x] Add tests and run fmt, clippy, tests and rustdoc.
-  - [ ] Merge to `main` (waiting for approval).
+  - [x] Merge to `main`.
 
 ## Known follow-ups / ideas
 
