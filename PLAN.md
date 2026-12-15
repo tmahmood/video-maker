@@ -299,6 +299,22 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
   first upload, kept 160x90 after a second 300x100 upload, and rendered a
   160x90 MP4.
 
+### CR-020 — Image reordering in the web UI
+
+- **Status:** done on `fix/web-image-reorder` (committed, merge pending authorization).
+- **Request:** image reordering in the web UI is not working.
+- **Root cause:** the `h()` helper wrote `disabled` with `setAttribute`, so both
+  move buttons were rendered with `disabled="false"`. Any presence of the
+  attribute disables a button, so every move-up/move-down button was disabled.
+- **Fix:** treat `disabled` as a DOM boolean property (like `checked` and
+  `selected`) so `false` clears the attribute.
+- **Verification:** JavaScript syntax check and a headless Chromium run with
+  three images passed: only the edge buttons were disabled, repeated up/down
+  moves reordered the cards, saving persisted the new order in the API and in
+  the session `usrcfg.toml` (`c`, `b`, `a`), and reloading the page kept it.
+  70 unit tests, 13 integration tests, 3 schema tests and 1 doctest pass;
+  formatting and Clippy (`-D warnings`) pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

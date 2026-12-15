@@ -296,7 +296,7 @@ function h(tag, props = {}, ...children) {
     else if (key === 'html') node.innerHTML = value;
     else if (key.startsWith('on') && typeof value === 'function') {
       node.addEventListener(key.slice(2).toLowerCase(), value);
-    } else if (key === 'checked' || key === 'selected') node[key] = Boolean(value);
+    } else if (key === 'checked' || key === 'selected' || key === 'disabled') node[key] = Boolean(value);
     else if (key === 'value') node.value = value;
     else node.setAttribute(key, value);
   }
