@@ -425,7 +425,177 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
   - [x] Commit and merge to `main` (pending explicit authorization to commit).
 - **Verification:** 87 unit tests, 16 integration tests, 3 schema tests and 1 doctest pass; formatting, Clippy and rustdoc pass.
 
+### CR-024 — Continuous motion / live image animation
+
+- **Status:** in progress (`feature/live-motion`; implementation verified, merge pending authorization).
+- **Request:** add an animation effect applied to the current image while it is
+  displayed, separate from entry/exit animations, so images feel alive:
+  moving around, lens effect, wave passing by, and similar ambient motion.
+- **Design:**
+  - New optional top-level `[motion]` section applies continuous motion to every
+    image; `[images.motion]` overrides it completely (`type = "none"` disables
+    inherited motion).
+  - Motion kinds: `ken-burns`, `float`, `wave`, `lens` and `shimmer`.
+  - Motion runs for the whole image slot, independent of entry/exit transforms;
+    geometric motion composes with entry/exit movement, and pixel motion is
+    applied after static effects each frame.
+  - Options are kind-specific with sensible defaults: `strength`, `speed`,
+    `seed`, `zoom`, `distance`, `direction`, `degrees`, `scale`, `amplitude`,
+    `wavelength`, `radius`, `magnification` and `width`.
+  - Preview frames and the main render loop both evaluate motion; crossfade
+    incoming frames use the incoming image's motion.
+  - Web UI gains a Global motion card and a per-image Motion editor with
+    inherit/override semantics and kind-specific fields.
+- **Implementation:**
+  - `MotionConfig`, `MotionKind` and `ResolvedMotion` in `src/config.rs`, with
+    resolution/validation in `resolve_motion` and per-image inheritance.
+  - New `src/motion.rs` for deterministic transforms (`ken-burns`, `float`) and
+    per-frame pixel effects (`wave`, `lens`, `shimmer`).
+  - `src/render.rs` applies motion in `render_frame_with_motion`.
+  - `src/web/index.html` adds global and per-image motion editors.
+  - `init` hints, README, crate docs, `src/lib.rs` exports and regenerated
+    `usrcfg.schema.json` updated.
+- **Verification:** 94 unit tests, 18 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`) and rustdoc (`-D warnings`)
+  pass. A real 160x120 CLI render (lens on image one, global wave on image two)
+  produced 30 frames and distinct hold frames. Web API upload/update/export/render
+  smoke test confirmed motion config round-trips and renders. Web JS syntax check
+  passes.
+
+### CR-025 — Clear motion before the exit animation
+
+- **Status:** in progress (`feature/live-motion`; implementation verified, merge pending authorization).
+- **Request:** clear the continuous motion before the exit animation runs so
+  the exit animation is not lost under the moving/distorted image.
+- **Design:**
+  - Motion is evaluated during entry and the hold, but as soon as the exit
+    window opens (`t >= duration - exit.duration` when the exit is active),
+    the frame is rendered with no motion and the exit animation starts from
+    the image's normal identity state.
+  - Applies to all motion kinds, single-image previews, the main render loop
+    and crossfade incoming frames.
+- **Implementation:**
+  - `render::exit_is_running` and `render::motion_for_frame` centralise the
+    exit-window check; render calls pass `None` motion while exiting.
+  - README motion notes updated.
+- **Verification:** 94 unit tests, 18 integration tests, 3 schema tests and 1
+  doctest pass; formatting and Clippy pass. Integration test checks all motion
+  kinds stay active before exit and match the static image from the first
+  exit frame onwards.
+- **Follow-up:** CR-026 replaces the abrupt clear with a smooth fade-out and a
+  short no-motion timeout before the exit animation.
+
+### CR-026 — Fade motion out before a timeout and exit
+
+- **Status:** implementation verified on `feature/live-motion`; merge pending
+  authorization.
+- **Request:** motion animation should fade away instead of ending abruptly.
+  Add a small timeout before the exit animation starts, without changing the
+  actual exit animation time.
+- **Design:**
+  - Motion strength is scaled by a smoothstep fade envelope over the 0.35s
+    (`MOTION_FADE_OUT_SECONDS`) before an exit, easing every motion kind back
+    to the static image.
+  - After the fade, a 0.15s (`EXIT_ANIMATION_TIMEOUT_SECONDS`) no-motion
+    timeout precedes the exit animation.
+  - The exit animation itself keeps its configured start time
+    (`duration - exit.duration`) and full duration; the fade and timeout are
+    taken from the pre-exit motion/hold time. Very short slots share that time
+    proportionally instead of overlapping or shortening the exit.
+  - Entrance animations are unchanged.
+- **Implementation:**
+  - `render::motion_for_frame` computes the fade envelope and timeout for
+    previews, the render loop and crossfade incoming frames.
+  - `render_frame_with_motion` applies the envelope to the motion strength.
+  - `render::rotate_about_center_stable` keeps the rotation canvas parity
+    aligned with the source, so small continuous/fading rotations do not shift
+    the image by half a pixel when the bounding box crosses an odd size.
+  - README motion behavior and pipeline notes updated.
+- **Verification:** 95 unit tests, 18 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`) and rustdoc (`-D warnings`)
+  pass. Integration test checks motion is active at full strength, still
+  present midway through the fade, nearly gone by the fade end, exactly
+  motionless during the timeout, and matching the static image throughout the
+  exit animation with unchanged exit timing.
+
+### CR-027 — Watermark coordinate positioning
+
+- **Status:** in progress (`feature/watermark-coordinates`).
+- **Request:** allow the user to position the watermark using coordinates.
+- **Design:**
+  - Optional `x` and `y` keys on `[watermark]` set the top-left corner of the
+    text box in canvas pixels (0–10000), measured from the canvas's top-left.
+  - Each coordinate overrides only its own axis; unset axes continue to follow
+    the named `position` anchor and `margin`. Both coordinates together
+    position the watermark directly.
+  - Invalid/non-finite coordinates are rejected during config resolution.
+  - The web UI Watermark card exposes X and Y coordinate inputs alongside the
+    existing anchor/margin controls.
+- **Implementation:**
+  - `WatermarkConfig` and `ResolvedWatermark` gain `x`/`y`; `resolve_watermark`
+    validates and carries them through.
+  - `watermark::Watermark::origin` applies coordinate overrides per axis.
+  - `src/web/index.html` adds the coordinate fields and bindings; `init` hints,
+    README and `usrcfg.schema.json` updated.
+- **Tasks:**
+  - [x] Add config fields, resolution and validation.
+  - [x] Apply coordinates when drawing previews and rendered frames.
+  - [x] Expose coordinate inputs in the web UI.
+  - [x] Update init hints, README and schema.
+  - [x] Add unit, integration and schema tests.
+  - [x] Run fmt, clippy, tests and rustdoc.
+- **Verification:** 96 unit tests, 18 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`) and
+  web JS syntax checks pass. Unit tests cover per-axis coordinate overrides,
+  config resolution and invalid ranges; the integration test renders a
+  watermark at explicit `x`/`y` coordinates and checks painted pixels stay
+  inside that region.
+
+### CR-028 — Liquid streaks and liquid drops transitions
+
+- **Status:** implementation verified on `feature/liquid-transitions`; merge
+  pending authorization.
+- **Request:** implement liquid streaks and liquid drops video transitions.
+- **Design:**
+  - Two new entry/exit and sub-animation kinds: `liquid-streaks` and
+    `liquid-drops`, both usable as `in`, `out` or `pulse` sub-animations.
+  - `liquid-streaks` reveals the image with seeded parallel streams flowing at
+    `streak_angle`, each with its own pace and a rounded, pulsing liquid tongue.
+    Config keys: `streak_count` (1–64, default `12`), `streak_angle`
+    (`-360..=360`, default `0`), `streak_seed` (derived by default).
+  - `liquid-drops` reveals the image through a jittered grid of growing,
+    merging circular droplets with a soft liquid rim and late fill for small
+    drops. Config keys: `drop_count` (1–128, default `24`), `drop_size`
+    (`0.01..=2.0` fraction of the shorter side, default `0.18`), `drop_seed`
+    (derived by default).
+  - Both masks are deterministic per seed, monotonic over progress and reach
+    exact hidden/visible endpoints, with antialiased boundaries and a subtle
+    bright liquid rim at active fronts.
+- **Implementation:**
+  - `AnimationKind::{LiquidStreaks, LiquidDrops}` and six config fields in
+    `src/config.rs`, with resolution, defaults and validation.
+  - `AnimationState` carries both reveal fractions and their options;
+    `src/animation.rs` maps entry/exit/sub progress to each mask.
+  - `src/render.rs` adds `LiquidStreakField`, `LiquidDropField` and
+    `liquid_mask`, applied during pixel compositing alongside the sweep mask.
+  - `src/web/index.html` adds the two types and their option editors for
+    entry/exit and sub-animations; `init` hints, README and
+    `usrcfg.schema.json` updated.
+- **Tasks:**
+  - [x] Add animation kinds, config fields, resolution and validation.
+  - [x] Evaluate entry, exit and sub-animation timing.
+  - [x] Render seeded liquid streak and droplet masks with rim highlight.
+  - [x] Expose the options in the web UI.
+  - [x] Update init hints, README and schema.
+  - [x] Add unit, integration and schema tests.
+  - [x] Run fmt, clippy, tests and rustdoc.
+- **Verification:** 101 unit tests, 19 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`) and
+  web JS syntax checks pass. Unit tests cover option defaults/validation, entry,
+  exit, sub-animation modes, monotonic masks, endpoints, seeds and option
+  effects; integration tests preview both transitions as entries and exits with
+  mixed visible/hidden halfway frames.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
-- Animated effects (effects that change over time).

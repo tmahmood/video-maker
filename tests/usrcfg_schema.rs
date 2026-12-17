@@ -30,7 +30,32 @@ fn schema_covers_nested_config_and_animation_types() {
         + &schema["$defs"]["AnimationKind"]["enum"].to_string();
     assert!(kinds.contains("circular-sweep"));
     assert!(kinds.contains("break-away"));
+    assert!(kinds.contains("liquid-streaks"));
+    assert!(kinds.contains("liquid-drops"));
+    for property in [
+        "streak_count",
+        "streak_angle",
+        "streak_seed",
+        "drop_count",
+        "drop_size",
+        "drop_seed",
+    ] {
+        assert!(
+            schema["$defs"]["AnimationConfig"]["properties"][property].is_object(),
+            "AnimationConfig missing {property}"
+        );
+    }
+    assert!(schema["properties"]["motion"].is_object());
+    assert!(schema["$defs"]["ImageConfig"]["properties"]["motion"].is_object());
+    assert!(schema["$defs"]["MotionConfig"]["properties"]["amplitude"].is_object());
+    let motion_kinds = schema["$defs"]["MotionKind"]["oneOf"].to_string()
+        + &schema["$defs"]["MotionKind"]["enum"].to_string();
+    assert!(motion_kinds.contains("ken-burns"));
+    assert!(motion_kinds.contains("lens"));
+    assert!(motion_kinds.contains("shimmer"));
     assert!(schema["$defs"]["WatermarkConfig"]["properties"]["letter_spacing"].is_object());
+    assert!(schema["$defs"]["WatermarkConfig"]["properties"]["x"].is_object());
+    assert!(schema["$defs"]["WatermarkConfig"]["properties"]["y"].is_object());
     assert!(schema["$defs"]["WatermarkPosition"]
         .to_string()
         .contains("bottom-right"));

@@ -35,6 +35,8 @@ pub struct Watermark {
     opacity: f32,
     position: WatermarkPosition,
     margin: f32,
+    x: Option<f32>,
+    y: Option<f32>,
 }
 
 impl Watermark {
@@ -51,6 +53,8 @@ impl Watermark {
             opacity: config.opacity,
             position: config.position,
             margin: config.margin,
+            x: config.x,
+            y: config.y,
         })
     }
 
@@ -120,12 +124,13 @@ impl Watermark {
         width
     }
 
-    /// Top-left corner of the text box for the configured anchor.
+    /// Top-left corner of the text box from the configured coordinates or
+    /// named anchor.
     fn origin(&self, canvas: &RgbaImage, width: f32, height: f32) -> (f32, f32) {
         let margin = self.margin.max(0.0);
         let canvas_width = canvas.width() as f32;
         let canvas_height = canvas.height() as f32;
-        let x = match self.position {
+        let anchored_x = match self.position {
             WatermarkPosition::TopLeft
             | WatermarkPosition::CenterLeft
             | WatermarkPosition::BottomLeft => margin,
@@ -136,7 +141,7 @@ impl Watermark {
             | WatermarkPosition::CenterRight
             | WatermarkPosition::BottomRight => canvas_width - margin - width,
         };
-        let y = match self.position {
+        let anchored_y = match self.position {
             WatermarkPosition::TopLeft
             | WatermarkPosition::TopCenter
             | WatermarkPosition::TopRight => margin,
@@ -147,7 +152,7 @@ impl Watermark {
             | WatermarkPosition::BottomCenter
             | WatermarkPosition::BottomRight => canvas_height - margin - height,
         };
-        (x, y)
+        (self.x.unwrap_or(anchored_x), self.y.unwrap_or(anchored_y))
     }
 }
 
@@ -194,6 +199,8 @@ mod tests {
             opacity: 1.0,
             position: WatermarkPosition::TopLeft,
             margin: 4.0,
+            x: None,
+            y: None,
         };
         overrides(&mut config);
         Watermark::load(&config).unwrap()
@@ -226,6 +233,43 @@ mod tests {
             .enumerate_pixels()
             .any(|(x, y, pixel)| x > 140 && y > 70 && *pixel != Rgba([0, 0, 0, 255])));
         assert_ne!(top_left, bottom_right);
+    }
+
+    #[test]
+    fn coordinates_override_the_anchor_per_axis() {
+        let mut image = canvas();
+        watermark(|config| {
+            config.text = "HI".to_owned();
+            config.size = 24.0;
+            config.x = Some(60.0);
+            config.y = Some(20.0);
+        })
+        .draw(&mut image);
+        let painted: Vec<_> = image
+            .enumerate_pixels()
+            .filter(|(_, _, pixel)| pixel.0 != [0, 0, 0, 255])
+            .map(|(x, y, _)| (x, y))
+            .collect();
+        assert!(!painted.is_empty());
+        assert!(painted.iter().all(|&(x, y)| x >= 60 && y >= 20));
+
+        // Supplying only one coordinate overrides that axis and leaves the
+        // other axis under the named anchor's control.
+        let mut partial = canvas();
+        watermark(|config| {
+            config.text = "HI".to_owned();
+            config.size = 24.0;
+            config.position = WatermarkPosition::BottomRight;
+            config.x = Some(6.0);
+        })
+        .draw(&mut partial);
+        let painted: Vec<_> = partial
+            .enumerate_pixels()
+            .filter(|(_, _, pixel)| pixel.0 != [0, 0, 0, 255])
+            .map(|(x, y, _)| (x, y))
+            .collect();
+        assert!(!painted.is_empty());
+        assert!(painted.iter().all(|&(x, y)| x < 60 && y > 50));
     }
 
     #[test]

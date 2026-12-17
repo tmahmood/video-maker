@@ -6,16 +6,20 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 use image::imageops::FilterType;
 use image::{Rgba, RgbaImage};
-use imageproc::geometric_transformations::{rotate_about_center_no_crop, Border, Interpolation};
+use imageproc::geometric_transformations::{
+    rotate_about_center_no_crop, warp_into, Border, Interpolation, Projection,
+};
 use rayon::prelude::*;
 
 use crate::animation::AnimationState;
 use crate::app_config::AppConfig;
 use crate::config::{
-    easing_function, Fit, ResolvedConfig, ResolvedEffects, ResolvedImage, ResolvedOutput,
+    easing_function, Fit, ResolvedConfig, ResolvedEffects, ResolvedImage, ResolvedMotion,
+    ResolvedOutput,
 };
 use crate::effects;
 use crate::ffmpeg::{self, VideoEncoder};
+use crate::motion;
 use crate::watermark::Watermark;
 
 /// Summary of a completed render.
@@ -61,6 +65,7 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
             exit = ?image.exit.kind,
             exit_duration = image.exit.duration,
             effects = ?image.effects,
+            motion = ?image.motion,
             "image"
         );
     }
@@ -117,12 +122,13 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
             };
             let (prepared, backdrop) =
                 prepared_pair(config, &mut prepared_images, current, backdrop_index)?;
-            render_frame_with_backdrop(
+            render_frame_with_motion(
                 &mut canvas,
                 &prepared.foreground,
                 &state,
                 &config.output,
                 backdrop.map(|prepared| &prepared.backdrop),
+                motion_for_frame(&config.images[current], t, slot_duration),
             );
         }
 
@@ -149,12 +155,13 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
                     };
                 let (prepared, backdrop) =
                     prepared_pair(config, &mut prepared_images, next, backdrop_index)?;
-                render_frame_with_backdrop(
+                render_frame_with_motion(
                     &mut crossfade_canvas,
                     &prepared.foreground,
                     &state,
                     &config.output,
                     backdrop.map(|prepared| &prepared.backdrop),
+                    motion_for_frame(&config.images[next], t, next_slot_duration),
                 );
             }
 
@@ -363,7 +370,106 @@ fn prepared_pair<'a>(
 /// animation, so entry animations and the hold in between show the configured
 /// background colour instead of the next image.
 fn shows_exit_backdrop(image: &ResolvedImage, t: f64, duration: f64) -> bool {
+    exit_is_running(image, t, duration)
+}
+
+/// Whether the exit animation window has opened at `t` seconds into a
+/// `duration`-second slot.
+fn exit_is_running(image: &ResolvedImage, t: f64, duration: f64) -> bool {
     image.exit.is_active() && t >= duration - image.exit.duration
+}
+
+/// Seconds over which continuous motion eases back to the static image before
+/// an exit animation starts.
+pub const MOTION_FADE_OUT_SECONDS: f64 = 0.35;
+
+/// Short pause between the end of the motion fade-out and the start of the
+/// exit animation. The exit animation keeps its configured duration and start
+/// time; this gap is taken from the end of the motion phase instead.
+pub const EXIT_ANIMATION_TIMEOUT_SECONDS: f64 = 0.15;
+
+/// Sample continuous motion for a frame.
+///
+/// When the image has an exit animation, motion fades smoothly to identity
+/// before the exit starts, followed by a short timeout with no motion so the
+/// exit transform/reveal is not obscured by a moving, distorted or shifted
+/// image. The exit animation itself keeps its normal timing and duration.
+fn motion_for_frame<'a>(image: &'a ResolvedImage, t: f64, duration: f64) -> Option<MotionAt<'a>> {
+    if !image.motion.is_active() {
+        return None;
+    }
+    if !image.exit.is_active() {
+        return Some(MotionAt {
+            motion: &image.motion,
+            t,
+            duration,
+            envelope: 1.0,
+        });
+    }
+
+    let exit_start = (duration - image.exit.duration).max(0.0);
+    // Very short slots share the pre-exit time between the timeout and the
+    // fade instead of letting the timeout consume the whole motion phase.
+    let timeout = EXIT_ANIMATION_TIMEOUT_SECONDS.min(exit_start * 0.5);
+    let fade = MOTION_FADE_OUT_SECONDS.min((exit_start - timeout).max(0.0));
+    let fade_end = exit_start - timeout;
+    if t >= fade_end {
+        return None;
+    }
+    let fade_start = fade_end - fade;
+    let envelope = if fade <= f64::EPSILON || t <= fade_start {
+        1.0
+    } else {
+        let progress = ((t - fade_start) / fade).clamp(0.0, 1.0);
+        let eased = progress * progress * (3.0 - 2.0 * progress);
+        1.0 - eased
+    };
+    if envelope <= 1e-6 {
+        return None;
+    }
+    Some(MotionAt {
+        motion: &image.motion,
+        t,
+        duration,
+        envelope: envelope as f32,
+    })
+}
+
+/// Rotate `image` about its centre without cropping, keeping the expanded
+/// canvas dimensions the same parity as the input.
+///
+/// `rotate_about_center_no_crop` rounds the bounding box up to the next whole
+/// pixel. For continuous rotation (such as `float` motion, or its fade-out)
+/// that parity changes as the angle crosses zero, shifting the rotated image
+/// by half a pixel. Matching the source parity keeps the centre on the same
+/// pixel grid so the motion fades smoothly.
+fn rotate_about_center_stable(
+    image: &RgbaImage,
+    theta: f32,
+    interpolation: Interpolation,
+    border: Border<Rgba<u8>>,
+) -> RgbaImage {
+    let (width, height) = image.dimensions();
+    let cos = theta.cos().abs();
+    let sin = theta.sin().abs();
+    let raw_width = (height as f32 * sin + width as f32 * cos).ceil() as u32;
+    let raw_height = (width as f32 * sin + height as f32 * cos).ceil() as u32;
+    let output_width = if (raw_width + width) % 2 == 0 {
+        raw_width
+    } else {
+        raw_width + 1
+    };
+    let output_height = if (raw_height + height) % 2 == 0 {
+        raw_height
+    } else {
+        raw_height + 1
+    };
+    let mut output = RgbaImage::new(output_width.max(1), output_height.max(1));
+    let projection = Projection::translate(output_width as f32 / 2.0, output_height as f32 / 2.0)
+        * Projection::rotate(theta)
+        * Projection::translate(-(width as f32 / 2.0), -(height as f32 / 2.0));
+    warp_into(image, projection, interpolation, border, &mut output);
+    output
 }
 
 /// Blend `source` over `destination` by `weight` (0 = destination, 1 = source).
@@ -436,6 +542,16 @@ pub fn render_frame(
     render_frame_with_backdrop(canvas, base, state, output, None);
 }
 
+/// Continuous motion sampled at a point in an image slot.
+#[derive(Debug, Clone, Copy)]
+struct MotionAt<'a> {
+    motion: &'a ResolvedMotion,
+    t: f64,
+    duration: f64,
+    /// Strength multiplier, used to ease motion to identity before an exit.
+    envelope: f32,
+}
+
 /// Render one frame of the timeline onto `canvas`.
 ///
 /// When `backdrop` is supplied it is composited over the configured background
@@ -448,6 +564,18 @@ fn render_frame_with_backdrop(
     output: &ResolvedOutput,
     backdrop: Option<&RgbaImage>,
 ) {
+    render_frame_with_motion(canvas, base, state, output, backdrop, None);
+}
+
+/// Render one frame with optional continuous motion applied to `base`.
+fn render_frame_with_motion(
+    canvas: &mut RgbaImage,
+    base: &RgbaImage,
+    state: &AnimationState,
+    output: &ResolvedOutput,
+    backdrop: Option<&RgbaImage>,
+    motion: Option<MotionAt<'_>>,
+) {
     canvas
         .pixels_mut()
         .for_each(|pixel| *pixel = output.background);
@@ -456,11 +584,29 @@ fn render_frame_with_backdrop(
         composite(canvas, backdrop, 0, 0, 1.0, &AnimationState::default());
     }
 
-    if state.opacity <= 0.0 || state.circular_sweep <= 0.0 {
+    if state.opacity <= 0.0
+        || state.circular_sweep <= 0.0
+        || state.liquid_streaks <= 0.0
+        || state.liquid_drops <= 0.0
+    {
         return;
     }
 
-    let scale = state.scale as f32;
+    let sampled_motion = motion.map(|sample| {
+        let mut effective = *sample.motion;
+        effective.strength *= sample.envelope;
+        (effective, sample.t, sample.duration)
+    });
+    let motion_pixels =
+        sampled_motion.and_then(|(motion, t, _)| motion::apply_pixels(base, &motion, t));
+    let base = motion_pixels.as_ref().unwrap_or(base);
+    let motion_transform = sampled_motion
+        .map(|(motion, t, duration)| {
+            motion::transform(&motion, canvas.width(), canvas.height(), t, duration)
+        })
+        .unwrap_or_default();
+
+    let scale = state.scale as f32 * motion_transform.scale;
     let scaled: Option<RgbaImage> = if (scale - 1.0).abs() > 1e-4 {
         let width = (base.width() as f32 * scale).round().max(1.0) as u32;
         let height = (base.height() as f32 * scale).round().max(1.0) as u32;
@@ -475,10 +621,11 @@ fn render_frame_with_backdrop(
     };
     let scaled_ref = scaled.as_ref().unwrap_or(base);
 
-    let rotated: Option<RgbaImage> = if state.rotation_deg.abs() > 1e-6 {
-        Some(rotate_about_center_no_crop(
+    let rotation = state.rotation_deg as f32 + motion_transform.rotation_deg;
+    let rotated: Option<RgbaImage> = if rotation.abs() > 1e-6 {
+        Some(rotate_about_center_stable(
             scaled_ref,
-            (state.rotation_deg as f32).to_radians(),
+            rotation.to_radians(),
             Interpolation::Bilinear,
             Border::Constant(Rgba([0, 0, 0, 0])),
         ))
@@ -492,8 +639,12 @@ fn render_frame_with_backdrop(
     let image_width = transformed.width() as f64;
     let image_height = transformed.height() as f64;
 
-    let centre_x = canvas_width / 2.0 + state.offset_x * (canvas_width + image_width) / 2.0;
-    let centre_y = canvas_height / 2.0 + state.offset_y * (canvas_height + image_height) / 2.0;
+    let centre_x = canvas_width / 2.0
+        + state.offset_x * (canvas_width + image_width) / 2.0
+        + motion_transform.offset_x as f64;
+    let centre_y = canvas_height / 2.0
+        + state.offset_y * (canvas_height + image_height) / 2.0
+        + motion_transform.offset_y as f64;
 
     let x = (centre_x - image_width / 2.0).round() as i64;
     let y = (centre_y - image_height / 2.0).round() as i64;
@@ -602,8 +753,16 @@ fn composite(
 ) {
     let sweep_segments = f64::from(state.sweep_wedges.max(1));
     let sweep = state.circular_sweep;
+    let liquid_streaks = state.liquid_streaks.clamp(0.0, 1.0);
+    let liquid_drops = state.liquid_drops.clamp(0.0, 1.0);
     let opacity = opacity.clamp(0.0, 1.0);
-    if opacity <= 0.0 || sweep <= 0.0 || image.width() == 0 || image.height() == 0 {
+    if opacity <= 0.0
+        || sweep <= 0.0
+        || liquid_streaks <= 0.0
+        || liquid_drops <= 0.0
+        || image.width() == 0
+        || image.height() == 0
+    {
         return;
     }
 
@@ -611,6 +770,11 @@ fn composite(
     let canvas_height = canvas.height() as i64;
     let image_width = image.width() as i64;
     let image_height = image.height() as i64;
+    let streaks = (liquid_streaks < 1.0)
+        .then(|| LiquidStreakField::new(state, image.width(), image.height()));
+    let drops =
+        (liquid_drops < 1.0).then(|| LiquidDropField::new(state, image.width(), image.height()));
+    let liquid_active = streaks.is_some() || drops.is_some();
 
     let start_x = x.max(0);
     let start_y = y.max(0);
@@ -692,7 +856,34 @@ fn composite(
                         continue;
                     }
                 }
-                let source_alpha = source_pixel[3] as f32 / 255.0 * opacity;
+                let mut liquid_coverage = 1.0f32;
+                if let Some(streaks) = &streaks {
+                    let arrival = streaks.arrival((source_x + column) as f64, source_y as f64);
+                    liquid_coverage *= liquid_mask(liquid_streaks, arrival);
+                    if liquid_coverage <= 0.0 {
+                        continue;
+                    }
+                }
+                if let Some(drops) = &drops {
+                    let arrival = drops.arrival((source_x + column) as f64, source_y as f64);
+                    liquid_coverage *= liquid_mask(liquid_drops, arrival);
+                    if liquid_coverage <= 0.0 {
+                        continue;
+                    }
+                }
+                let mut shaded_pixel = *source_pixel;
+                if liquid_active {
+                    let rim = (liquid_coverage * (1.0 - liquid_coverage) * 4.0).min(1.0) * 0.25;
+                    if rim > 0.0 {
+                        for value in &mut shaded_pixel[..3] {
+                            let current = *value as f32;
+                            *value = (current + (255.0 - current) * rim)
+                                .round()
+                                .clamp(0.0, 255.0) as u8;
+                        }
+                    }
+                }
+                let source_alpha = shaded_pixel[3] as f32 / 255.0 * opacity * liquid_coverage;
                 if source_alpha <= 0.0 {
                     continue;
                 }
@@ -704,7 +895,7 @@ fn composite(
                 // compositing with transparency.
                 if destination_alpha >= 0.9999 {
                     for channel in 0..3 {
-                        let value = source_pixel[channel] as f32 * source_alpha
+                        let value = shaded_pixel[channel] as f32 * source_alpha
                             + destination_pixel[channel] as f32 * inverse;
                         destination_pixel[channel] = value.round().clamp(0.0, 255.0) as u8;
                     }
@@ -719,7 +910,7 @@ fn composite(
                 }
 
                 for channel in 0..3 {
-                    let value = (source_pixel[channel] as f32 * source_alpha
+                    let value = (shaded_pixel[channel] as f32 * source_alpha
                         + destination_pixel[channel] as f32 * destination_alpha * inverse)
                         / output_alpha;
                     destination_pixel[channel] = value.round().clamp(0.0, 255.0) as u8;
@@ -727,6 +918,171 @@ fn composite(
                 destination_pixel[3] = (output_alpha * 255.0).round().clamp(0.0, 255.0) as u8;
             }
         });
+}
+
+/// Geometry for the parallel streams of the `liquid-streaks` transition.
+struct LiquidStreakField {
+    direction_x: f64,
+    direction_y: f64,
+    width: f64,
+    height: f64,
+    half_along: f64,
+    half_across: f64,
+    count: f64,
+    seed: u64,
+}
+
+impl LiquidStreakField {
+    fn new(state: &AnimationState, image_width: u32, image_height: u32) -> Self {
+        let angle = f64::from(state.streak_angle).to_radians();
+        let direction_x = angle.cos();
+        let direction_y = angle.sin();
+        let width = f64::from(image_width);
+        let height = f64::from(image_height);
+        Self {
+            direction_x,
+            direction_y,
+            width,
+            height,
+            half_along: (direction_x.abs() * width + direction_y.abs() * height) / 2.0,
+            half_across: (direction_y.abs() * width + direction_x.abs() * height) / 2.0,
+            count: f64::from(state.streak_count.max(1)),
+            seed: state.streak_seed,
+        }
+    }
+
+    /// Arrival threshold in `0..=1` for a source pixel: the pixel is revealed
+    /// once the transition progress passes this value.
+    fn arrival(&self, x: f64, y: f64) -> f64 {
+        let centered_x = x + 0.5 - self.width / 2.0;
+        let centered_y = y + 0.5 - self.height / 2.0;
+        let along = centered_x * self.direction_x + centered_y * self.direction_y;
+        let across = -centered_x * self.direction_y + centered_y * self.direction_x;
+        let u = ((along / self.half_along) + 1.0) * 0.5;
+        let v = (((across / self.half_across) + 1.0) * 0.5).clamp(0.0, 1.0);
+
+        let band_position = v * self.count;
+        let band = (band_position.floor() as i64).clamp(0, self.count as i64 - 1) as u64;
+        let within = band_position - band_position.floor();
+        let seed = self
+            .seed
+            .wrapping_add(band.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        let speed = 0.75 + 0.5 * random_fraction(seed);
+        let delay = 0.32 * random_fraction(seed ^ 0x243f_6a88_85a3_08d3);
+        let phase = random_fraction(seed ^ 0x1319_8a2e_0370_7344);
+        let cross = within * 2.0 - 1.0;
+        // The middle of each stream advances as a rounded tongue.
+        let tongue_delay = 0.14 * cross * cross;
+        let pulse =
+            0.05 * ((u * std::f64::consts::TAU * 2.0 + phase * std::f64::consts::TAU).sin());
+        ((u * speed + delay + tongue_delay + pulse) / 1.8).clamp(0.0, 1.0)
+    }
+}
+
+struct LiquidDrop {
+    x: f64,
+    y: f64,
+    spawn: f64,
+    reach: f64,
+}
+
+/// Jittered grid of droplets for the `liquid-drops` transition. Distances are
+/// measured in units of the image's shorter side so droplets stay round.
+struct LiquidDropField {
+    cols: usize,
+    rows: usize,
+    cell_width: f64,
+    cell_height: f64,
+    short_side: f64,
+    fallback_phase: f64,
+    drops: Vec<LiquidDrop>,
+}
+
+impl LiquidDropField {
+    fn new(state: &AnimationState, image_width: u32, image_height: u32) -> Self {
+        let short_side = f64::from(image_width.min(image_height)).max(1.0);
+        let aspect_width = f64::from(image_width) / short_side;
+        let aspect_height = f64::from(image_height) / short_side;
+        let target = state.drop_count.max(1) as usize;
+        let cols = ((target as f64 * aspect_width / aspect_height)
+            .sqrt()
+            .round() as usize)
+            .clamp(1, target);
+        let rows = (target.div_ceil(cols)).max(1);
+        let cell_width = aspect_width / cols as f64;
+        let cell_height = aspect_height / rows as f64;
+        let diagonal = aspect_width.hypot(aspect_height);
+        let base_reach = f64::from(state.drop_size) * diagonal;
+        let mut drops = Vec::with_capacity(cols * rows);
+
+        for row in 0..rows {
+            for column in 0..cols {
+                let seed = state.drop_seed.wrapping_add((row * cols + column) as u64);
+                let jitter_x = random_fraction(seed);
+                let jitter_y = random_fraction(seed ^ 0x9e37_79b9_7f4a_7c15);
+                let spawn = 0.35 * random_fraction(seed ^ 0x5eed_5eed_5eed_5eed);
+                let reach_scale = 0.7 + 0.6 * random_fraction(seed ^ 0xa5a5_5a5a_c3c3_3c3c);
+                drops.push(LiquidDrop {
+                    x: (column as f64 + 0.15 + 0.7 * jitter_x) * cell_width,
+                    y: (row as f64 + 0.15 + 0.7 * jitter_y) * cell_height,
+                    spawn,
+                    reach: (base_reach * reach_scale).max(1e-6),
+                });
+            }
+        }
+        Self {
+            cols,
+            rows,
+            cell_width,
+            cell_height,
+            short_side,
+            fallback_phase: random_fraction(state.drop_seed ^ 0x517c_c1b7_2722_0a95)
+                * std::f64::consts::TAU,
+            drops,
+        }
+    }
+
+    /// Arrival threshold in `0..=1` for a source pixel.
+    fn arrival(&self, x: f64, y: f64) -> f64 {
+        let px = (x + 0.5) / self.short_side;
+        let py = (y + 0.5) / self.short_side;
+        let column = ((px / self.cell_width).floor() as isize).clamp(0, self.cols as isize - 1);
+        let row = ((py / self.cell_height).floor() as isize).clamp(0, self.rows as isize - 1);
+
+        let mut best_distance = f64::INFINITY;
+        let mut best = &self.drops[0];
+        for neighbor_row in (row - 1).max(0)..=(row + 1).min(self.rows as isize - 1) {
+            for neighbor_column in (column - 1).max(0)..=(column + 1).min(self.cols as isize - 1) {
+                let drop =
+                    &self.drops[neighbor_row as usize * self.cols + neighbor_column as usize];
+                let dx = px - drop.x;
+                let dy = py - drop.y;
+                let distance = dx * dx + dy * dy;
+                if distance < best_distance {
+                    best_distance = distance;
+                    best = drop;
+                }
+            }
+        }
+        let drop_arrival = best.spawn + (1.0 - best.spawn) * (best_distance.sqrt() / best.reach);
+        // A gentle rising liquid wash catches any gaps left by very small
+        // droplets near the end of the transition.
+        let wave = 0.5 + 0.5 * (px * 1.9 + py * 1.3 + self.fallback_phase).sin();
+        drop_arrival.min(0.74 + 0.24 * wave)
+    }
+}
+
+/// Soft coverage of a liquid mask at `progress` for a pixel whose arrival
+/// threshold is `arrival`.
+fn liquid_mask(progress: f64, arrival: f64) -> f32 {
+    if progress >= 1.0 {
+        return 1.0;
+    }
+    if progress <= 0.0 {
+        return 0.0;
+    }
+    let edge = ((progress - arrival) / 0.03).clamp(0.0, 1.0);
+    (edge * edge * (3.0 - 2.0 * edge)) as f32
 }
 
 fn random_fraction(seed: u64) -> f64 {
@@ -759,12 +1115,13 @@ pub fn render_preview_frame(
         config.output.height,
         config.output.background,
     );
-    render_frame_with_backdrop(
+    render_frame_with_motion(
         &mut canvas,
         &prepared.foreground,
         &state,
         &config.output,
         backdrop.map(|prepared| &prepared.backdrop),
+        motion_for_frame(image, t, image.duration),
     );
     if let Some(watermark) = &config.watermark {
         Watermark::load(watermark)?.draw(&mut canvas);
@@ -792,6 +1149,48 @@ mod tests {
 
     fn image(width: u32, height: u32, color: Rgba<u8>) -> RgbaImage {
         RgbaImage::from_pixel(width, height, color)
+    }
+
+    #[test]
+    fn stable_rotation_keeps_small_angles_aligned() {
+        let source = RgbaImage::from_fn(80, 60, |x, y| {
+            Rgba([
+                (x * 3 % 256) as u8,
+                (y * 4 % 256) as u8,
+                ((x * 2 + y * 3) % 256) as u8,
+                255,
+            ])
+        });
+        let border = Border::Constant(Rgba([0, 0, 0, 0]));
+
+        let identity = rotate_about_center_stable(&source, 0.0, Interpolation::Bilinear, border);
+        assert_eq!(identity, source);
+
+        for angle in [1e-7_f32, 0.001_f32.to_radians(), 0.005_f32.to_radians()] {
+            let rotated =
+                rotate_about_center_stable(&source, angle, Interpolation::Bilinear, border);
+            let (width, height) = rotated.dimensions();
+            assert_eq!((width - source.width()) % 2, 0);
+            assert_eq!((height - source.height()) % 2, 0);
+            let (shift_x, shift_y) = ((width - source.width()) / 2, (height - source.height()) / 2);
+            let mut difference = 0u64;
+            for y in 0..source.height() {
+                for x in 0..source.width() {
+                    let original = source.get_pixel(x, y).0;
+                    let shifted = rotated.get_pixel(x + shift_x, y + shift_y).0;
+                    for channel in 0..3 {
+                        difference += u64::from(original[channel].abs_diff(shifted[channel]));
+                    }
+                }
+            }
+            // Bilinear interpolation truncates to integer channels, so a tiny
+            // rotation may move values by one level, but must not shift the
+            // image by the half-pixel caused by an odd bounding box.
+            assert!(
+                difference <= u64::from(source.width() * source.height() * 3),
+                "angle {angle}: difference {difference}"
+            );
+        }
     }
 
     #[test]
@@ -1090,6 +1489,85 @@ mod tests {
                 previous = next;
             }
             assert_eq!(previous, image(81, 57, background));
+        }
+    }
+
+    #[test]
+    fn liquid_streaks_reveal_monotonically_and_respect_options() {
+        let background = Rgba([0, 0, 0, 255]);
+        let source = image(80, 60, Rgba([255, 255, 255, 255]));
+        let render = |progress, seed, angle, count| {
+            let mut canvas = image(80, 60, background);
+            let state = AnimationState {
+                liquid_streaks: progress,
+                streak_seed: seed,
+                streak_angle: angle,
+                streak_count: count,
+                ..AnimationState::default()
+            };
+            composite(&mut canvas, &source, 0, 0, 1.0, &state);
+            canvas
+        };
+
+        assert_eq!(render(0.0, 3, 0.0, 12), image(80, 60, background));
+        assert_eq!(render(1.0, 3, 0.0, 12), source);
+
+        let middle = render(0.4, 3, 0.0, 12);
+        assert!(middle.pixels().any(|pixel| *pixel == background));
+        assert!(middle.pixels().any(|pixel| pixel.0[3] == 255));
+        assert_eq!(middle, render(0.4, 3, 0.0, 12));
+        assert_ne!(middle, render(0.4, 4, 0.0, 12));
+        assert_ne!(middle, render(0.4, 3, 30.0, 12));
+        assert_ne!(middle, render(0.4, 3, 0.0, 5));
+
+        let mut previous = render(0.0, 3, 0.0, 12);
+        for step in 1..=20 {
+            let next = render(step as f64 / 20.0, 3, 0.0, 12);
+            assert!(previous.pixels().zip(next.pixels()).all(|(a, b)| {
+                // Opaque white source on an opaque black background reveals
+                // monotonically without ever becoming darker.
+                a.0[0] <= b.0[0] && a.0[1] <= b.0[1] && a.0[2] <= b.0[2]
+            }));
+            previous = next;
+        }
+    }
+
+    #[test]
+    fn liquid_drops_reveal_monotonically_and_respect_options() {
+        let background = Rgba([0, 0, 0, 0]);
+        let source = image(80, 60, Rgba([255, 255, 255, 255]));
+        let render = |progress, seed, size, count| {
+            let mut canvas = image(80, 60, background);
+            let state = AnimationState {
+                liquid_drops: progress,
+                drop_seed: seed,
+                drop_size: size,
+                drop_count: count,
+                ..AnimationState::default()
+            };
+            composite(&mut canvas, &source, 0, 0, 1.0, &state);
+            canvas
+        };
+
+        assert_eq!(render(0.0, 3, 0.18, 24), image(80, 60, background));
+        assert_eq!(render(1.0, 3, 0.18, 24), source);
+
+        let middle = render(0.5, 3, 0.18, 24);
+        assert_eq!(middle, render(0.5, 3, 0.18, 24));
+        assert!(middle.pixels().any(|pixel| pixel.0[3] == 0));
+        assert!(middle.pixels().any(|pixel| pixel.0[3] == 255));
+        assert_ne!(middle, render(0.5, 4, 0.18, 24));
+        assert_ne!(middle, render(0.5, 3, 0.3, 24));
+        assert_ne!(middle, render(0.5, 3, 0.18, 8));
+
+        let mut previous = render(0.0, 3, 0.18, 24);
+        for step in 1..=20 {
+            let next = render(step as f64 / 20.0, 3, 0.18, 24);
+            assert!(previous
+                .pixels()
+                .zip(next.pixels())
+                .all(|(a, b)| a.0[3] <= b.0[3]));
+            previous = next;
         }
     }
 

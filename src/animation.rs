@@ -38,6 +38,16 @@ pub struct AnimationState {
     pub break_distance: f64,
     pub break_rotation: f64,
     pub break_seed: u64,
+    /// Fraction of the image revealed by the liquid-streaks mask (1 = all).
+    pub liquid_streaks: f64,
+    pub streak_count: u32,
+    pub streak_angle: f32,
+    pub streak_seed: u64,
+    /// Fraction of the image revealed by the liquid-drops mask (1 = all).
+    pub liquid_drops: f64,
+    pub drop_count: u32,
+    pub drop_size: f32,
+    pub drop_seed: u64,
 }
 
 impl Default for AnimationState {
@@ -62,6 +72,14 @@ impl Default for AnimationState {
             break_distance: 0.6,
             break_rotation: 20.0,
             break_seed: 0,
+            liquid_streaks: 1.0,
+            streak_count: 12,
+            streak_angle: 0.0,
+            streak_seed: 0,
+            liquid_drops: 1.0,
+            drop_count: 24,
+            drop_size: 0.18,
+            drop_seed: 0,
         }
     }
 }
@@ -88,6 +106,14 @@ impl AnimationState {
             break_distance: self.break_distance.max(0.0),
             break_rotation: self.break_rotation,
             break_seed: self.break_seed,
+            liquid_streaks: self.liquid_streaks.clamp(0.0, 1.0),
+            streak_count: self.streak_count.clamp(1, 64),
+            streak_angle: self.streak_angle,
+            streak_seed: self.streak_seed,
+            liquid_drops: self.liquid_drops.clamp(0.0, 1.0),
+            drop_count: self.drop_count.clamp(1, 128),
+            drop_size: self.drop_size.clamp(0.01, 2.0),
+            drop_seed: self.drop_seed,
         }
     }
 }
@@ -231,6 +257,24 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
                 state.break_seed = animation.break_seed;
             }
         }
+        AnimationKind::LiquidStreaks => {
+            let visible = (if entry { eased } else { 1.0 - eased }).clamp(0.0, 1.0);
+            if visible < state.liquid_streaks {
+                state.liquid_streaks = visible;
+                state.streak_count = animation.streak_count;
+                state.streak_angle = animation.streak_angle;
+                state.streak_seed = animation.streak_seed;
+            }
+        }
+        AnimationKind::LiquidDrops => {
+            let visible = (if entry { eased } else { 1.0 - eased }).clamp(0.0, 1.0);
+            if visible < state.liquid_drops {
+                state.liquid_drops = visible;
+                state.drop_count = animation.drop_count;
+                state.drop_size = animation.drop_size;
+                state.drop_seed = animation.drop_seed;
+            }
+        }
     }
 }
 
@@ -273,6 +317,12 @@ mod tests {
             break_distance: 0.6,
             break_rotation: 20.0,
             break_seed: 0,
+            streak_count: 12,
+            streak_angle: 0.0,
+            streak_seed: 0,
+            drop_count: 24,
+            drop_size: 0.18,
+            drop_seed: 0,
         }
     }
 
@@ -437,6 +487,83 @@ mod tests {
             let sub = [sub_animation(AnimationKind::BreakAway, 1.0, mode)];
             for (t, expected) in [0.5, 1.0, 1.5, 2.0, 2.5].into_iter().zip(expected) {
                 assert!((evaluate(&none, &none, &sub, t, 3.0).break_away - expected).abs() < 1e-9);
+            }
+        }
+    }
+
+    #[test]
+    fn liquid_transitions_entry_exit_and_options() {
+        let none = animation(AnimationKind::None, 0.0);
+        let mut streaks = animation(AnimationKind::LiquidStreaks, 2.0);
+        streaks.streak_count = 7;
+        streaks.streak_angle = 35.0;
+        streaks.streak_seed = 99;
+        for (t, expected) in [(0.0, 0.0), (0.5, 0.25), (1.0, 0.5), (2.0, 1.0), (3.0, 1.0)] {
+            let state = evaluate(&streaks, &none, &[], t, 4.0);
+            assert!((state.liquid_streaks - expected).abs() < 1e-9);
+            assert_eq!(state.liquid_drops, 1.0);
+        }
+        let state = evaluate(&streaks, &none, &[], 1.0, 4.0);
+        assert_eq!(
+            (state.streak_count, state.streak_angle, state.streak_seed),
+            (7, 35.0, 99)
+        );
+        for (t, expected) in [(0.0, 1.0), (2.0, 1.0), (3.0, 0.5), (4.0, 0.0)] {
+            let state = evaluate(&none, &streaks, &[], t, 4.0);
+            assert!((state.liquid_streaks - expected).abs() < 1e-9);
+        }
+        let exit_state = evaluate(&none, &streaks, &[], 3.0, 4.0);
+        assert_eq!(
+            (
+                exit_state.streak_count,
+                exit_state.streak_angle,
+                exit_state.streak_seed
+            ),
+            (7, 35.0, 99)
+        );
+
+        let mut drops = animation(AnimationKind::LiquidDrops, 2.0);
+        drops.drop_count = 9;
+        drops.drop_size = 0.4;
+        drops.drop_seed = 77;
+        for (t, expected) in [(0.0, 0.0), (1.0, 0.5), (2.0, 1.0)] {
+            let state = evaluate(&drops, &none, &[], t, 4.0);
+            assert!((state.liquid_drops - expected).abs() < 1e-9);
+            assert_eq!(state.liquid_streaks, 1.0);
+        }
+        let state = evaluate(&drops, &none, &[], 1.0, 4.0);
+        assert_eq!(
+            (state.drop_count, state.drop_size, state.drop_seed),
+            (9, 0.4, 77)
+        );
+        for (t, expected) in [(0.0, 1.0), (2.0, 1.0), (3.0, 0.5), (4.0, 0.0)] {
+            let state = evaluate(&none, &drops, &[], t, 4.0);
+            assert!((state.liquid_drops - expected).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn liquid_transitions_support_sub_animation_modes() {
+        let none = animation(AnimationKind::None, 0.0);
+        for kind in [AnimationKind::LiquidStreaks, AnimationKind::LiquidDrops] {
+            let read = |state: &AnimationState| match kind {
+                AnimationKind::LiquidStreaks => state.liquid_streaks,
+                AnimationKind::LiquidDrops => state.liquid_drops,
+                _ => unreachable!(),
+            };
+            for (mode, expected) in [
+                (SubAnimationMode::In, [1.0, 0.0, 0.5, 1.0, 1.0]),
+                (SubAnimationMode::Out, [1.0, 1.0, 0.5, 0.0, 0.0]),
+                (SubAnimationMode::Pulse, [1.0, 1.0, 0.0, 1.0, 1.0]),
+            ] {
+                let sub = [sub_animation(kind, 1.0, mode)];
+                for (t, expected) in [0.5, 1.0, 1.5, 2.0, 2.5].into_iter().zip(expected) {
+                    let state = evaluate(&none, &none, &sub, t, 3.0);
+                    assert!(
+                        (read(&state) - expected).abs() < 1e-9,
+                        "{kind:?} {mode:?} at {t}: expected {expected}, got {state:?}"
+                    );
+                }
             }
         }
     }

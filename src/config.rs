@@ -3,7 +3,7 @@
 //!
 //! A usrcfg is a TOML file with an optional `[output]` table and one or more
 //! `[[images]]` tables. Each image can have its own `[images.entry]`,
-//! `[images.exit]`, `[images.effects]` and repeated
+//! `[images.exit]`, `[images.effects]`, `[images.motion]` and repeated
 //! `[[images.sub_animations]]` sections. Sub-animation start times are
 //! relative to the start of their image. Values omitted from the usrcfg are
 //! filled in from the application config.
@@ -25,6 +25,10 @@
 //! # Overlap adjacent image slots with a crossfade.
 //! [transition]
 //! crossfade = true
+//!
+//! # Continuous motion while each image is displayed.
+//! [motion]
+//! type = "ken-burns"
 //!
 //! [[images]]
 //! path = "photos/01.jpg"
@@ -89,6 +93,10 @@ pub struct UserConfig {
     /// Transitions between image slots. See [`TransitionConfig`].
     #[serde(default, skip_serializing_if = "TransitionConfig::is_empty")]
     pub transition: TransitionConfig,
+    /// Continuous motion applied to every image while it is displayed. A
+    /// per-image `[images.motion]` section overrides this completely.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motion: Option<MotionConfig>,
     /// Optional text watermark drawn on every frame.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watermark: Option<WatermarkConfig>,
@@ -143,6 +151,14 @@ pub struct WatermarkConfig {
     /// Distance from the canvas edges in pixels. Defaults to `24`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub margin: Option<f32>,
+    /// Absolute horizontal position of the text's left edge in pixels from
+    /// the canvas's left edge. Overrides the horizontal anchor and margin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<f32>,
+    /// Absolute vertical position of the text's top edge in pixels from the
+    /// canvas's top edge. Overrides the vertical anchor and margin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<f32>,
 }
 
 /// Anchor for the text watermark.
@@ -207,6 +223,10 @@ pub struct ImageConfig {
     pub sub_animations: Vec<SubAnimationConfig>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effects: Option<EffectsConfig>,
+    /// Continuous motion applied while this image is displayed. Overrides the
+    /// top-level `[motion]` section completely; `type = "none"` disables it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motion: Option<MotionConfig>,
 }
 
 fn add_schema_alias(schema: &mut schemars::Schema, canonical: &str, alias: &str) {
@@ -299,6 +319,25 @@ pub struct AnimationConfig {
     /// Seed for reproducible `break-away` scatter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub break_seed: Option<u64>,
+    /// Number of parallel streams for `liquid-streaks` (1–64, default: 12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streak_count: Option<u32>,
+    /// Flow direction of `liquid-streaks` in degrees (default: `0`, left to right).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streak_angle: Option<f32>,
+    /// Seed for reproducible `liquid-streaks` patterns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streak_seed: Option<u64>,
+    /// Number of droplets for `liquid-drops` (1–128, default: 24).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drop_count: Option<u32>,
+    /// Droplet radius for `liquid-drops` as a fraction of the image's shorter
+    /// side (default: `0.18`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drop_size: Option<f32>,
+    /// Seed for reproducible `liquid-drops` patterns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drop_seed: Option<u64>,
 }
 
 /// One additional animation inside an image section, timed from that image's
@@ -346,6 +385,85 @@ pub struct EffectsConfig {
     pub bevel_strength: Option<f32>,
 }
 
+/// Continuous motion applied to an image while it is displayed.
+///
+/// Unlike entry/exit animations, motion runs for the whole image slot and is
+/// independent of the image's transforms. The same keys are accepted in the
+/// top-level `[motion]` section (applied to every image) and in
+/// `[images.motion]` (overrides the global section for that image).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+pub struct MotionConfig {
+    /// Motion type: `none`, `ken-burns`, `float`, `wave`, `lens` or `shimmer`.
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<MotionKind>,
+    /// Overall effect strength multiplier (default: `1.0`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strength: Option<f32>,
+    /// Cycles per second for periodic motions (default: `0.25`). Ignored by
+    /// `ken-burns`, which spans the whole image slot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed: Option<f64>,
+    /// Seed for reproducible phase and pattern variation. Derived from the
+    /// image position when omitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<u64>,
+    /// `ken-burns`: extra zoom at the end of the slot (default: `0.12`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zoom: Option<f32>,
+    /// `ken-burns`: pan travel as a fraction of the frame (default: `0.04`);
+    /// `float`: drift distance as a fraction of the frame (default: `0.03`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distance: Option<f32>,
+    /// `ken-burns`: drift direction; `float`: unused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<Direction>,
+    /// `float`: rotation sway in degrees (default: `2.0`); `wave` and `shimmer`
+    /// use this as the travel angle in degrees (defaults `0` and `-30`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub degrees: Option<f32>,
+    /// `float`: scale breathing amplitude, added to `1.0` (default: `0.03`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f32>,
+    /// `wave`: displacement amplitude as a fraction of the image's shorter
+    /// side (default: `0.02`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amplitude: Option<f32>,
+    /// `wave`: wavelength as a fraction of the image's shorter side
+    /// (default: `0.25`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wavelength: Option<f32>,
+    /// `lens`: lens radius as a fraction of the image's shorter side
+    /// (default: `0.22`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radius: Option<f32>,
+    /// `lens`: magnification strength (default: `0.35`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub magnification: Option<f32>,
+    /// `shimmer`: light-band width as a fraction of the image diagonal
+    /// (default: `0.2`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f32>,
+}
+
+/// Continuous motion style applied while an image is displayed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum MotionKind {
+    /// No continuous motion.
+    #[default]
+    None,
+    /// Slowly zoom in and pan across the image for the whole slot.
+    KenBurns,
+    /// Gently drift, sway and breathe around the frame.
+    Float,
+    /// A travelling sinusoidal wave ripples through the image.
+    Wave,
+    /// A moving circular magnifying lens sweeps across the image.
+    Lens,
+    /// A soft diagonal highlight sweeps over the image periodically.
+    Shimmer,
+}
+
 /// Animation types. Used in `[images.entry]` and `[images.exit]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
@@ -368,6 +486,10 @@ pub enum AnimationKind {
     /// Shatter the image into pieces that fly apart from the centre. On entry
     /// the pieces assemble into the image; on exit they break away from it.
     BreakAway,
+    /// Reveal or hide the image with organic flowing liquid streams.
+    LiquidStreaks,
+    /// Reveal or hide the image with expanding and merging liquid droplets.
+    LiquidDrops,
 }
 
 /// Direction used by the `slide` animation. For an entry it is the side the
@@ -506,6 +628,8 @@ pub struct ResolvedWatermark {
     pub opacity: f32,
     pub position: WatermarkPosition,
     pub margin: f32,
+    pub x: Option<f32>,
+    pub y: Option<f32>,
 }
 
 /// Fully resolved animation settings.
@@ -529,6 +653,12 @@ pub struct ResolvedAnimation {
     pub break_distance: f32,
     pub break_rotation: f32,
     pub break_seed: u64,
+    pub streak_count: u32,
+    pub streak_angle: f32,
+    pub streak_seed: u64,
+    pub drop_count: u32,
+    pub drop_size: f32,
+    pub drop_seed: u64,
 }
 
 impl ResolvedAnimation {
@@ -576,6 +706,52 @@ impl ResolvedEffects {
     }
 }
 
+/// Fully resolved continuous motion for an image.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ResolvedMotion {
+    pub kind: MotionKind,
+    pub strength: f32,
+    pub speed: f64,
+    pub seed: u64,
+    pub zoom: f32,
+    pub distance: f32,
+    pub direction: Direction,
+    pub degrees: f32,
+    pub scale: f32,
+    pub amplitude: f32,
+    pub wavelength: f32,
+    pub radius: f32,
+    pub magnification: f32,
+    pub width: f32,
+}
+
+impl Default for ResolvedMotion {
+    fn default() -> Self {
+        Self {
+            kind: MotionKind::None,
+            strength: 1.0,
+            speed: 0.25,
+            seed: 0,
+            zoom: 0.12,
+            distance: 0.03,
+            direction: Direction::Right,
+            degrees: 0.0,
+            scale: 0.03,
+            amplitude: 0.02,
+            wavelength: 0.25,
+            radius: 0.22,
+            magnification: 0.35,
+            width: 0.2,
+        }
+    }
+}
+
+impl ResolvedMotion {
+    pub fn is_active(&self) -> bool {
+        self.kind != MotionKind::None && self.strength > f32::EPSILON
+    }
+}
+
 /// One validated image in the render plan.
 #[derive(Debug, Clone)]
 pub struct ResolvedImage {
@@ -587,6 +763,8 @@ pub struct ResolvedImage {
     /// Extra animations timed relative to this image's start.
     pub sub_animations: Vec<ResolvedSubAnimation>,
     pub effects: ResolvedEffects,
+    /// Continuous motion applied while this image is displayed.
+    pub motion: ResolvedMotion,
 }
 
 impl ResolvedImage {
@@ -620,6 +798,9 @@ pub struct ResolvedConfig {
     /// Effects from the usrcfg's top-level `[effects]` section. Applied to
     /// every image after its own effects.
     pub global_effects: ResolvedEffects,
+    /// Motion from the usrcfg's top-level `[motion]` section, used by images
+    /// without their own `[images.motion]` override.
+    pub global_motion: ResolvedMotion,
     /// Optional text watermark drawn on every frame.
     pub watermark: Option<ResolvedWatermark>,
     pub images: Vec<ResolvedImage>,
@@ -781,6 +962,9 @@ impl UserConfig {
         let global_effects = resolve_effects(self.effects.as_ref());
         tracing::debug!(effects = ?global_effects, "resolved global effects");
 
+        let global_motion = resolve_motion(self.motion.as_ref(), "global motion")?;
+        tracing::debug!(motion = ?global_motion, "resolved global motion");
+
         let crossfade_easing = self
             .transition
             .easing
@@ -853,6 +1037,10 @@ impl UserConfig {
                 resolve_sub_animations(&image.sub_animations, app, duration, &label)?;
 
             let effects = resolve_effects(image.effects.as_ref());
+            let motion = match image.motion.as_ref() {
+                Some(motion) => resolve_motion(Some(motion), &format!("{label} motion"))?,
+                None => global_motion,
+            };
             let fit = image.fit.unwrap_or(app.defaults.fit);
 
             tracing::debug!(
@@ -865,6 +1053,7 @@ impl UserConfig {
                 exit_duration = exit.duration,
                 sub_animations = ?sub_animations,
                 effects = ?effects,
+                motion = ?motion,
                 "resolved image"
             );
 
@@ -876,6 +1065,7 @@ impl UserConfig {
                 exit,
                 sub_animations,
                 effects,
+                motion,
             });
         }
 
@@ -907,6 +1097,7 @@ impl UserConfig {
             },
             crossfade_frames,
             global_effects,
+            global_motion,
             watermark,
             images,
         })
@@ -1009,6 +1200,7 @@ impl UserConfig {
                 exit: build_animation(app.defaults.exit),
                 sub_animations: Vec::new(),
                 effects: None,
+                motion: None,
             });
         }
 
@@ -1022,6 +1214,7 @@ impl UserConfig {
             },
             effects: None,
             transition: TransitionConfig::default(),
+            motion: None,
             watermark: None,
             images,
         };
@@ -1041,7 +1234,7 @@ impl UserConfig {
 #
 # Optional animation sections (one per image):
 #   [images.entry] / [images.exit]
-#   type      = \"none\" | \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\"
+#   type      = \"none\" | \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\"
 #   duration  = seconds
 #   easing    = \"linear\" | \"ease-in-out-cubic\" | \"ease-out-back\" | ...
 #   direction = \"left\" | \"right\" | \"up\" | \"down\"   (slide only)
@@ -1059,10 +1252,16 @@ impl UserConfig {
 #   break_distance = 0.6                              (break-away only)
 #   break_rotation = 20                               (break-away only)
 #   break_seed = 42                                   (optional reproducible seed)
+#   streak_count = 12                                 (liquid-streaks only)
+#   streak_angle = 0                                  (liquid-streaks flow degrees)
+#   streak_seed = 42                                  (optional reproducible seed)
+#   drop_count = 24                                   (liquid-drops only)
+#   drop_size = 0.18                                  (liquid-drops radius fraction)
+#   drop_seed = 42                                    (optional reproducible seed)
 #
 # Optional sub-animations (repeatable, start is relative to this image):
 #   [[images.sub_animations]]
-#   type      = \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\"
+#   type      = \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\"
 #   start     = 0.0        # seconds from the start of this image
 #   duration  = 0.5
 #   mode      = \"pulse\"    # pulse | in | out
@@ -1085,6 +1284,23 @@ impl UserConfig {
 #   bevel_width = 0         # pixels; 0 disables the edge bevel
 #   bevel_strength = 1.0    # bevel strength; 0 is flat
 #
+# Optional continuous motion while each image is displayed (not entry/exit):
+#   [motion]              # applied to every image; [images.motion] overrides it
+#   type = \"none\"         # none | ken-burns | float | wave | lens | shimmer
+#   strength = 1.0
+#   speed = 0.25          # cycles per second for float/wave/lens/shimmer
+#   seed = 42             # optional reproducible phase/pattern seed
+#   zoom = 0.12           # ken-burns extra zoom
+#   distance = 0.04       # ken-burns pan / float drift (fraction of frame)
+#   direction = \"right\"   # ken-burns direction
+#   scale = 0.03          # float breathing amplitude
+#   degrees = 2           # float rotation / wave and shimmer angle
+#   amplitude = 0.02      # wave displacement (fraction of shorter side)
+#   wavelength = 0.25     # wave length (fraction of shorter side)
+#   radius = 0.22         # lens radius (fraction of shorter side)
+#   magnification = 0.35  # lens magnification
+#   width = 0.2           # shimmer band width (fraction of diagonal)
+#
 # Optional crossfade between image slots:
 #   [transition]
 #   crossfade = true        # true | false | seconds (0 disables)
@@ -1100,6 +1316,8 @@ impl UserConfig {
 #   opacity = 1.0
 #   position = \"bottom-right\"   # top-left | top-center | ... | bottom-right
 #   margin = 24
+#   x = 100                  # optional absolute X coordinate (overrides anchor/margin)
+#   y = 40                   # optional absolute Y coordinate (overrides anchor/margin)
 #
 # Between images the next image is used as a sharp, cover-fit backdrop, so
 # entry/exit reveals and crossfades show the next image instead of the output
@@ -1257,6 +1475,23 @@ fn resolve_animation(
         bail!("{label}: break_rotation must be a finite number");
     }
 
+    let streak_count = config.and_then(|c| c.streak_count).unwrap_or(12);
+    if !(1..=64).contains(&streak_count) {
+        bail!("{label}: streak_count must be between 1 and 64");
+    }
+    let streak_angle = config.and_then(|c| c.streak_angle).unwrap_or(0.0);
+    if !streak_angle.is_finite() || !(-360.0..=360.0).contains(&streak_angle) {
+        bail!("{label}: streak_angle must be between -360 and 360 degrees");
+    }
+    let drop_count = config.and_then(|c| c.drop_count).unwrap_or(24);
+    if !(1..=128).contains(&drop_count) {
+        bail!("{label}: drop_count must be between 1 and 128");
+    }
+    let drop_size = config.and_then(|c| c.drop_size).unwrap_or(0.18);
+    if !drop_size.is_finite() || !(0.01..=2.0).contains(&drop_size) {
+        bail!("{label}: drop_size must be between 0.01 and 2.0");
+    }
+
     Ok(ResolvedAnimation {
         kind,
         duration,
@@ -1279,6 +1514,16 @@ fn resolve_animation(
         break_rotation,
         break_seed: config
             .and_then(|c| c.break_seed)
+            .unwrap_or_else(|| derived_seed(label)),
+        streak_count,
+        streak_angle,
+        streak_seed: config
+            .and_then(|c| c.streak_seed)
+            .unwrap_or_else(|| derived_seed(label)),
+        drop_count,
+        drop_size,
+        drop_seed: config
+            .and_then(|c| c.drop_seed)
             .unwrap_or_else(|| derived_seed(label)),
     })
 }
@@ -1316,7 +1561,7 @@ fn resolve_sub_animations(
         }
         if config.animation.kind.is_none() {
             bail!(
-                "{item}: type is required (none, fade, slide, zoom-in, zoom-out, rotate, circular-sweep, break-away)"
+                "{item}: type is required (none, fade, slide, zoom-in, zoom-out, rotate, circular-sweep, break-away, liquid-streaks, liquid-drops)"
             );
         }
 
@@ -1403,6 +1648,13 @@ fn resolve_watermark(
     if !margin.is_finite() || !(0.0..=10000.0).contains(&margin) {
         bail!("watermark.margin must be between 0 and 10000 pixels");
     }
+    for (name, value) in [("x", config.x), ("y", config.y)] {
+        if let Some(value) = value {
+            if !value.is_finite() || !(0.0..=10000.0).contains(&value) {
+                bail!("watermark.{name} must be between 0 and 10000 pixels");
+            }
+        }
+    }
 
     Ok(Some(ResolvedWatermark {
         text: config.text.clone(),
@@ -1414,7 +1666,91 @@ fn resolve_watermark(
         opacity,
         position: config.position.unwrap_or_default(),
         margin,
+        x: config.x,
+        y: config.y,
     }))
+}
+
+/// Resolve a continuous motion section. Unspecified parameters take
+/// kind-specific defaults so a section only needs `type`.
+fn resolve_motion(config: Option<&MotionConfig>, label: &str) -> Result<ResolvedMotion> {
+    let kind = config.and_then(|config| config.kind).unwrap_or_default();
+    let defaults = ResolvedMotion::default();
+    let strength = config.and_then(|c| c.strength).unwrap_or(1.0);
+    if !strength.is_finite() || !(0.0..=3.0).contains(&strength) {
+        bail!("{label}: strength must be between 0 and 3");
+    }
+    let speed = config.and_then(|c| c.speed).unwrap_or(0.25);
+    if !speed.is_finite() || !(0.0..=10.0).contains(&speed) {
+        bail!("{label}: speed must be between 0 and 10 cycles per second");
+    }
+    let zoom = config.and_then(|c| c.zoom).unwrap_or(0.12);
+    if !zoom.is_finite() || !(0.0..=1.0).contains(&zoom) {
+        bail!("{label}: zoom must be between 0 and 1");
+    }
+    let default_distance = match kind {
+        MotionKind::KenBurns => 0.04,
+        MotionKind::Float => 0.03,
+        _ => defaults.distance,
+    };
+    let distance = config.and_then(|c| c.distance).unwrap_or(default_distance);
+    if !distance.is_finite() || !(0.0..=0.5).contains(&distance) {
+        bail!("{label}: distance must be between 0 and 0.5");
+    }
+    let direction = config.and_then(|c| c.direction).unwrap_or(Direction::Right);
+    let default_degrees = match kind {
+        MotionKind::Float => 2.0,
+        MotionKind::Wave => 0.0,
+        MotionKind::Shimmer => -30.0,
+        _ => 0.0,
+    };
+    let degrees = config.and_then(|c| c.degrees).unwrap_or(default_degrees);
+    if !degrees.is_finite() || !(-360.0..=360.0).contains(&degrees) {
+        bail!("{label}: degrees must be between -360 and 360");
+    }
+    let scale = config.and_then(|c| c.scale).unwrap_or(0.03);
+    if !scale.is_finite() || !(0.0..=0.5).contains(&scale) {
+        bail!("{label}: scale must be between 0 and 0.5");
+    }
+    let amplitude = config.and_then(|c| c.amplitude).unwrap_or(0.02);
+    if !amplitude.is_finite() || !(0.0..=0.25).contains(&amplitude) {
+        bail!("{label}: amplitude must be between 0 and 0.25");
+    }
+    let wavelength = config.and_then(|c| c.wavelength).unwrap_or(0.25);
+    if !wavelength.is_finite() || !(0.01..=4.0).contains(&wavelength) {
+        bail!("{label}: wavelength must be between 0.01 and 4");
+    }
+    let radius = config.and_then(|c| c.radius).unwrap_or(0.22);
+    if !radius.is_finite() || !(0.01..=0.5).contains(&radius) {
+        bail!("{label}: radius must be between 0.01 and 0.5");
+    }
+    let magnification = config.and_then(|c| c.magnification).unwrap_or(0.35);
+    if !magnification.is_finite() || !(0.0..=2.0).contains(&magnification) {
+        bail!("{label}: magnification must be between 0 and 2");
+    }
+    let width = config.and_then(|c| c.width).unwrap_or(0.2);
+    if !width.is_finite() || !(0.01..=2.0).contains(&width) {
+        bail!("{label}: width must be between 0.01 and 2");
+    }
+
+    Ok(ResolvedMotion {
+        kind,
+        strength,
+        speed,
+        seed: config
+            .and_then(|c| c.seed)
+            .unwrap_or_else(|| derived_seed(label)),
+        zoom,
+        distance,
+        direction,
+        degrees,
+        scale,
+        amplitude,
+        wavelength,
+        radius,
+        magnification,
+        width,
+    })
 }
 
 fn resolve_effects(config: Option<&EffectsConfig>) -> ResolvedEffects {
@@ -2066,6 +2402,72 @@ mod tests {
     }
 
     #[test]
+    fn liquid_transition_defaults_overrides_and_validation() {
+        let resolve = |kind, text| {
+            let config: AnimationConfig = parse_toml(text).unwrap();
+            resolve_animation(Some(&config), kind, &app(), 2.0, "entry")
+        };
+        let streaks = resolve(AnimationKind::LiquidStreaks, "").unwrap();
+        assert_eq!(streaks.streak_count, 12);
+        assert_eq!(streaks.streak_angle, 0.0);
+        assert_ne!(streaks.streak_seed, 0);
+        let streaks = resolve(
+            AnimationKind::LiquidStreaks,
+            "streak_count = 5\nstreak_angle = -30\nstreak_seed = 42",
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                streaks.streak_count,
+                streaks.streak_angle,
+                streaks.streak_seed
+            ),
+            (5, -30.0, 42)
+        );
+
+        let drops = resolve(AnimationKind::LiquidDrops, "").unwrap();
+        assert_eq!(drops.drop_count, 24);
+        assert_eq!(drops.drop_size, 0.18);
+        assert_ne!(drops.drop_seed, 0);
+        let drops = resolve(
+            AnimationKind::LiquidDrops,
+            "drop_count = 8\ndrop_size = 0.3\ndrop_seed = 9",
+        )
+        .unwrap();
+        assert_eq!(
+            (drops.drop_count, drops.drop_size, drops.drop_seed),
+            (8, 0.3, 9)
+        );
+
+        for invalid in [
+            "streak_count = 0",
+            "streak_count = 65",
+            "streak_count = -1",
+            "streak_angle = 361",
+            "streak_angle = -361",
+            "drop_count = 0",
+            "drop_count = 129",
+            "drop_count = -1",
+            "drop_size = 0",
+            "drop_size = 2.1",
+        ] {
+            if let Ok(config) = parse_toml::<AnimationConfig>(invalid) {
+                assert!(
+                    resolve_animation(
+                        Some(&config),
+                        AnimationKind::LiquidStreaks,
+                        &app(),
+                        2.0,
+                        "entry"
+                    )
+                    .is_err(),
+                    "{invalid} should fail"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn sweep_wedge_count_defaults_and_validation() {
         let resolve = |text| {
             let config: AnimationConfig = parse_toml(text).unwrap();
@@ -2265,6 +2667,8 @@ mod tests {
         assert_eq!(watermark.opacity, 1.0);
         assert_eq!(watermark.position, WatermarkPosition::BottomRight);
         assert_eq!(watermark.margin, 24.0);
+        assert_eq!(watermark.x, None);
+        assert_eq!(watermark.y, None);
         assert_eq!(watermark.font_name, "embedded DejaVu Sans");
 
         let config: UserConfig = parse_toml(
@@ -2280,6 +2684,8 @@ mod tests {
                 opacity = 0.4
                 position = "top-center"
                 margin = 8
+                x = 12.5
+                y = 40
             "##,
         )
         .unwrap();
@@ -2294,6 +2700,8 @@ mod tests {
         assert_eq!(watermark.opacity, 0.4);
         assert_eq!(watermark.position, WatermarkPosition::TopCenter);
         assert_eq!(watermark.margin, 8.0);
+        assert_eq!(watermark.x, Some(12.5));
+        assert_eq!(watermark.y, Some(40.0));
     }
 
     #[test]
@@ -2315,6 +2723,10 @@ mod tests {
         assert!(resolve("color = \"not a colour\"").is_err());
         assert!(resolve("font = \"missing.ttf\"").is_err());
         assert!(resolve("letter_spacing = 2000").is_err());
+        assert!(resolve("x = -1").is_err());
+        assert!(resolve("x = 10001").is_err());
+        assert!(resolve("y = -1").is_err());
+        assert!(resolve("y = 10001").is_err());
 
         std::fs::write(dir.path().join("bad.ttf"), b"not a font").unwrap();
         assert!(resolve("font = \"bad.ttf\"").is_err());
@@ -2358,5 +2770,101 @@ mod tests {
             config.images[0].entry.as_ref().unwrap().easing,
             Some(Easing::EaseInOutBounce)
         );
+    }
+    #[test]
+    fn motion_is_disabled_by_default_and_global_applies_to_every_image() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["a.png", "b.png", "c.png"] {
+            std::fs::write(dir.path().join(name), b"x").unwrap();
+        }
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+
+        let plain: UserConfig = parse_toml("[[images]]\npath = 'a.png'\n").unwrap();
+        let resolved = plain.resolve(&app(), &usrcfg_path).unwrap();
+        assert_eq!(resolved.images[0].motion.kind, MotionKind::None);
+        assert!(!resolved.images[0].motion.is_active());
+
+        let config: UserConfig = parse_toml(
+            r#"
+                [motion]
+                type = "wave"
+                strength = 1.5
+                speed = 0.5
+                amplitude = 0.05
+                wavelength = 0.4
+                degrees = 15
+                seed = 42
+
+                [[images]]
+                path = "a.png"
+
+                [[images]]
+                path = "b.png"
+
+                [images.motion]
+                type = "lens"
+                radius = 0.3
+                magnification = 0.8
+
+                [[images]]
+                path = "c.png"
+
+                [images.motion]
+                type = "none"
+            "#,
+        )
+        .unwrap();
+        let resolved = config.resolve(&app(), &usrcfg_path).unwrap();
+        assert_eq!(resolved.global_motion.kind, MotionKind::Wave);
+        assert_eq!(resolved.global_motion.amplitude, 0.05);
+        assert_eq!(resolved.global_motion.speed, 0.5);
+        assert_eq!(resolved.global_motion.seed, 42);
+        assert_eq!(resolved.images[0].motion, resolved.global_motion);
+        assert_eq!(resolved.images[1].motion.kind, MotionKind::Lens);
+        assert_eq!(resolved.images[1].motion.radius, 0.3);
+        assert_eq!(resolved.images[1].motion.magnification, 0.8);
+        // The per-image section does not merge unspecified values from global.
+        assert_eq!(resolved.images[1].motion.amplitude, 0.02);
+        assert_eq!(resolved.images[2].motion.kind, MotionKind::None);
+        assert!(!resolved.images[2].motion.is_active());
+    }
+
+    #[test]
+    fn motion_kinds_resolve_kind_specific_defaults_and_validate_ranges() {
+        let resolve = |text: &str| resolve_motion(Some(&parse_toml(text).unwrap()), "motion");
+        let ken = resolve("type = 'ken-burns'").unwrap();
+        assert_eq!(ken.distance, 0.04);
+        assert_eq!(ken.zoom, 0.12);
+        assert_eq!(ken.direction, Direction::Right);
+        let float = resolve("type = 'float'").unwrap();
+        assert_eq!(float.distance, 0.03);
+        assert_eq!(float.degrees, 2.0);
+        assert_eq!(float.scale, 0.03);
+        let wave = resolve("type = 'wave'").unwrap();
+        assert_eq!(wave.degrees, 0.0);
+        assert_eq!(wave.amplitude, 0.02);
+        assert_eq!(wave.wavelength, 0.25);
+        let lens = resolve("type = 'lens'").unwrap();
+        assert_eq!(lens.radius, 0.22);
+        assert_eq!(lens.magnification, 0.35);
+        let shimmer = resolve("type = 'shimmer'").unwrap();
+        assert_eq!(shimmer.degrees, -30.0);
+        assert_eq!(shimmer.width, 0.2);
+
+        for invalid in [
+            "type = 'wave'\nstrength = 3.5",
+            "type = 'wave'\nspeed = -1.0",
+            "type = 'ken-burns'\nzoom = 2.0",
+            "type = 'float'\ndistance = 0.8",
+            "type = 'wave'\namplitude = 0.5",
+            "type = 'wave'\nwavelength = 0.0",
+            "type = 'lens'\nradius = 0.7",
+            "type = 'lens'\nmagnification = -0.1",
+            "type = 'shimmer'\nwidth = 0.0",
+            "type = 'wave'\ndegrees = 400",
+        ] {
+            assert!(resolve(invalid).is_err(), "expected error for {invalid:?}");
+        }
+        assert!(parse_toml::<MotionConfig>("type = 'spin'").is_err());
     }
 }

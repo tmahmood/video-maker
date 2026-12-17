@@ -33,6 +33,17 @@
         "$ref": "#/$defs/ImageConfig"
       }
     },
+    "motion": {
+      "description": "Continuous motion applied to every image while it is displayed. A\nper-image `[images.motion]` section overrides this completely.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MotionConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "output": {
       "$ref": "#/$defs/OutputConfig",
       "default": {}
@@ -138,6 +149,32 @@
           ],
           "format": "float"
         },
+        "drop_count": {
+          "description": "Number of droplets for `liquid-drops` (1–128, default: 24).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "drop_seed": {
+          "description": "Seed for reproducible `liquid-drops` patterns.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "drop_size": {
+          "description": "Droplet radius for `liquid-drops` as a fraction of the image's shorter\nside (default: `0.18`).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
         "duration": {
           "description": "Animation duration in seconds. Defaults to the application config.",
           "type": [
@@ -164,6 +201,32 @@
             "null"
           ],
           "format": "float"
+        },
+        "streak_angle": {
+          "description": "Flow direction of `liquid-streaks` in degrees (default: `0`, left to right).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "streak_count": {
+          "description": "Number of parallel streams for `liquid-streaks` (1–64, default: 12).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "streak_seed": {
+          "description": "Seed for reproducible `liquid-streaks` patterns.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
         },
         "sweep_random_radius": {
           "description": "Give a circular sweep a jagged, growing radial edge (default: true).",
@@ -266,6 +329,16 @@
           "description": "Shatter the image into pieces that fly apart from the centre. On entry\nthe pieces assemble into the image; on exit they break away from it.",
           "type": "string",
           "const": "break-away"
+        },
+        {
+          "description": "Reveal or hide the image with organic flowing liquid streams.",
+          "type": "string",
+          "const": "liquid-streaks"
+        },
+        {
+          "description": "Reveal or hide the image with expanding and merging liquid droplets.",
+          "type": "string",
+          "const": "liquid-drops"
         }
       ]
     },
@@ -605,6 +678,17 @@
             }
           ]
         },
+        "motion": {
+          "description": "Continuous motion applied while this image is displayed. Overrides the\ntop-level `[motion]` section completely; `type = \"none\"` disables it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MotionConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "path": {
           "description": "Image path. Relative paths are resolved against the usrcfg directory.",
           "type": "string"
@@ -629,6 +713,166 @@
       ],
       "required": [
         "path"
+      ]
+    },
+    "MotionConfig": {
+      "description": "Continuous motion applied to an image while it is displayed.\n\nUnlike entry/exit animations, motion runs for the whole image slot and is\nindependent of the image's transforms. The same keys are accepted in the\ntop-level `[motion]` section (applied to every image) and in\n`[images.motion]` (overrides the global section for that image).",
+      "type": "object",
+      "properties": {
+        "amplitude": {
+          "description": "`wave`: displacement amplitude as a fraction of the image's shorter\nside (default: `0.02`).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "degrees": {
+          "description": "`float`: rotation sway in degrees (default: `2.0`); `wave` and `shimmer`\nuse this as the travel angle in degrees (defaults `0` and `-30`).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "direction": {
+          "description": "`ken-burns`: drift direction; `float`: unused.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Direction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "distance": {
+          "description": "`ken-burns`: pan travel as a fraction of the frame (default: `0.04`);\n`float`: drift distance as a fraction of the frame (default: `0.03`).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "magnification": {
+          "description": "`lens`: magnification strength (default: `0.35`).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "radius": {
+          "description": "`lens`: lens radius as a fraction of the image's shorter side\n(default: `0.22`).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "scale": {
+          "description": "`float`: scale breathing amplitude, added to `1.0` (default: `0.03`).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "seed": {
+          "description": "Seed for reproducible phase and pattern variation. Derived from the\nimage position when omitted.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "speed": {
+          "description": "Cycles per second for periodic motions (default: `0.25`). Ignored by\n`ken-burns`, which spans the whole image slot.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "strength": {
+          "description": "Overall effect strength multiplier (default: `1.0`).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "type": {
+          "description": "Motion type: `none`, `ken-burns`, `float`, `wave`, `lens` or `shimmer`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MotionKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wavelength": {
+          "description": "`wave`: wavelength as a fraction of the image's shorter side\n(default: `0.25`).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "width": {
+          "description": "`shimmer`: light-band width as a fraction of the image diagonal\n(default: `0.2`).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "zoom": {
+          "description": "`ken-burns`: extra zoom at the end of the slot (default: `0.12`).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        }
+      }
+    },
+    "MotionKind": {
+      "description": "Continuous motion style applied while an image is displayed.",
+      "oneOf": [
+        {
+          "description": "No continuous motion.",
+          "type": "string",
+          "const": "none"
+        },
+        {
+          "description": "Slowly zoom in and pan across the image for the whole slot.",
+          "type": "string",
+          "const": "ken-burns"
+        },
+        {
+          "description": "Gently drift, sway and breathe around the frame.",
+          "type": "string",
+          "const": "float"
+        },
+        {
+          "description": "A travelling sinusoidal wave ripples through the image.",
+          "type": "string",
+          "const": "wave"
+        },
+        {
+          "description": "A moving circular magnifying lens sweeps across the image.",
+          "type": "string",
+          "const": "lens"
+        },
+        {
+          "description": "A soft diagonal highlight sweeps over the image periodically.",
+          "type": "string",
+          "const": "shimmer"
+        }
       ]
     },
     "OutputConfig": {
@@ -749,6 +993,32 @@
           ],
           "format": "float"
         },
+        "drop_count": {
+          "description": "Number of droplets for `liquid-drops` (1–128, default: 24).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "drop_seed": {
+          "description": "Seed for reproducible `liquid-drops` patterns.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "drop_size": {
+          "description": "Droplet radius for `liquid-drops` as a fraction of the image's shorter\nside (default: `0.18`).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
         "duration": {
           "description": "Animation duration in seconds. Defaults to the application config.",
           "type": [
@@ -785,6 +1055,32 @@
           "description": "Start time in seconds, relative to the start of this image.",
           "type": "number",
           "format": "double"
+        },
+        "streak_angle": {
+          "description": "Flow direction of `liquid-streaks` in degrees (default: `0`, left to right).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "streak_count": {
+          "description": "Number of parallel streams for `liquid-streaks` (1–64, default: 12).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "streak_seed": {
+          "description": "Seed for reproducible `liquid-streaks` patterns.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
         },
         "sweep_random_radius": {
           "description": "Give a circular sweep a jagged, growing radial edge (default: true).",
@@ -960,6 +1256,22 @@
         "text": {
           "description": "The text to draw.",
           "type": "string"
+        },
+        "x": {
+          "description": "Absolute horizontal position of the text's left edge in pixels from\nthe canvas's left edge. Overrides the horizontal anchor and margin.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "y": {
+          "description": "Absolute vertical position of the text's top edge in pixels from the\ncanvas's top edge. Overrides the vertical anchor and margin.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
         }
       },
       "required": [

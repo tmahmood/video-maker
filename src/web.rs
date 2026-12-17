@@ -712,6 +712,7 @@ fn default_config() -> UserConfig {
         },
         effects: None,
         transition: TransitionConfig::default(),
+        motion: None,
         watermark: None,
         images: Vec::new(),
     }
@@ -751,6 +752,7 @@ fn new_image_config(path: PathBuf, app: &AppConfig) -> ImageConfig {
         exit: Some(animation(app.defaults.exit)),
         sub_animations: Vec::new(),
         effects: None,
+        motion: None,
     }
 }
 

@@ -2,8 +2,8 @@
 
 `animation_builder` turns a set of images described by a TOML file into an
 animated video. You describe the order, how long each image is visible, its
-entry/exit animation and optional effects; the program renders the frames and
-streams them to `ffmpeg`.
+entry/exit animation, continuous motion and optional effects; the program
+renders the frames and streams them to `ffmpeg`.
 
 The project is API-first: the CLI is a thin wrapper around a library API, so a
 GUI or another program can drive the same engine later.
@@ -91,13 +91,16 @@ rendered video. The UI lets you:
 - create, reopen and delete sessions;
 - upload images and reorder or remove them; the first uploaded image sets the
   video size (later images keep it, and you can still edit it);
-- edit output size, FPS, background and container, crossfade and global effects;
+- edit output size, FPS, background and container, crossfade, global motion and
+  global effects;
 - add an optional text watermark with position, size, letter spacing, colour,
   opacity, margin, and an embedded or uploaded font;
-- edit per-image duration, fit, entry/exit animations, effects and
-  sub-animations, including the circular-sweep options (random start/radius,
-  sideways growth, vary pace, wedges and seed) and the break-away options
-  (columns, rows, distance, rotation and seed);
+- edit per-image duration, fit, entry/exit animations, continuous motion,
+  effects and sub-animations, including the circular-sweep options (random
+  start/radius, sideways growth, vary pace, wedges and seed), the break-away
+  options (columns, rows, distance, rotation and seed) and the liquid-streaks
+  and liquid-drops options (stream/droplet counts, flow angle, drop size and
+  seeds);
 - render the video, preview it in the browser and download it, or download the
   generated `usrcfg.toml`.
 
@@ -145,12 +148,21 @@ vignette = 0.1
 [transition]
 crossfade = true
 
+# Optional continuous motion applied while every image is displayed. It is
+# not an entry/exit animation. A per-image [images.motion] overrides it.
+[motion]
+type = "ken-burns"
+speed = 0.25
+strength = 1.0
+
 # Optional text watermark drawn over every frame.
 [watermark]
 text = "© 2026 Your Name"
 size = 32                  # pixels
 letter_spacing = 1.5       # extra pixels between letters
 position = "bottom-right"  # one of the nine anchors
+x = 100                    # optional; absolute X coordinate overrides anchor/margin
+y = 40                     # optional; absolute Y coordinate overrides anchor/margin
 color = "#ffffff"
 opacity = 0.8
 margin = 24
@@ -162,7 +174,7 @@ duration = 3.0              # seconds
 fit = "contain"             # contain | cover | stretch
 
 [images.entry]
-type = "slide"              # none | fade | slide | zoom-in | zoom-out | rotate | circular-sweep | break-away
+type = "slide"              # none | fade | slide | zoom-in | zoom-out | rotate | circular-sweep | break-away | liquid-streaks | liquid-drops
 direction = "left"          # left | right | up | down (slide only)
 duration = 0.8
 easing = "ease-out-cubic"
@@ -178,6 +190,12 @@ type = "zoom-in"
 start = 1.5
 duration = 0.4
 mode = "pulse"
+
+# Override the global motion for this image only.
+[images.motion]
+type = "wave"
+amplitude = 0.02
+wavelength = 0.25
 
 [images.effects]
 brightness = 0.05           # -1.0 .. 1.0
@@ -204,7 +222,7 @@ path = "photos/02.jpg"
 | `path` | Image path | required |
 | `duration` | Visible time in seconds | app config |
 | `fit` | `contain`, `cover` or `stretch` | app config |
-| `entry`, `exit`, `effects`, `sub_animations` | Optional tables described below | app defaults |
+| `entry`, `exit`, `motion`, `effects`, `sub_animations` | Optional tables described below | app defaults (motion inherits `[motion]`) |
 
 ### Animation sections
 
@@ -212,7 +230,7 @@ path = "photos/02.jpg"
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `type` | `none`, `fade`, `slide`, `zoom-in`, `zoom-out`, `rotate`, `circular-sweep`, `break-away` | app config |
+| `type` | `none`, `fade`, `slide`, `zoom-in`, `zoom-out`, `rotate`, `circular-sweep`, `break-away`, `liquid-streaks`, `liquid-drops` | app config |
 | `duration` | Animation length in seconds | app config |
 | `easing` | Easing name (see below) | app config |
 | `direction` | `left`, `right`, `up`, `down` for `slide` | `left` |
@@ -230,6 +248,12 @@ path = "photos/02.jpg"
 | `break_distance` | Piece travel distance as a fraction of fully off-screen | `0.6` |
 | `break_rotation` | Maximum piece rotation in degrees | `20` |
 | `break_seed` | Seed for reproducible break-away scatter | derived from image and animation position |
+| `streak_count` | Number of parallel streams for `liquid-streaks` (1–64) | `12` |
+| `streak_angle` | Flow direction for `liquid-streaks` in degrees (`-360 ..= 360`, `0` flows left to right) | `0` |
+| `streak_seed` | Seed for reproducible liquid-streak patterns | derived from image and animation position |
+| `drop_count` | Number of droplets for `liquid-drops` (1–128) | `24` |
+| `drop_size` | Droplet radius for `liquid-drops` as a fraction of the shorter image side (`0.01 ..= 2.0`) | `0.18` |
+| `drop_seed` | Seed for reproducible liquid-drop patterns | derived from image and animation position |
 
 Animation behaviour:
 
@@ -249,6 +273,14 @@ Animation behaviour:
 - `break-away` — shatters the image into a grid of pieces. On entry the pieces
   fly in from outside and assemble; on exit they break apart, spin and fade
   out. Pieces travel away from the image centre with a seeded scatter.
+- `liquid-streaks` — reveals the image with organic parallel streams of
+  liquid flowing in the `streak_angle` direction. Each stream advances at its
+  own seeded pace with a rounded, gently pulsing tongue and a soft glossy
+  leading edge. On exit the streams recede until the image is gone.
+- `liquid-drops` — droplets appear at seeded jittered positions across the
+  image and grow into round merging blobs driven by `drop_count` and
+  `drop_size`. A soft liquid rim highlights the growing fronts; an exit runs
+  the same organic mask in reverse.
 - `none` — no animation. Its duration is forced to zero.
 
 For a sweep with a reproducible random pattern:
@@ -303,6 +335,31 @@ further and spin more. Like sweeps, the scatter is stable across frames and
 preview renders, and the seed defaults to a value derived from the image and
 animation position.
 
+Liquid transitions can be tuned per animation as well:
+
+```toml
+[images.entry]
+type = "liquid-streaks"
+duration = 1.0
+streak_count = 16
+streak_angle = -25 # diagonal streams
+streak_seed = 42   # optional; change for another flow pattern
+
+[images.exit]
+type = "liquid-drops"
+duration = 1.0
+drop_count = 32
+drop_size = 0.22
+drop_seed = 7      # optional; change for another droplet layout
+```
+
+`liquid-streaks` controls the number of parallel streams and their flow
+direction. `liquid-drops` controls the number of droplets and their radius as
+a fraction of the shorter image side. Both masks are deterministic, monotonic
+from fully hidden to fully visible on entry (and the reverse on exit), and
+default their seeds from the image and animation position. They work for
+entries, exits and sub-animations.
+
 Entry and exit animations are combined if they overlap. A warning is logged
 when the sum of their durations exceeds the image duration; each animation is
 clamped to the image duration separately.
@@ -341,6 +398,68 @@ Modes:
 start at or after the end of the image are skipped with a warning. Several
 sub-animations can be active at once; they combine with entry/exit using the
 same state composition.
+
+### Continuous motion: `[motion]` and `[images.motion]`
+
+Entry and exit animations play only at the start or end of an image slot.
+Continuous motion runs for the whole time the image is displayed, so a still
+image feels alive. The top-level `[motion]` section applies to every image; a
+per-image `[images.motion]` section overrides it completely (it does not merge
+unspecified keys), and `type = "none"` disables inherited global motion.
+
+```toml
+[motion]
+type = "ken-burns"      # none | ken-burns | float | wave | lens | shimmer
+speed = 0.25            # cycles per second for periodic motions
+strength = 1.0          # overall multiplier (0.0 ..= 3.0)
+
+[[images]]
+path = "photos/02.jpg"
+
+[images.motion]
+type = "lens"
+radius = 0.22
+magnification = 0.35
+```
+
+The motion kinds are:
+
+- `ken-burns` — slowly zooms in and pans across the frame for the whole slot;
+- `float` — gently drifts in a looping path, sways in rotation and breathes in
+  scale;
+- `wave` — a travelling sinusoidal ripple distorts the image as it passes;
+- `lens` — a circular magnifying glass with a soft glass rim sweeps around the
+  image;
+- `shimmer` — a soft diagonal highlight band periodically sweeps across the
+  image.
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `type` | Motion style, or `none` to disable | `none` |
+| `strength` | Overall effect strength multiplier (`0.0 ..= 3.0`) | `1.0` |
+| `speed` | Cycles per second for periodic motions (`0.0 ..= 10.0`; ignored by `ken-burns`) | `0.25` |
+| `seed` | Seed for reproducible phase and pattern variation | derived from image position |
+| `zoom` | `ken-burns` extra zoom at the end of the slot (`0.0 ..= 1.0`) | `0.12` |
+| `distance` | `ken-burns` pan travel / `float` drift as a fraction of the frame (`0.0 ..= 0.5`) | `0.04` / `0.03` |
+| `direction` | `ken-burns` pan direction (`left`, `right`, `up`, `down`) | `right` |
+| `degrees` | `float` rotation sway, or `wave` / `shimmer` travel angle in degrees (`-360 ..= 360`) | `2` / `0` / `-30` |
+| `scale` | `float` breathing scale amplitude (`0.0 ..= 0.5`) | `0.03` |
+| `amplitude` | `wave` displacement as a fraction of the shorter image side (`0.0 ..= 0.25`) | `0.02` |
+| `wavelength` | `wave` wavelength as a fraction of the shorter image side (`0.01 ..= 4.0`) | `0.25` |
+| `radius` | `lens` radius as a fraction of the shorter image side (`0.01 ..= 0.5`) | `0.22` |
+| `magnification` | `lens` magnification strength (`0.0 ..= 2.0`) | `0.35` |
+| `width` | `shimmer` band width as a fraction of the image diagonal (`0.01 ..= 2.0`) | `0.2` |
+
+Static effects (`[images.effects]`, `[effects]`) still run once when the image
+is prepared; continuous motion is applied after them, every frame. Geometric
+motions (`ken-burns`, `float`) are composed with the entry transform, and a
+moving image stays alive through the hold between entry and exit. Before the
+exit animation starts, continuous motion eases away to the static image over
+0.35 seconds, followed by a short 0.15 second pause with no motion. The exit
+animation then starts at its configured time and keeps its full duration, so
+the exit transform or reveal runs on the undisplaced image and is not obscured
+by motion. A `contain`-fitted image moves and distorts inside its letterboxed
+area; motion does not fill the letterbox.
 
 ### `[transition]` — crossfade between slots
 
@@ -409,6 +528,9 @@ color = "#ffffff"
 opacity = 0.8
 position = "bottom-right"
 margin = 24
+# Optional absolute coordinates (pixels from the canvas's top-left corner):
+# x = 120
+# y = 40
 ```
 
 | Key | Meaning | Default |
@@ -421,6 +543,13 @@ margin = 24
 | `opacity` | `0.0`–`1.0` | `1.0` |
 | `position` | `top-left`, `top-center`, `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`, `bottom-right` | `bottom-right` |
 | `margin` | Distance from the canvas edges in pixels | `24` |
+| `x` | Absolute X coordinate of the text's left edge in pixels from the canvas's left edge (0–10000); overrides the horizontal anchor and margin | anchored |
+| `y` | Absolute Y coordinate of the text's top edge in pixels from the canvas's top edge (0–10000); overrides the vertical anchor and margin | anchored |
+
+Setting `x` and `y` positions the watermark's top-left corner directly. Either
+coordinate can be used on its own: the other axis keeps following `position`
+and `margin`. For example, `x = 40` with `position = "bottom-center"` pins the
+text to the left while keeping it near the bottom.
 
 The embedded font is DejaVu Sans (see `assets/fonts/LICENSE-DejaVu.txt`). The
 watermark is drawn after all image compositing, so it stays sharp and identical
@@ -581,12 +710,18 @@ no temporary frame files are created.
 2. Load each image, fit it to the canvas, apply its own effects, then the global
    `[effects]`.
 3. For every output frame, evaluate the entry/exit and sub-animations with a
-   [`simple-easing`](https://crates.io/crates/simple-easing) function. During a
-   crossfade, both adjacent slots are rendered and their canvases are blended.
-4. Apply scale/rotation/translation/opacity and alpha-composite the image over
-   the next image (fitted with `cover`) while its exit animation runs, or over
-   the configured background during entry and hold (and for the last image),
-   then write the raw RGBA frame to ffmpeg.
+   [`simple-easing`](https://crates.io/crates/simple-easing) function, and
+   evaluate the continuous motion (resampling or shading the image for `wave`,
+   `lens` and `shimmer`, or adding a transform for `ken-burns` and `float`).
+   Motion fades out to the static image and pauses briefly before an exit
+   animation starts, without changing the exit's own timing or duration.
+   During a crossfade, both adjacent slots are rendered and their canvases are
+   blended.
+4. Apply motion, scale/rotation/translation/opacity, animated masks
+   (circular-sweep, liquid-streaks and liquid-drops) and alpha-composite the
+   image over the next image (fitted with `cover`) while its exit animation
+   runs, or over the configured background during entry and hold (and for the
+   last image), then write the raw RGBA frame to ffmpeg.
 5. ffmpeg encodes the stream to the chosen container.
 
 Rendering is deterministic: the frame count per image is
@@ -607,9 +742,11 @@ cleanly otherwise.
 ## Limits and future work
 
 - No audio track.
-- One entry animation and one exit animation per image.
-- Static effects only (they do not animate over time).
+- One entry animation, one exit animation and one continuous motion per image.
+- Static effects (blur, colour, vignette, bevel) do not animate over time;
+  continuous motion is configured separately with `[motion]` / `[images.motion]`.
 - The web UI edits the common usrcfg fields. It exposes entry, exit and
-  sub-animation types including the circular-sweep and break-away options, but
-  not raw TOML editing or the `zoom-in`/`zoom-out` scale, `rotate` degrees and
-  `slide` distance options; download the generated `usrcfg.toml` for those.
+  sub-animation types including the circular-sweep, break-away, liquid-streaks
+  and liquid-drops options and all motion kinds, but not raw TOML editing or the
+  `zoom-in`/`zoom-out` scale, `rotate` degrees and `slide` distance options;
+  download the generated `usrcfg.toml` for those.

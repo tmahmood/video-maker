@@ -255,6 +255,12 @@
         <label class="field">Margin (px)
           <input id="watermark-margin" type="number" min="0" step="1" placeholder="24">
         </label>
+        <label class="field">X coordinate (px)
+          <input id="watermark-x" type="number" min="0" max="10000" step="1" placeholder="auto">
+        </label>
+        <label class="field">Y coordinate (px)
+          <input id="watermark-y" type="number" min="0" max="10000" step="1" placeholder="auto">
+        </label>
         <label class="field">Font
           <select id="watermark-font"></select>
         </label>
@@ -265,6 +271,12 @@
         </label>
       </div>
     </div>
+
+    <details class="card">
+      <summary><strong>Global motion</strong></summary>
+      <p class="muted" style="margin:8px 0 0">A continuous animation applied to every image while it is displayed, such as drifting, a moving lens, or a travelling wave.</p>
+      <div id="global-motion" style="margin-top:12px"></div>
+    </details>
 
     <details class="card">
       <summary><strong>Global effects</strong></summary>
@@ -299,8 +311,8 @@
 </main>
 
 <script>
-const ANIMATION_TYPES = ['fade', 'none', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away'];
-const SUB_TYPES = ['fade', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away'];
+const ANIMATION_TYPES = ['fade', 'none', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops'];
+const SUB_TYPES = ['fade', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops'];
 const EASINGS = [
   'linear', 'ease-in-sine', 'ease-out-sine', 'ease-in-out-sine',
   'ease-in-quad', 'ease-out-quad', 'ease-in-out-quad',
@@ -315,6 +327,7 @@ const EASINGS = [
 ];
 const FITS = ['contain', 'cover', 'stretch'];
 const DIRECTIONS = ['left', 'right', 'up', 'down'];
+const MOTION_KINDS = ['ken-burns', 'float', 'wave', 'lens', 'shimmer'];
 const MODES = ['pulse', 'in', 'out'];
 const WATERMARK_POSITIONS = [
   'top-left', 'top-center', 'top-right',
@@ -439,6 +452,56 @@ function breakAwayOptionsEditor(getAnimation) {
 
   const sync = () => {
     box.hidden = (getAnimation()?.type ?? '') !== 'break-away';
+  };
+  sync();
+  return { box, sync };
+}
+
+function liquidStreaksOptionsEditor(getAnimation) {
+  const current = () => getAnimation() || {};
+  const set = (key, value) => {
+    const animation = getAnimation();
+    if (!animation) return;
+    if (value === null || value === undefined || value === '') delete animation[key];
+    else animation[key] = value;
+  };
+
+  const box = h('div', { class: 'sweep-box' },
+    h('h4', { text: 'Liquid streaks' }),
+    h('div', { class: 'grid' },
+      field('Streaks', integerControl(current().streak_count, (value) => set('streak_count', value), { min: 1, max: 64, placeholder: '12' })),
+      field('Flow angle (°)', numberControl(current().streak_angle, (value) => set('streak_angle', value), { min: '-360', max: '360', step: '1', placeholder: '0' })),
+      field('Seed', integerControl(current().streak_seed, (value) => set('streak_seed', value), { min: 0, placeholder: 'Random' }))
+    )
+  );
+
+  const sync = () => {
+    box.hidden = (getAnimation()?.type ?? '') !== 'liquid-streaks';
+  };
+  sync();
+  return { box, sync };
+}
+
+function liquidDropsOptionsEditor(getAnimation) {
+  const current = () => getAnimation() || {};
+  const set = (key, value) => {
+    const animation = getAnimation();
+    if (!animation) return;
+    if (value === null || value === undefined || value === '') delete animation[key];
+    else animation[key] = value;
+  };
+
+  const box = h('div', { class: 'sweep-box' },
+    h('h4', { text: 'Liquid drops' }),
+    h('div', { class: 'grid' },
+      field('Droplets', integerControl(current().drop_count, (value) => set('drop_count', value), { min: 1, max: 128, placeholder: '24' })),
+      field('Drop size', numberControl(current().drop_size, (value) => set('drop_size', value), { min: '0.01', max: '2', step: '0.01', placeholder: '0.18' })),
+      field('Seed', integerControl(current().drop_seed, (value) => set('drop_seed', value), { min: 0, placeholder: 'Random' }))
+    )
+  );
+
+  const sync = () => {
+    box.hidden = (getAnimation()?.type ?? '') !== 'liquid-drops';
   };
   sync();
   return { box, sync };
@@ -590,6 +653,7 @@ function renderEditor() {
   renderTransition();
   renderWatermark();
   renderGlobalEffects();
+  renderGlobalMotion();
   renderImages();
   updateVideo(session.video_url);
   setStatus($('#status'), '');
@@ -640,6 +704,8 @@ function renderWatermark() {
   $('#watermark-color').value = watermark.color ?? '';
   $('#watermark-opacity').value = watermark.opacity ?? '';
   $('#watermark-margin').value = watermark.margin ?? '';
+  $('#watermark-x').value = watermark.x ?? '';
+  $('#watermark-y').value = watermark.y ?? '';
 
   const position = $('#watermark-position');
   position.replaceChildren();
@@ -677,6 +743,100 @@ function renderGlobalEffects() {
     (effects) => { config.effects = effects; }
   );
   container.append(editor);
+}
+
+function renderGlobalMotion() {
+  const container = $('#global-motion');
+  container.replaceChildren();
+  container.append(motionEditor(
+    () => config.motion,
+    (motion) => { config.motion = motion; },
+    false
+  ));
+}
+
+function motionEditor(getMotion, setMotion, allowInherit) {
+  const current = () => getMotion() || {};
+  const ensure = () => {
+    let motion = getMotion();
+    if (!motion) {
+      motion = {};
+      setMotion(motion);
+    }
+    return motion;
+  };
+  const set = (key, value) => {
+    const motion = ensure();
+    if (value === null || value === undefined || value === '') delete motion[key];
+    else motion[key] = value;
+    setMotion(motion);
+  };
+  const motionBox = (kind, title, ...fields) =>
+    h('div', { class: 'sweep-box' }, h('h4', { text: title }), h('div', { class: 'grid' }, ...fields));
+
+  const movementFields = {
+    kenBurns: motionBox('ken-burns', 'Ken Burns',
+      field('Zoom', numberControl(current().zoom, (value) => set('zoom', value), { min: '0', max: '1', step: '0.01', placeholder: '0.12' })),
+      field('Pan distance', numberControl(current().distance, (value) => set('distance', value), { min: '0', max: '0.5', step: '0.005', placeholder: '0.04' })),
+      field('Direction', selectControl([{ value: '', label: 'Default (right)' }, ...DIRECTIONS], current().direction ?? null, (value) => set('direction', value)))
+    ),
+    float: motionBox('float', 'Float',
+      field('Drift distance', numberControl(current().distance, (value) => set('distance', value), { min: '0', max: '0.5', step: '0.005', placeholder: '0.03' })),
+      field('Rotation (°)', numberControl(current().degrees, (value) => set('degrees', value), { min: '-360', max: '360', step: '0.5', placeholder: '2' })),
+      field('Breathing scale', numberControl(current().scale, (value) => set('scale', value), { min: '0', max: '0.5', step: '0.005', placeholder: '0.03' }))
+    ),
+    wave: motionBox('wave', 'Wave',
+      field('Amplitude', numberControl(current().amplitude, (value) => set('amplitude', value), { min: '0', max: '0.25', step: '0.005', placeholder: '0.02' })),
+      field('Wavelength', numberControl(current().wavelength, (value) => set('wavelength', value), { min: '0.01', max: '4', step: '0.01', placeholder: '0.25' })),
+      field('Angle (°)', numberControl(current().degrees, (value) => set('degrees', value), { min: '-360', max: '360', step: '1', placeholder: '0' }))
+    ),
+    lens: motionBox('lens', 'Lens',
+      field('Radius', numberControl(current().radius, (value) => set('radius', value), { min: '0.01', max: '0.5', step: '0.01', placeholder: '0.22' })),
+      field('Magnification', numberControl(current().magnification, (value) => set('magnification', value), { min: '0', max: '2', step: '0.05', placeholder: '0.35' }))
+    ),
+    shimmer: motionBox('shimmer', 'Shimmer',
+      field('Band width', numberControl(current().width, (value) => set('width', value), { min: '0.01', max: '2', step: '0.01', placeholder: '0.2' })),
+      field('Angle (°)', numberControl(current().degrees, (value) => set('degrees', value), { min: '-360', max: '360', step: '1', placeholder: '-30' }))
+    )
+  };
+  const kindBoxes = Object.values(movementFields);
+  const common = h('div', { class: 'grid', style: 'margin-top:8px' },
+    field('Strength', numberControl(current().strength, (value) => set('strength', value), { min: '0', max: '3', step: '0.05', placeholder: '1' })),
+    field('Speed (cycles/s)', numberControl(current().speed, (value) => set('speed', value), { min: '0', max: '10', step: '0.05', placeholder: '0.25' })),
+    field('Seed', integerControl(current().seed, (value) => set('seed', value), { min: 0, placeholder: 'Auto' }))
+  );
+  const body = h('div', {}, common, ...kindBoxes);
+  const options = [
+    { value: '', label: allowInherit ? 'Inherit global' : 'Off' },
+    ...(allowInherit ? [{ value: 'none', label: 'Off (override)' }] : []),
+    ...MOTION_KINDS
+  ];
+  const currentKind = () => {
+    const kind = current().type;
+    if (!kind) return '';
+    if (!allowInherit && kind === 'none') return '';
+    return kind;
+  };
+  const typeSelect = selectControl(options, currentKind() || null, (value) => {
+    if (value === null) {
+      setMotion(null);
+    } else {
+      const motion = ensure();
+      motion.type = value;
+      setMotion(motion);
+    }
+    sync();
+  });
+  const sync = () => {
+    const kind = current().type || '';
+    const visible = kind !== '' && kind !== 'none';
+    body.hidden = !visible;
+    for (const [name, box] of Object.entries(movementFields)) {
+      box.hidden = kind !== name;
+    }
+  };
+  sync();
+  return h('div', {}, field('Type', typeSelect), body);
 }
 
 function effectsEditor(getEffects, setEffects) {
@@ -745,6 +905,11 @@ function imageCard(image, index) {
     animationEditor(image, 'exit', 'Exit')
   ));
 
+  card.append(details('Motion (while displayed)', motionEditor(
+    () => image.motion,
+    (motion) => { image.motion = motion; },
+    true
+  )));
   card.append(details('Image effects', effectsEditor(() => image.effects, (effects) => { image.effects = effects; })));
   card.append(details(`Sub-animations (${(image.sub_animations || []).length})`, subAnimationEditor(image)));
   return card;
@@ -762,6 +927,8 @@ function animationEditor(image, key, title) {
   };
   const sweep = sweepOptionsEditor(() => image[key]);
   const breakAway = breakAwayOptionsEditor(() => image[key]);
+  const liquidStreaks = liquidStreaksOptionsEditor(() => image[key]);
+  const liquidDrops = liquidDropsOptionsEditor(() => image[key]);
 
   const typeSelect = selectControl(
     [{ value: '', label: 'Default' }, ...ANIMATION_TYPES],
@@ -774,6 +941,8 @@ function animationEditor(image, key, title) {
       }
       sweep.sync();
       breakAway.sync();
+      liquidStreaks.sync();
+      liquidDrops.sync();
     }
   );
 
@@ -785,6 +954,8 @@ function animationEditor(image, key, title) {
   ));
   box.append(sweep.box);
   box.append(breakAway.box);
+  box.append(liquidStreaks.box);
+  box.append(liquidDrops.box);
   return box;
 }
 
@@ -803,10 +974,14 @@ function subAnimationEditor(image) {
     });
     const sweep = sweepOptionsEditor(() => sub);
     const breakAway = breakAwayOptionsEditor(() => sub);
+    const liquidStreaks = liquidStreaksOptionsEditor(() => sub);
+    const liquidDrops = liquidDropsOptionsEditor(() => sub);
     const typeSelect = selectControl(SUB_TYPES, sub.type, (value) => {
       if (value) sub.type = value;
       sweep.sync();
       breakAway.sync();
+      liquidStreaks.sync();
+      liquidDrops.sync();
     });
     container.append(h('div', { class: 'sub-row' },
       field('Type', typeSelect),
@@ -819,6 +994,8 @@ function subAnimationEditor(image) {
     ));
     container.append(sweep.box);
     container.append(breakAway.box);
+    container.append(liquidStreaks.box);
+    container.append(liquidDrops.box);
   });
   container.append(h('button', {
     class: 'ghost small',
@@ -1002,7 +1179,9 @@ for (const [id, key] of [
   ['watermark-size', 'size'],
   ['watermark-letter-spacing', 'letter_spacing'],
   ['watermark-opacity', 'opacity'],
-  ['watermark-margin', 'margin']
+  ['watermark-margin', 'margin'],
+  ['watermark-x', 'x'],
+  ['watermark-y', 'y']
 ]) {
   $(`#${id}`).addEventListener('input', (event) => {
     config.watermark ||= {};

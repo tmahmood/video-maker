@@ -241,6 +241,90 @@ fn watermark_is_on_every_frame_and_respects_its_options() {
 
     let custom_font = watermark.replace("margin = 4", "margin = 4\n        font = \"custom.ttf\"");
     assert_eq!(frame, render(&custom_font, 0.5));
+
+    let coordinates = watermark.replace("margin = 4", "margin = 4\n        x = 50\n        y = 40");
+    let coordinate_frame = render(&coordinates, 0.5);
+    assert_ne!(frame, coordinate_frame);
+    let red_pixels: Vec<_> = coordinate_frame
+        .enumerate_pixels()
+        .filter(|(_, _, pixel)| pixel.0[0] > 0)
+        .map(|(x, y, _)| (x, y))
+        .collect();
+    assert!(!red_pixels.is_empty());
+    assert!(red_pixels.iter().all(|&(x, y)| x >= 50 && y >= 40));
+}
+
+#[test]
+fn liquid_transitions_render_entry_exit_and_options() {
+    let dir = tempfile::tempdir().unwrap();
+    make_image(&dir.path().join("a.png"), [255, 0, 0]);
+    let path = dir.path().join("usrcfg.toml");
+    let render = |entry: &str, entry_extra: &str, exit: &str, exit_extra: &str, time: f64| {
+        std::fs::write(
+            &path,
+            format!(
+                r##"
+                [output]
+                width = 80
+                height = 60
+                background = "#000000"
+                [[images]]
+                path = "a.png"
+                duration = 2.0
+                fit = "stretch"
+                [images.entry]
+                type = "{entry}"
+                duration = 1.0
+                easing = "linear"
+                {entry_extra}
+                [images.exit]
+                type = "{exit}"
+                duration = 1.0
+                easing = "linear"
+                {exit_extra}
+            "##
+            ),
+        )
+        .unwrap();
+        let config = animation_builder::UserConfig::load(&path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, time)
+            .unwrap()
+    };
+    let black = |frame: &RgbaImage| frame.pixels().all(|pixel| pixel.0 == [0, 0, 0, 255]);
+    let has_black = |frame: &RgbaImage| frame.pixels().any(|pixel| pixel.0 == [0, 0, 0, 255]);
+    let has_red = |frame: &RgbaImage| frame.pixels().any(|pixel| pixel.0[0] > 0);
+
+    for (kind, options, variant) in [
+        (
+            "liquid-streaks",
+            "streak_count = 10\nstreak_angle = -20\nstreak_seed = 7",
+            "streak_count = 10\nstreak_angle = -20\nstreak_seed = 8",
+        ),
+        (
+            "liquid-drops",
+            "drop_count = 20\ndrop_size = 0.22\ndrop_seed = 7",
+            "drop_count = 20\ndrop_size = 0.22\ndrop_seed = 8",
+        ),
+    ] {
+        assert!(black(&render(kind, options, "none", "", 0.0)));
+        assert_eq!(
+            render(kind, options, "none", "", 1.0),
+            RgbaImage::from_pixel(80, 60, Rgba([255, 0, 0, 255]))
+        );
+        let middle = render(kind, options, "none", "", 0.45);
+        assert!(has_black(&middle) && has_red(&middle));
+        assert_eq!(middle, render(kind, options, "none", "", 0.45));
+        assert_ne!(middle, render(kind, variant, "none", "", 0.45));
+
+        assert_eq!(
+            render("none", "", kind, options, 0.0),
+            RgbaImage::from_pixel(80, 60, Rgba([255, 0, 0, 255]))
+        );
+        let exit_middle = render("none", "", kind, options, 1.5);
+        assert!(has_black(&exit_middle) && has_red(&exit_middle));
+        assert!(black(&render("none", "", kind, options, 2.0)));
+    }
 }
 
 #[test]
@@ -758,4 +842,245 @@ fn global_effects_are_applied_after_image_effects() {
     assert_eq!(pixel[0], pixel[1]);
     assert_eq!(pixel[1], pixel[2]);
     assert_ne!(pixel[0], 200);
+}
+
+#[test]
+fn continuous_motion_animates_displayed_images_independently_of_entry_exit() {
+    let dir = tempfile::tempdir().unwrap();
+    let pattern = RgbaImage::from_fn(80, 60, |x, y| {
+        Rgba([
+            (x * 3 % 256) as u8,
+            (y * 4 % 256) as u8,
+            ((x * 2 + y * 3) % 256) as u8,
+            255,
+        ])
+    });
+    pattern.save(dir.path().join("a.png")).unwrap();
+    pattern.save(dir.path().join("b.png")).unwrap();
+    pattern.save(dir.path().join("c.png")).unwrap();
+    let usrcfg_path = dir.path().join("usrcfg.toml");
+    let make_config = |motion: &str| {
+        std::fs::write(
+            &usrcfg_path,
+            format!(
+                r#"
+                [output]
+                path = "out.mp4"
+                width = 80
+                height = 60
+                {motion}
+                [[images]]
+                path = "a.png"
+                duration = 3.0
+                [images.entry]
+                type = "none"
+                [images.exit]
+                type = "none"
+
+                [[images]]
+                path = "b.png"
+                duration = 3.0
+                [images.entry]
+                type = "none"
+                [images.exit]
+                type = "none"
+                [images.motion]
+                type = "lens"
+                speed = 0.5
+
+                [[images]]
+                path = "c.png"
+                duration = 3.0
+                [images.entry]
+                type = "none"
+                [images.exit]
+                type = "none"
+                [images.motion]
+                type = "none"
+            "#
+            ),
+        )
+        .unwrap();
+        animation_builder::UserConfig::load(&usrcfg_path).unwrap()
+    };
+    let engine = Engine::with_defaults();
+
+    let still = make_config("");
+    let still_early = engine.preview_frame(&still, &usrcfg_path, 0, 0.5).unwrap();
+    let still_late = engine.preview_frame(&still, &usrcfg_path, 0, 1.5).unwrap();
+    assert_eq!(still_early, still_late);
+
+    for kind in ["ken-burns", "float", "wave", "lens", "shimmer"] {
+        let config = make_config(&format!("[motion]\ntype = \"{kind}\"\nseed = 11"));
+        let early = engine.preview_frame(&config, &usrcfg_path, 0, 0.5).unwrap();
+        let late = engine.preview_frame(&config, &usrcfg_path, 0, 1.5).unwrap();
+        assert_eq!(early.dimensions(), (80, 60));
+        assert_eq!(
+            early,
+            engine.preview_frame(&config, &usrcfg_path, 0, 0.5).unwrap(),
+            "{kind} must be deterministic"
+        );
+        assert_ne!(early, late, "{kind} should animate while displayed");
+    }
+
+    let config = make_config("[motion]\ntype = \"wave\"\nseed = 5\nspeed = 0.5");
+    // Global motion applies to the image without an override.
+    let global_early = engine.preview_frame(&config, &usrcfg_path, 0, 0.5).unwrap();
+    let global_late = engine.preview_frame(&config, &usrcfg_path, 0, 1.5).unwrap();
+    assert_ne!(global_early, global_late);
+    // A per-image override replaces the global wave with a lens.
+    let lens_early = engine.preview_frame(&config, &usrcfg_path, 1, 0.5).unwrap();
+    let lens_late = engine.preview_frame(&config, &usrcfg_path, 1, 1.5).unwrap();
+    assert_ne!(lens_early, lens_late);
+    assert_ne!(global_early, lens_early);
+    // `type = "none"` on an image disables the global motion.
+    let override_none = engine.preview_frame(&config, &usrcfg_path, 2, 0.5).unwrap();
+    let override_none_late = engine.preview_frame(&config, &usrcfg_path, 2, 1.5).unwrap();
+    assert_eq!(override_none, override_none_late);
+
+    // Motion stays active during the static hold between entry and exit and is
+    // independent of the entry/exit transforms.
+    std::fs::write(
+        &usrcfg_path,
+        r#"
+            [output]
+            path = "out.mp4"
+            width = 80
+            height = 60
+            [motion]
+            type = "float"
+            seed = 3
+            speed = 0.5
+            [[images]]
+            path = "a.png"
+            duration = 2.0
+            [images.entry]
+            type = "fade"
+            duration = 0.2
+            [images.exit]
+            type = "fade"
+            duration = 0.2
+        "#,
+    )
+    .unwrap();
+    let with_animations = animation_builder::UserConfig::load(&usrcfg_path).unwrap();
+    let first = engine
+        .preview_frame(&with_animations, &usrcfg_path, 0, 0.5)
+        .unwrap();
+    let second = engine
+        .preview_frame(&with_animations, &usrcfg_path, 0, 1.0)
+        .unwrap();
+    assert_ne!(first, second);
+    // The image is fully visible in the hold while still moving.
+    assert!(first.pixels().any(|pixel| *pixel != Rgba([0, 0, 0, 255])));
+}
+
+#[test]
+fn continuous_motion_fades_out_then_pauses_before_the_unchanged_exit() {
+    let dir = tempfile::tempdir().unwrap();
+    let pattern = RgbaImage::from_fn(80, 60, |x, y| {
+        Rgba([
+            (x * 3 % 256) as u8,
+            (y * 4 % 256) as u8,
+            ((x * 2 + y * 3) % 256) as u8,
+            255,
+        ])
+    });
+    pattern.save(dir.path().join("a.png")).unwrap();
+    let usrcfg_path = dir.path().join("usrcfg.toml");
+    let make_config = |motion: &str| {
+        std::fs::write(
+            &usrcfg_path,
+            format!(
+                r#"
+                [output]
+                path = "out.mp4"
+                width = 80
+                height = 60
+                {motion}
+                [[images]]
+                path = "a.png"
+                duration = 2.0
+                fit = "stretch"
+                [images.entry]
+                type = "none"
+                [images.exit]
+                type = "fade"
+                duration = 0.5
+            "#
+            ),
+        )
+        .unwrap();
+        animation_builder::UserConfig::load(&usrcfg_path).unwrap()
+    };
+    let engine = Engine::with_defaults();
+    let still = make_config("");
+    let frame = |config: &animation_builder::UserConfig, t: f64| {
+        engine.preview_frame(config, &usrcfg_path, 0, t).unwrap()
+    };
+    let difference = |a: &RgbaImage, b: &RgbaImage| -> u64 {
+        a.as_raw()
+            .iter()
+            .zip(b.as_raw())
+            .map(|(a, b)| u64::from(a.abs_diff(*b)))
+            .sum()
+    };
+
+    let exit_start = 2.0 - 0.5;
+    let timeout = animation_builder::render::EXIT_ANIMATION_TIMEOUT_SECONDS;
+    let fade = animation_builder::render::MOTION_FADE_OUT_SECONDS;
+    let fade_end = exit_start - timeout;
+    let fade_start = fade_end - fade;
+    let still_hold = frame(&still, fade_end);
+
+    // The exit animation keeps its configured timing and duration.
+    assert_eq!(frame(&still, exit_start), still_hold);
+    assert_ne!(frame(&still, exit_start + 0.4), still_hold);
+
+    for kind in ["ken-burns", "float", "wave", "lens", "shimmer"] {
+        let moving = make_config(&format!(
+            "[motion]\ntype = \"{kind}\"\nseed = 4\nspeed = 0.5"
+        ));
+        let diff_at = |t| difference(&frame(&moving, t), &frame(&still, t));
+
+        let full = diff_at(fade_start - 0.05);
+        assert!(full > 0, "{kind} should move at full strength");
+        // Motion eases away gradually rather than disappearing at once.
+        let midway = diff_at(fade_start + fade * 0.5);
+        assert!(midway > 0, "{kind} should still be fading mid-way");
+        let nearly_gone = diff_at(fade_end - 0.01);
+
+        assert!(
+            nearly_gone < full,
+            "{kind} should be almost gone by the end of the fade"
+        );
+        assert!(
+            nearly_gone * 4 < full,
+            "{kind} should have faded substantially by {fade_end} ({nearly_gone} vs {full})"
+        );
+
+        // A short timeout with no motion separates the fade from the exit.
+        for t in [fade_end, exit_start - 0.01] {
+            assert_eq!(
+                frame(&moving, t),
+                frame(&still, t),
+                "{kind} should be motionless during the timeout"
+            );
+        }
+
+        // The exit animation starts on time and runs its full duration on the
+        // undisplaced image.
+        for t in [
+            exit_start,
+            exit_start + 0.1,
+            exit_start + 0.4,
+            exit_start + 0.49,
+        ] {
+            assert_eq!(
+                frame(&moving, t),
+                frame(&still, t),
+                "{kind} should be cleared during the exit at t={t}"
+            );
+        }
+    }
 }
