@@ -434,6 +434,8 @@ pub struct MotionConfig {
     pub wavelength: Option<f32>,
     /// `lens`: lens radius as a fraction of the image's shorter side
     /// (default: `0.22`).
+    /// `wave`: clear-center radius as a fraction of the image's shorter side;
+    /// the wave only applies outside this circle (default: `0.0`, disabled).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub radius: Option<f32>,
     /// `lens`: magnification strength (default: `0.35`).
@@ -1297,7 +1299,7 @@ impl UserConfig {
 #   degrees = 2           # float rotation / wave and shimmer angle
 #   amplitude = 0.02      # wave displacement (fraction of shorter side)
 #   wavelength = 0.25     # wave length (fraction of shorter side)
-#   radius = 0.22         # lens radius (fraction of shorter side)
+#   radius = 0.22         # lens radius / wave clear-center radius (fraction of shorter side)
 #   magnification = 0.35  # lens magnification
 #   width = 0.2           # shimmer band width (fraction of diagonal)
 #
@@ -1720,9 +1722,22 @@ fn resolve_motion(config: Option<&MotionConfig>, label: &str) -> Result<Resolved
     if !wavelength.is_finite() || !(0.01..=4.0).contains(&wavelength) {
         bail!("{label}: wavelength must be between 0.01 and 4");
     }
-    let radius = config.and_then(|c| c.radius).unwrap_or(0.22);
-    if !radius.is_finite() || !(0.01..=0.5).contains(&radius) {
-        bail!("{label}: radius must be between 0.01 and 0.5");
+    let default_radius = match kind {
+        MotionKind::Wave => 0.0,
+        _ => defaults.radius,
+    };
+    let radius = config.and_then(|c| c.radius).unwrap_or(default_radius);
+    let radius_range = if kind == MotionKind::Wave {
+        0.0..=1.0
+    } else {
+        0.01..=0.5
+    };
+    if !radius.is_finite() || !radius_range.contains(&radius) {
+        bail!(
+            "{label}: radius must be between {} and {}",
+            radius_range.start(),
+            radius_range.end()
+        );
     }
     let magnification = config.and_then(|c| c.magnification).unwrap_or(0.35);
     if !magnification.is_finite() || !(0.0..=2.0).contains(&magnification) {
@@ -2844,6 +2859,8 @@ mod tests {
         assert_eq!(wave.degrees, 0.0);
         assert_eq!(wave.amplitude, 0.02);
         assert_eq!(wave.wavelength, 0.25);
+        assert_eq!(wave.radius, 0.0);
+        assert_eq!(resolve("type = 'wave'\nradius = 0.6").unwrap().radius, 0.6);
         let lens = resolve("type = 'lens'").unwrap();
         assert_eq!(lens.radius, 0.22);
         assert_eq!(lens.magnification, 0.35);
@@ -2858,6 +2875,8 @@ mod tests {
             "type = 'float'\ndistance = 0.8",
             "type = 'wave'\namplitude = 0.5",
             "type = 'wave'\nwavelength = 0.0",
+            "type = 'wave'\nradius = -0.1",
+            "type = 'wave'\nradius = 1.1",
             "type = 'lens'\nradius = 0.7",
             "type = 'lens'\nmagnification = -0.1",
             "type = 'shimmer'\nwidth = 0.0",

@@ -118,6 +118,10 @@ fn wave_image(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option<RgbaI
     let (dir_x, dir_y) = (angle.cos(), angle.sin());
     let phase = (t * motion.speed * TAU + seed_phase(motion.seed) as f64).rem_euclid(TAU) as f32;
     let wave_number = std::f32::consts::TAU / wavelength;
+    let clear_radius = motion.radius * shorter;
+    let feather = (clear_radius * 0.25).max(1.0);
+    let centre_x = width as f32 * 0.5;
+    let centre_y = height as f32 * 0.5;
     let raw = base.as_raw();
     let mut output = RgbaImage::new(width as u32, height as u32);
 
@@ -129,8 +133,22 @@ fn wave_image(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option<RgbaI
             let py = y as f32 + 0.5;
             for x in 0..width {
                 let px = x as f32 + 0.5;
+                let attenuation = if clear_radius > 0.0 {
+                    let dx = px - centre_x;
+                    let dy = py - centre_y;
+                    let distance = (dx * dx + dy * dy).sqrt();
+                    if distance <= clear_radius {
+                        let source = (y * width + x) * 4;
+                        row[x * 4..x * 4 + 4].copy_from_slice(&raw[source..source + 4]);
+                        continue;
+                    }
+                    let edge = ((distance - clear_radius) / feather).clamp(0.0, 1.0);
+                    edge * edge * (3.0 - 2.0 * edge)
+                } else {
+                    1.0
+                };
                 let along = px * dir_x + py * dir_y;
-                let shift = (along * wave_number - phase).sin() * amplitude;
+                let shift = (along * wave_number - phase).sin() * amplitude * attenuation;
                 let sample =
                     sample_bilinear(raw, width, height, px + dir_x * shift, py + dir_y * shift);
                 row[x * 4..x * 4 + 4].copy_from_slice(&sample);
@@ -354,6 +372,48 @@ mod tests {
         other.amplitude = 0.0;
         assert!(apply_pixels(&base, &other, 0.0).is_none());
         assert!(apply_pixels(&base, &motion(MotionKind::None), 0.0).is_none());
+    }
+
+    #[test]
+    fn wave_radius_leaves_the_center_clear_and_animates_outside() {
+        let base = patterned(80, 60);
+        let mut wave = motion(MotionKind::Wave);
+        wave.radius = 0.4;
+        let masked = apply_pixels(&base, &wave, 0.0).unwrap();
+        assert_eq!(masked.dimensions(), base.dimensions());
+
+        let shorter = 60.0_f32;
+        let radius = wave.radius * shorter;
+        let (centre_x, centre_y) = (40.0_f32, 30.0_f32);
+        let mut moved_outside = false;
+        for y in 0..base.height() {
+            for x in 0..base.width() {
+                let dx = x as f32 + 0.5 - centre_x;
+                let dy = y as f32 + 0.5 - centre_y;
+                let inside = dx * dx + dy * dy <= radius * radius;
+                let original = base.get_pixel(x, y);
+                let result = masked.get_pixel(x, y);
+                if inside {
+                    assert_eq!(result, original, "pixel ({x}, {y}) inside radius moved");
+                } else if result != original {
+                    moved_outside = true;
+                }
+            }
+        }
+        assert!(
+            moved_outside,
+            "wave should still move pixels outside radius"
+        );
+
+        let mut wider = wave;
+        wider.radius = 0.8;
+        assert_ne!(masked, apply_pixels(&base, &wider, 0.0).unwrap());
+
+        let mut disabled = wave;
+        disabled.radius = 0.0;
+        let full = apply_pixels(&base, &disabled, 0.0).unwrap();
+        assert!(full.pixels().zip(base.pixels()).any(|(a, b)| a != b));
+        assert_ne!(full, masked);
     }
 
     #[test]

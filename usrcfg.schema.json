@@ -763,7 +763,7 @@
           "format": "float"
         },
         "radius": {
-          "description": "`lens`: lens radius as a fraction of the image's shorter side\n(default: `0.22`).",
+          "description": "`lens`: lens radius as a fraction of the image's shorter side\n(default: `0.22`).\n`wave`: clear-center radius as a fraction of the image's shorter side;\nthe wave only applies outside this circle (default: `0.0`, disabled).",
           "type": [
             "number",
             "null"

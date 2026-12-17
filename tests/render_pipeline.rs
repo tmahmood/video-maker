@@ -976,7 +976,7 @@ fn continuous_motion_animates_displayed_images_independently_of_entry_exit() {
 }
 
 #[test]
-fn continuous_motion_fades_out_then_pauses_before_the_unchanged_exit() {
+fn continuous_motion_freezes_current_state_when_exit_starts() {
     let dir = tempfile::tempdir().unwrap();
     let pattern = RgbaImage::from_fn(80, 60, |x, y| {
         Rgba([
@@ -988,15 +988,16 @@ fn continuous_motion_fades_out_then_pauses_before_the_unchanged_exit() {
     });
     pattern.save(dir.path().join("a.png")).unwrap();
     let usrcfg_path = dir.path().join("usrcfg.toml");
-    let make_config = |motion: &str| {
+    let make_config = |motion: &str, exit: &str| {
         std::fs::write(
             &usrcfg_path,
             format!(
-                r#"
+                r##"
                 [output]
                 path = "out.mp4"
                 width = 80
                 height = 60
+                background = "#000000"
                 {motion}
                 [[images]]
                 path = "a.png"
@@ -1005,82 +1006,170 @@ fn continuous_motion_fades_out_then_pauses_before_the_unchanged_exit() {
                 [images.entry]
                 type = "none"
                 [images.exit]
-                type = "fade"
-                duration = 0.5
-            "#
+                {exit}
+            "##
             ),
         )
         .unwrap();
         animation_builder::UserConfig::load(&usrcfg_path).unwrap()
     };
     let engine = Engine::with_defaults();
-    let still = make_config("");
+    let still_fade = make_config("", "type = \"fade\"\nduration = 0.5\neasing = \"linear\"");
     let frame = |config: &animation_builder::UserConfig, t: f64| {
         engine.preview_frame(config, &usrcfg_path, 0, t).unwrap()
     };
-    let difference = |a: &RgbaImage, b: &RgbaImage| -> u64 {
-        a.as_raw()
-            .iter()
-            .zip(b.as_raw())
-            .map(|(a, b)| u64::from(a.abs_diff(*b)))
-            .sum()
+    let scaled = |image: &RgbaImage, weight: f32| {
+        RgbaImage::from_fn(image.width(), image.height(), |x, y| {
+            let pixel = image.get_pixel(x, y);
+            let channel = |index: usize| {
+                (f32::from(pixel.0[index]) * weight)
+                    .round()
+                    .clamp(0.0, 255.0) as u8
+            };
+            Rgba([channel(0), channel(1), channel(2), pixel.0[3]])
+        })
     };
 
     let exit_start = 2.0 - 0.5;
-    let timeout = animation_builder::render::EXIT_ANIMATION_TIMEOUT_SECONDS;
-    let fade = animation_builder::render::MOTION_FADE_OUT_SECONDS;
-    let fade_end = exit_start - timeout;
-    let fade_start = fade_end - fade;
-    let still_hold = frame(&still, fade_end);
-
-    // The exit animation keeps its configured timing and duration.
-    assert_eq!(frame(&still, exit_start), still_hold);
-    assert_ne!(frame(&still, exit_start + 0.4), still_hold);
+    let probe = exit_start + 0.25;
+    let background = Rgba([0, 0, 0, 255]);
+    assert!(frame(&still_fade, exit_start)
+        .pixels()
+        .any(|pixel| *pixel != background));
+    assert_eq!(
+        frame(&still_fade, probe),
+        scaled(&frame(&still_fade, exit_start), 0.5)
+    );
+    assert!(frame(&still_fade, 2.0)
+        .pixels()
+        .all(|pixel| *pixel == background));
 
     for kind in ["ken-burns", "float", "wave", "lens", "shimmer"] {
-        let moving = make_config(&format!(
-            "[motion]\ntype = \"{kind}\"\nseed = 4\nspeed = 0.5"
-        ));
-        let diff_at = |t| difference(&frame(&moving, t), &frame(&still, t));
-
-        let full = diff_at(fade_start - 0.05);
-        assert!(full > 0, "{kind} should move at full strength");
-        // Motion eases away gradually rather than disappearing at once.
-        let midway = diff_at(fade_start + fade * 0.5);
-        assert!(midway > 0, "{kind} should still be fading mid-way");
-        let nearly_gone = diff_at(fade_end - 0.01);
-
-        assert!(
-            nearly_gone < full,
-            "{kind} should be almost gone by the end of the fade"
+        let motion = format!("[motion]\ntype = \"{kind}\"\nseed = 11\nspeed = 0.5");
+        let moving = make_config(
+            &motion,
+            "type = \"fade\"\nduration = 0.5\neasing = \"linear\"",
         );
-        assert!(
-            nearly_gone * 4 < full,
-            "{kind} should have faded substantially by {fade_end} ({nearly_gone} vs {full})"
+        let always = make_config(&motion, "type = \"none\"");
+
+        // Motion is fully active before the exit window.
+        assert_eq!(
+            frame(&moving, exit_start - 0.25),
+            frame(&always, exit_start - 0.25),
+            "{kind} should keep moving until the exit starts"
+        );
+        assert_ne!(
+            frame(&moving, exit_start - 0.25),
+            frame(&still_fade, exit_start - 0.25),
+            "{kind} should differ from the static image before the exit"
         );
 
-        // A short timeout with no motion separates the fade from the exit.
-        for t in [fade_end, exit_start - 0.01] {
-            assert_eq!(
-                frame(&moving, t),
-                frame(&still, t),
-                "{kind} should be motionless during the timeout"
-            );
-        }
+        // At the exit start the current moving frame becomes the exit image
+        // instead of resetting to the static image.
+        let frozen = frame(&always, exit_start);
+        assert_eq!(
+            frame(&moving, exit_start),
+            frozen,
+            "{kind} should start the exit from its current motion state"
+        );
+        assert_ne!(
+            frame(&moving, exit_start),
+            frame(&still_fade, exit_start),
+            "{kind} must not reset to the static image at the exit start"
+        );
 
-        // The exit animation starts on time and runs its full duration on the
-        // undisplaced image.
-        for t in [
-            exit_start,
-            exit_start + 0.1,
-            exit_start + 0.4,
-            exit_start + 0.49,
-        ] {
+        // The motion is frozen during the exit while the exit animation is
+        // applied on top. For a linear fade at the halfway point this is the
+        // frozen frame at half brightness.
+        let expected = scaled(&frozen, 0.5);
+        let actual = frame(&moving, probe);
+        let close = actual.pixels().zip(expected.pixels()).all(|(a, b)| {
+            a.0[..3]
+                .iter()
+                .zip(&b.0[..3])
+                .all(|(a, b)| a.abs_diff(*b) <= 2)
+        });
+        assert!(
+            close,
+            "{kind} should apply the exit fade on the frozen current state"
+        );
+        let continued = scaled(&frame(&always, probe), 0.5);
+        assert_ne!(
+            actual, continued,
+            "{kind} motion must be frozen during the exit, not still running"
+        );
+        assert!(frame(&moving, 2.0)
+            .pixels()
+            .all(|pixel| *pixel == background));
+    }
+}
+
+#[test]
+fn wave_motion_radius_keeps_center_clear_and_animates_outside() {
+    let dir = tempfile::tempdir().unwrap();
+    let pattern = RgbaImage::from_fn(80, 60, |x, y| {
+        Rgba([
+            (x * 7 % 256) as u8,
+            (y * 5 % 256) as u8,
+            ((x + y) * 3 % 256) as u8,
+            255,
+        ])
+    });
+    pattern.save(dir.path().join("a.png")).unwrap();
+    let usrcfg_path = dir.path().join("usrcfg.toml");
+    let render = |motion: &str| {
+        std::fs::write(
+            &usrcfg_path,
+            format!(
+                r##"
+                [output]
+                path = "out.mp4"
+                width = 80
+                height = 60
+                background = "#000000"
+                [motion]
+                {motion}
+                [[images]]
+                path = "a.png"
+                duration = 2.0
+                fit = "stretch"
+                [images.entry]
+                type = "none"
+                [images.exit]
+                type = "none"
+            "##
+            ),
+        )
+        .unwrap();
+        let config = animation_builder::UserConfig::load(&usrcfg_path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &usrcfg_path, 0, 0.5)
+            .unwrap()
+    };
+
+    let still = render("type = \"none\"");
+    let wave = "type = \"wave\"\nspeed = 0.0\nseed = 3\namplitude = 0.08\nwavelength = 0.25";
+    let radius = 0.4_f32;
+    let masked = render(&format!("{wave}\nradius = {radius}"));
+    let full = render(&format!("{wave}\nradius = 0.0"));
+
+    let (centre_x, centre_y) = (40.0_f32, 30.0_f32);
+    let clear_radius = radius * 60.0;
+    let mut moved_outside = false;
+    for (x, y, pixel) in masked.enumerate_pixels() {
+        let dx = x as f32 + 0.5 - centre_x;
+        let dy = y as f32 + 0.5 - centre_y;
+        if dx * dx + dy * dy <= clear_radius * clear_radius {
             assert_eq!(
-                frame(&moving, t),
-                frame(&still, t),
-                "{kind} should be cleared during the exit at t={t}"
+                pixel,
+                still.get_pixel(x, y),
+                "pixel ({x}, {y}) inside wave radius should be untouched"
             );
+        } else if *pixel != *still.get_pixel(x, y) {
+            moved_outside = true;
         }
     }
+    assert!(moved_outside, "wave should animate pixels outside radius");
+    assert_ne!(masked, full);
+    assert!(full.pixels().zip(still.pixels()).any(|(a, b)| a != b));
 }

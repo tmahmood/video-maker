@@ -788,7 +788,8 @@ function motionEditor(getMotion, setMotion, allowInherit) {
     wave: motionBox('wave', 'Wave',
       field('Amplitude', numberControl(current().amplitude, (value) => set('amplitude', value), { min: '0', max: '0.25', step: '0.005', placeholder: '0.02' })),
       field('Wavelength', numberControl(current().wavelength, (value) => set('wavelength', value), { min: '0.01', max: '4', step: '0.01', placeholder: '0.25' })),
-      field('Angle (°)', numberControl(current().degrees, (value) => set('degrees', value), { min: '-360', max: '360', step: '1', placeholder: '0' }))
+      field('Angle (°)', numberControl(current().degrees, (value) => set('degrees', value), { min: '-360', max: '360', step: '1', placeholder: '0' })),
+      field('Clear radius', numberControl(current().radius, (value) => set('radius', value), { min: '0', max: '1', step: '0.01', placeholder: '0' }))
     ),
     lens: motionBox('lens', 'Lens',
       field('Radius', numberControl(current().radius, (value) => set('radius', value), { min: '0.01', max: '0.5', step: '0.01', placeholder: '0.22' })),

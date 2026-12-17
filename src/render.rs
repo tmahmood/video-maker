@@ -379,59 +379,26 @@ fn exit_is_running(image: &ResolvedImage, t: f64, duration: f64) -> bool {
     image.exit.is_active() && t >= duration - image.exit.duration
 }
 
-/// Seconds over which continuous motion eases back to the static image before
-/// an exit animation starts.
-pub const MOTION_FADE_OUT_SECONDS: f64 = 0.35;
-
-/// Short pause between the end of the motion fade-out and the start of the
-/// exit animation. The exit animation keeps its configured duration and start
-/// time; this gap is taken from the end of the motion phase instead.
-pub const EXIT_ANIMATION_TIMEOUT_SECONDS: f64 = 0.15;
-
 /// Sample continuous motion for a frame.
 ///
-/// When the image has an exit animation, motion fades smoothly to identity
-/// before the exit starts, followed by a short timeout with no motion so the
-/// exit transform/reveal is not obscured by a moving, distorted or shifted
-/// image. The exit animation itself keeps its normal timing and duration.
+/// Continuous motion runs normally until the exit animation starts. From that
+/// point the motion state is frozen at its value at the exit start and used as
+/// the exit image; the exit animation is applied on top of that frozen state.
+/// This avoids both a jump back to the static image and the exit animation
+/// being masked by motion continuing underneath it.
 fn motion_for_frame<'a>(image: &'a ResolvedImage, t: f64, duration: f64) -> Option<MotionAt<'a>> {
     if !image.motion.is_active() {
         return None;
     }
-    if !image.exit.is_active() {
-        return Some(MotionAt {
-            motion: &image.motion,
-            t,
-            duration,
-            envelope: 1.0,
-        });
-    }
-
-    let exit_start = (duration - image.exit.duration).max(0.0);
-    // Very short slots share the pre-exit time between the timeout and the
-    // fade instead of letting the timeout consume the whole motion phase.
-    let timeout = EXIT_ANIMATION_TIMEOUT_SECONDS.min(exit_start * 0.5);
-    let fade = MOTION_FADE_OUT_SECONDS.min((exit_start - timeout).max(0.0));
-    let fade_end = exit_start - timeout;
-    if t >= fade_end {
-        return None;
-    }
-    let fade_start = fade_end - fade;
-    let envelope = if fade <= f64::EPSILON || t <= fade_start {
-        1.0
+    let sample_t = if exit_is_running(image, t, duration) {
+        (duration - image.exit.duration).max(0.0)
     } else {
-        let progress = ((t - fade_start) / fade).clamp(0.0, 1.0);
-        let eased = progress * progress * (3.0 - 2.0 * progress);
-        1.0 - eased
+        t
     };
-    if envelope <= 1e-6 {
-        return None;
-    }
     Some(MotionAt {
         motion: &image.motion,
-        t,
+        t: sample_t,
         duration,
-        envelope: envelope as f32,
     })
 }
 
@@ -546,10 +513,9 @@ pub fn render_frame(
 #[derive(Debug, Clone, Copy)]
 struct MotionAt<'a> {
     motion: &'a ResolvedMotion,
+    /// Motion sample time. Frozen at the exit start while the exit runs.
     t: f64,
     duration: f64,
-    /// Strength multiplier, used to ease motion to identity before an exit.
-    envelope: f32,
 }
 
 /// Render one frame of the timeline onto `canvas`.
@@ -592,11 +558,7 @@ fn render_frame_with_motion(
         return;
     }
 
-    let sampled_motion = motion.map(|sample| {
-        let mut effective = *sample.motion;
-        effective.strength *= sample.envelope;
-        (effective, sample.t, sample.duration)
-    });
+    let sampled_motion = motion.map(|sample| (*sample.motion, sample.t, sample.duration));
     let motion_pixels =
         sampled_motion.and_then(|(motion, t, _)| motion::apply_pixels(base, &motion, t));
     let base = motion_pixels.as_ref().unwrap_or(base);

@@ -464,7 +464,8 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
 
 ### CR-025 — Clear motion before the exit animation
 
-- **Status:** in progress (`feature/live-motion`; implementation verified, merge pending authorization).
+- **Status:** superseded by CR-029 (`feature/exit-current-state`); the current
+  moving frame is now frozen as the exit image instead of clearing motion.
 - **Request:** clear the continuous motion before the exit animation runs so
   the exit animation is not lost under the moving/distorted image.
 - **Design:**
@@ -487,8 +488,8 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
 
 ### CR-026 — Fade motion out before a timeout and exit
 
-- **Status:** implementation verified on `feature/live-motion`; merge pending
-  authorization.
+- **Status:** superseded by CR-029 (`feature/exit-current-state`); the fade-out
+  and pre-exit timeout were replaced by freezing the current motion state.
 - **Request:** motion animation should fade away instead of ending abruptly.
   Add a small timeout before the exit animation starts, without changing the
   actual exit animation time.
@@ -595,6 +596,72 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
   exit, sub-animation modes, monotonic masks, endpoints, seeds and option
   effects; integration tests preview both transitions as entries and exits with
   mixed visible/hidden halfway frames.
+
+### CR-029 — Freeze current motion state as the exit image
+
+- **Status:** implementation verified on `feature/exit-current-state`; merge
+  pending authorization.
+- **Request:** when starting an exit animation, instead of resetting to the
+  static image, use the current state as the exit image and apply the exit
+  animation on that.
+- **Design:**
+  - Continuous motion runs normally through entry and the hold.
+  - Once the exit window opens (`t >= duration - exit.duration` with an active
+    exit), the motion is sampled at the exit-start time and frozen. That frame
+    becomes the exit image; the exit animation transform/reveal/opacity is
+    applied on top of it.
+  - Exit timing and duration are unchanged, and the behavior applies to all
+    motion kinds, previews, the main render loop and crossfade frames.
+- **Implementation:**
+  - `render::motion_for_frame` freezes its motion sample time at
+    `duration - exit.duration` while `exit_is_running`; the previous fade
+    envelope and pre-exit timeout were removed, along with
+    `MOTION_FADE_OUT_SECONDS` and `EXIT_ANIMATION_TIMEOUT_SECONDS`.
+  - `render::MotionAt` no longer carries an envelope and
+    `render_frame_with_motion` uses the sampled motion directly.
+  - README motion behavior and pipeline notes updated.
+- **Tasks:**
+  - [x] Freeze motion at the exit start instead of clearing/fading it.
+  - [x] Apply exit animations on top of the frozen state.
+  - [x] Update documentation and `PLAN.md`.
+  - [x] Replace the motion-exit integration test.
+- **Verification:** 101 unit tests, 19 integration tests, 3 schema tests and 1
+  doctest pass. The integration test checks every motion kind (`ken-burns`,
+  `float`, `wave`, `lens`, `shimmer`) remains fully active before the exit,
+  equals the motion frame at the exit start from the first exit frame onward,
+  differs from the static image at the exit start, applies a linear exit fade
+  on the frozen frame at the halfway point (within rounding tolerance), differs
+  from continued motion underneath the exit, and reaches the background at the
+  end of the exit.
+
+### CR-030 — Wave motion clear-center radius
+
+- **Status:** implementation verified on `feature/wave-motion-radius`; merge
+  pending authorization.
+- **Request:** on wave motion, add another parameter `radius`, which only
+  applies the animation outside that area.
+- **Design:**
+  - Reuse the shared motion `radius` key for `wave`: it is a clear-center
+    radius as a fraction of the image's shorter side, centered on the image.
+    Pixels inside the circle are left untouched; the wave applies outside with
+    a soft falloff at the boundary.
+  - `wave` defaults `radius` to `0.0` (disabled, preserving existing behavior)
+    and accepts `0.0 ..= 1.0`; `lens` keeps its `0.01 ..= 0.5` range and
+    `0.22` default.
+- **Implementation:**
+  - `src/motion.rs` attenuates wave displacement outside the radius and copies
+    pixels inside it directly.
+  - `src/config.rs` adds kind-specific default/validation and updated `radius`
+    docs/init hints; `src/web/index.html` adds a Clear radius field to the
+    Wave editor.
+  - README and `usrcfg.schema.json` updated.
+- **Verification:** 102 unit tests, 20 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`) and
+  web JS syntax checks pass. Unit/config tests cover defaults, overrides,
+  range validation, untouched-center behavior, outside animation, wider radius
+  differences and `radius = 0.0` disabling the clear area. The integration test
+  renders a preview and checks all pixels inside the radius match the still
+  image while outside pixels animate.
 
 ## Known follow-ups / ideas
 

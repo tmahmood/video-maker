@@ -196,6 +196,7 @@ mode = "pulse"
 type = "wave"
 amplitude = 0.02
 wavelength = 0.25
+radius = 0.3               # leave the centre circle untouched
 
 [images.effects]
 brightness = 0.05           # -1.0 .. 1.0
@@ -427,7 +428,9 @@ The motion kinds are:
 - `ken-burns` — slowly zooms in and pans across the frame for the whole slot;
 - `float` — gently drifts in a looping path, sways in rotation and breathes in
   scale;
-- `wave` — a travelling sinusoidal ripple distorts the image as it passes;
+- `wave` — a travelling sinusoidal ripple distorts the image as it passes.
+  `radius` leaves a circular centre area untouched and only applies the wave
+  outside it, with a soft falloff at the edge;
 - `lens` — a circular magnifying glass with a soft glass rim sweeps around the
   image;
 - `shimmer` — a soft diagonal highlight band periodically sweeps across the
@@ -446,20 +449,20 @@ The motion kinds are:
 | `scale` | `float` breathing scale amplitude (`0.0 ..= 0.5`) | `0.03` |
 | `amplitude` | `wave` displacement as a fraction of the shorter image side (`0.0 ..= 0.25`) | `0.02` |
 | `wavelength` | `wave` wavelength as a fraction of the shorter image side (`0.01 ..= 4.0`) | `0.25` |
-| `radius` | `lens` radius as a fraction of the shorter image side (`0.01 ..= 0.5`) | `0.22` |
+| `radius` | `lens` radius / `wave` clear-center radius as fractions of the shorter image side (`0.01 ..= 0.5` for `lens`, `0.0 ..= 1.0` for `wave`; `wave` only animates outside this circle, `0` disables the clear area) | `0.22` / `0` |
 | `magnification` | `lens` magnification strength (`0.0 ..= 2.0`) | `0.35` |
 | `width` | `shimmer` band width as a fraction of the image diagonal (`0.01 ..= 2.0`) | `0.2` |
 
 Static effects (`[images.effects]`, `[effects]`) still run once when the image
 is prepared; continuous motion is applied after them, every frame. Geometric
 motions (`ken-burns`, `float`) are composed with the entry transform, and a
-moving image stays alive through the hold between entry and exit. Before the
-exit animation starts, continuous motion eases away to the static image over
-0.35 seconds, followed by a short 0.15 second pause with no motion. The exit
-animation then starts at its configured time and keeps its full duration, so
-the exit transform or reveal runs on the undisplaced image and is not obscured
-by motion. A `contain`-fitted image moves and distorts inside its letterboxed
-area; motion does not fill the letterbox.
+moving image stays alive through the hold between entry and exit. When the
+exit animation starts, the current moving image is frozen and used as the exit
+image; the exit transform or reveal is applied on top of that frozen state, so
+there is no jump back to the static image and no motion continuing underneath
+the exit. The exit animation keeps its configured start time and full duration.
+A `contain`-fitted image moves and distorts inside its letterboxed area; motion
+does not fill the letterbox.
 
 ### `[transition]` — crossfade between slots
 
@@ -713,10 +716,10 @@ no temporary frame files are created.
    [`simple-easing`](https://crates.io/crates/simple-easing) function, and
    evaluate the continuous motion (resampling or shading the image for `wave`,
    `lens` and `shimmer`, or adding a transform for `ken-burns` and `float`).
-   Motion fades out to the static image and pauses briefly before an exit
-   animation starts, without changing the exit's own timing or duration.
-   During a crossfade, both adjacent slots are rendered and their canvases are
-   blended.
+   When an exit animation starts, the current motion state is frozen and used
+   as the exit image, with the exit animation applied on top, without changing
+   the exit's own timing or duration. During a crossfade, both adjacent slots
+   are rendered and their canvases are blended.
 4. Apply motion, scale/rotation/translation/opacity, animated masks
    (circular-sweep, liquid-streaks and liquid-drops) and alpha-composite the
    image over the next image (fitted with `cover`) while its exit animation
