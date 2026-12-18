@@ -284,15 +284,6 @@
     </details>
 
     <div class="card">
-      <h2>Templates</h2>
-      <p class="muted" style="margin:8px 0 0">Define an image and its default transition settings once, then add multiple transitions that reuse it with their own entry, exit or motion overrides.</p>
-      <div class="actions" style="margin:10px 0 0">
-        <button id="add-template" class="ghost small">+ New template</button>
-      </div>
-      <div id="templates"></div>
-    </div>
-
-    <div class="card">
       <h2>Images</h2>
       <label class="drop" id="drop">
         + Add images
@@ -663,7 +654,6 @@ function renderEditor() {
   renderWatermark();
   renderGlobalEffects();
   renderGlobalMotion();
-  renderTemplates();
   renderImages();
   updateVideo(session.video_url);
   setStatus($('#status'), '');
@@ -881,199 +871,6 @@ function effectsEditor(getEffects, setEffects) {
   return container;
 }
 
-function effectiveImagePath(image) {
-  if (image.path) return image.path;
-  const template = image.template ? config.templates?.[image.template] : null;
-  return template?.path || '';
-}
-
-function availableImagePaths() {
-  const paths = [];
-  const add = (path) => {
-    if (path && !paths.includes(path)) paths.push(path);
-  };
-  for (const image of config.images || []) add(effectiveImagePath(image));
-  for (const template of Object.values(config.templates || {})) add(template.path);
-  return paths;
-}
-
-function effectiveImageSettings(image) {
-  const template = image.template ? config.templates?.[image.template] : null;
-  const result = {};
-  const keys = ['duration', 'fit', 'entry', 'exit', 'sub_animations', 'effects', 'motion'];
-  if (template) {
-    if (template.path !== undefined) result.path = template.path;
-    for (const key of keys) {
-      if (template[key] !== undefined) result[key] = structuredClone(template[key]);
-    }
-  }
-  if (image.path !== undefined) result.path = image.path;
-  for (const key of keys) {
-    if (image[key] === undefined) continue;
-    if (key === 'sub_animations' && Array.isArray(image[key]) && image[key].length === 0 && template?.sub_animations?.length) continue;
-    result[key] = structuredClone(image[key]);
-  }
-  return result;
-}
-
-function nextTemplateName() {
-  let index = 1;
-  let name = '';
-  do {
-    name = `template-${index}`;
-    index += 1;
-  } while (config.templates?.[name]);
-  return name;
-}
-
-function renderTemplates() {
-  const container = $('#templates');
-  container.replaceChildren();
-  const entries = Object.entries(config.templates || {});
-  $('#add-template').disabled = availableImagePaths().length === 0;
-  if (!entries.length) {
-    container.append(h('div', { class: 'empty', text: 'No templates yet. Create one from an uploaded image, or press “Template” on an image card.' }));
-    return;
-  }
-  const rerender = () => { renderTemplates(); renderImages(); };
-  for (const [name, template] of entries) {
-    container.append(templateCard(name, template, rerender));
-  }
-}
-
-function templateCard(name, template, rerender) {
-  const fileName = String(template.path || '').split('/').pop();
-  const card = h('div', { class: 'subcard', style: 'margin-bottom:12px' });
-
-  card.append(h('div', { class: 'image-head' },
-    fileName ? h('img', { class: 'thumb', src: `/api/sessions/${session.id}/files/${encodeURIComponent(fileName)}`, alt: '' }) : null,
-    h('div', { class: 'image-title' },
-      h('strong', { text: `Template: ${name}` }),
-      h('span', { class: 'muted', text: fileName || 'No image selected' })
-    ),
-    h('div', { class: 'icon-actions' },
-      h('button', {
-        class: 'ghost small',
-        title: 'Add another transition using this template',
-        text: '+ Transition',
-        onclick: () => {
-          config.images ||= [];
-          config.images.push({ template: name });
-          renderImages();
-          setStatus($('#status'), `Added a transition using template “${name}”.`, 'ok');
-        }
-      }),
-      h('button', {
-        class: 'ghost danger small',
-        title: 'Remove template',
-        text: '✕',
-        onclick: () => removeTemplate(name)
-      })
-    )
-  ));
-
-  const paths = availableImagePaths();
-  if (template.path && !paths.includes(template.path)) paths.push(template.path);
-  const pathOptions = paths.map((path) => ({ value: path, label: path.split('/').pop() || path }));
-  card.append(h('div', { class: 'grid', style: 'margin-top:12px' },
-    field('Template name', h('input', {
-      type: 'text',
-      value: name,
-      autocomplete: 'off',
-      onchange: (event) => renameTemplate(name, event.target.value)
-    })),
-    field('Image', pathOptions.length
-      ? selectControl(pathOptions, template.path ?? null, (value) => {
-          if (value === null) return;
-          template.path = value;
-          rerender();
-        })
-      : h('input', { type: 'text', value: template.path ?? '', disabled: true, placeholder: 'Upload an image first' }))
-  ));
-  card.append(imageSettingsEditor(template, rerender));
-  return card;
-}
-
-function addTemplate() {
-  if (!availableImagePaths().length) {
-    setStatus($('#status'), 'Upload an image before creating a template.', 'error');
-    return;
-  }
-  config.templates ||= {};
-  const name = nextTemplateName();
-  config.templates[name] = { path: availableImagePaths()[0] };
-  renderTemplates();
-  renderImages();
-  setStatus($('#status'), `Created template “${name}”.`, 'ok');
-}
-
-function renameTemplate(oldName, rawName) {
-  const name = String(rawName || '').trim();
-  if (!name || name === oldName) {
-    renderTemplates();
-    return;
-  }
-  if (config.templates?.[name]) {
-    alert(`A template named “${name}” already exists.`);
-    renderTemplates();
-    return;
-  }
-  const templates = {};
-  for (const [key, value] of Object.entries(config.templates || {})) {
-    templates[key === oldName ? name : key] = value;
-  }
-  config.templates = templates;
-  for (const image of config.images || []) {
-    if (image.template === oldName) image.template = name;
-  }
-  renderTemplates();
-  renderImages();
-}
-
-function removeTemplate(name) {
-  if (!confirm(`Remove template “${name}”? Transitions using it will keep its settings.`)) return;
-  const template = config.templates?.[name];
-  if (!template) return;
-  for (const image of config.images || []) {
-    if (image.template !== name) continue;
-    const materialized = effectiveImageSettings(image);
-    delete image.template;
-    for (const key of ['path', 'duration', 'fit', 'entry', 'exit', 'sub_animations', 'effects', 'motion']) {
-      if (materialized[key] === undefined) delete image[key];
-      else image[key] = structuredClone(materialized[key]);
-    }
-  }
-  delete config.templates[name];
-  renderTemplates();
-  renderImages();
-  setStatus($('#status'), `Removed template “${name}”.`, 'ok');
-}
-
-function saveImageAsTemplate(image) {
-  const path = effectiveImagePath(image);
-  if (!path) {
-    setStatus($('#status'), 'Upload an image before saving a template.', 'error');
-    return;
-  }
-  const suggested = nextTemplateName();
-  const entered = prompt('Template name', suggested);
-  if (entered === null) return;
-  const name = entered.trim();
-  if (!name) {
-    alert('Template name cannot be empty.');
-    return;
-  }
-  if (config.templates?.[name]) {
-    alert(`A template named “${name}” already exists.`);
-    return;
-  }
-  config.templates ||= {};
-  config.templates[name] = effectiveImageSettings(image);
-  renderTemplates();
-  renderImages();
-  setStatus($('#status'), `Saved template “${name}”.`, 'ok');
-}
-
 function renderImages() {
   const container = $('#images');
   container.replaceChildren();
@@ -1086,69 +883,40 @@ function renderImages() {
 }
 
 function imageCard(image, index) {
-  const fileName = String(effectiveImagePath(image)).split('/').pop();
+  const fileName = String(image.path || '').split('/').pop();
   const card = h('div', { class: 'card image-card' });
 
   card.append(h('div', { class: 'image-head' },
     h('img', { class: 'thumb', src: `/api/sessions/${session.id}/files/${encodeURIComponent(fileName)}`, alt: '' }),
     h('div', { class: 'image-title' },
       h('strong', { text: `Image ${index + 1}` }),
-      h('span', { class: 'muted', text: image.template ? `${fileName} · template ${image.template}` : fileName })
+      h('span', { class: 'muted', text: fileName })
     ),
     h('div', { class: 'icon-actions' },
-      h('button', { class: 'ghost small', title: 'Save this image as a reusable template', text: 'Template', onclick: () => saveImageAsTemplate(image) }),
       h('button', { class: 'ghost small', title: 'Move up', text: '↑', disabled: index === 0, onclick: () => moveImage(index, -1) }),
       h('button', { class: 'ghost small', title: 'Move down', text: '↓', disabled: index === config.images.length - 1, onclick: () => moveImage(index, 1) }),
       h('button', { class: 'ghost danger small', title: 'Remove image', text: '✕', onclick: () => removeImage(index) })
     )
   ));
 
-  const templateNames = Object.keys(config.templates || {});
-  if (templateNames.length) {
-    card.append(h('div', { class: 'grid', style: 'margin-top:12px' },
-      field('Template', selectControl(
-        [{ value: '', label: 'None' }, ...templateNames.map((name) => ({ value: name, label: name }))],
-        image.template ?? null,
-        (value) => {
-          const previous = image.template;
-          if (value) image.template = value;
-          else {
-            delete image.template;
-            if (!image.path && previous) image.path = config.templates?.[previous]?.path || '';
-          }
-          renderImages();
-        }
-      ))
-    ));
-  }
-  if (image.template) {
-    card.append(h('p', { class: 'muted', style: 'margin:8px 0 0', text: `Unset fields and sections inherit from template “${image.template}”; values set here override it.` }));
-  }
-
-  card.append(imageSettingsEditor(image, renderImages));
-  return card;
-}
-
-function imageSettingsEditor(image, rerender = renderImages) {
-  const container = h('div');
-  container.append(h('div', { class: 'grid', style: 'margin-top:12px' },
-    field('Duration (s)', numberControl(image.duration, (value) => bindNullable(image, 'duration', value), { min: '0.1', step: '0.1', placeholder: 'Default' })),
+  card.append(h('div', { class: 'grid', style: 'margin-top:12px' },
+    field('Duration (s)', numberControl(image.duration, (value) => bindNullable(image, 'duration', value), { min: '0.1', step: '0.1' })),
     field('Fit', selectControl(FITS, image.fit, (value) => bindNullable(image, 'fit', value)))
   ));
 
-  container.append(h('div', { class: 'anim-grid' },
+  card.append(h('div', { class: 'anim-grid' },
     animationEditor(image, 'entry', 'Entry'),
     animationEditor(image, 'exit', 'Exit')
   ));
 
-  container.append(details('Motion (while displayed)', motionEditor(
+  card.append(details('Motion (while displayed)', motionEditor(
     () => image.motion,
     (motion) => { image.motion = motion; },
     true
   )));
-  container.append(details('Image effects', effectsEditor(() => image.effects, (effects) => { image.effects = effects; })));
-  container.append(details(`Sub-animations (${(image.sub_animations || []).length})`, subAnimationEditor(image, rerender)));
-  return container;
+  card.append(details('Image effects', effectsEditor(() => image.effects, (effects) => { image.effects = effects; })));
+  card.append(details(`Sub-animations (${(image.sub_animations || []).length})`, subAnimationEditor(image)));
+  return card;
 }
 
 function animationEditor(image, key, title) {
@@ -1195,7 +963,7 @@ function animationEditor(image, key, title) {
   return box;
 }
 
-function subAnimationEditor(image, rerender = renderImages) {
+function subAnimationEditor(image) {
   const container = h('div');
   const subAnimations = image.sub_animations || [];
   subAnimations.forEach((sub, index) => {
@@ -1205,7 +973,7 @@ function subAnimationEditor(image, rerender = renderImages) {
       onclick: () => {
         subAnimations.splice(index, 1);
         image.sub_animations = subAnimations;
-        rerender();
+        renderImages();
       }
     });
     const sweep = sweepOptionsEditor(() => sub);
@@ -1240,7 +1008,7 @@ function subAnimationEditor(image, rerender = renderImages) {
     onclick: () => {
       image.sub_animations ||= [];
       image.sub_animations.push({ type: 'fade', start: 0.5, duration: 0.5, mode: 'pulse', easing: 'ease-in-out-cubic' });
-      rerender();
+      renderImages();
     }
   }));
   return container;
@@ -1388,7 +1156,6 @@ async function deleteSession() {
 }
 
 $('#new-session').addEventListener('click', createSession);
-$('#add-template').addEventListener('click', addTemplate);
 $('#back').addEventListener('click', showHome);
 $('#save').addEventListener('click', () => save());
 $('#render').addEventListener('click', renderVideo);

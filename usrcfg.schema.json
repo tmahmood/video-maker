@@ -48,13 +48,6 @@
       "$ref": "#/$defs/OutputConfig",
       "default": {}
     },
-    "templates": {
-      "description": "Reusable image templates, keyed by template name. Reference one from an\nimage with `template = \"name\"` to create multiple transitions from the\nsame image and default settings.",
-      "type": "object",
-      "additionalProperties": {
-        "$ref": "#/$defs/ImageTemplateConfig"
-      }
-    },
     "transition": {
       "description": "Transitions between image slots. See [`TransitionConfig`].",
       "$ref": "#/$defs/TransitionConfig"
@@ -697,114 +690,11 @@
           ]
         },
         "path": {
-          "description": "Image path. Relative paths are resolved against the usrcfg directory.\nRequired unless `template` is set.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "sub_animations": {
-          "description": "Additional animations timed from the start of this image.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/SubAnimationConfig"
-          }
-        },
-        "template": {
-          "description": "Name of a `[templates.<name>]` entry providing defaults for this image.\nAny value set on the image overrides the template's corresponding\nvalue; a top-level section replaces the template's section.",
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "allOf": [
-        {
-          "not": {
-            "required": [
-              "sub_animations",
-              "animations"
-            ]
-          }
-        }
-      ]
-    },
-    "ImageTemplateConfig": {
-      "description": "A reusable image definition. Templates are declared as\n`[templates.<name>]` tables and can be referenced by any number of\n`[[images]]` sections to create different transitions from the same image.",
-      "type": "object",
-      "properties": {
-        "animations": {
-          "description": "Additional animations timed from the start of each instantiated image.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/SubAnimationConfig"
-          }
-        },
-        "duration": {
-          "description": "How long the image is visible by default, in seconds.",
-          "type": [
-            "number",
-            "null"
-          ],
-          "format": "double"
-        },
-        "effects": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/EffectsConfig"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "entry": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AnimationConfig"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "exit": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AnimationConfig"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "fit": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Fit"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "motion": {
-          "description": "Continuous motion applied by default while an instantiated image is\ndisplayed. A per-image `[images.motion]` replaces it completely.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/MotionConfig"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "path": {
           "description": "Image path. Relative paths are resolved against the usrcfg directory.",
           "type": "string"
         },
         "sub_animations": {
-          "description": "Additional animations timed from the start of each instantiated image.",
+          "description": "Additional animations timed from the start of this image.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/SubAnimationConfig"

@@ -19,14 +19,7 @@ fn schema_covers_nested_config_and_animation_types() {
     let schema: serde_json::Value =
         serde_json::from_str(include_str!("../usrcfg.schema.json")).unwrap();
     assert!(schema["properties"]["images"].is_object());
-    assert!(schema["properties"]["templates"].is_object());
-    assert!(schema["$defs"]["ImageConfig"]["properties"]["path"].is_object());
-    assert!(schema["$defs"]["ImageConfig"]["properties"]["template"].is_object());
-    assert!(schema["$defs"]["ImageTemplateConfig"]["properties"]["path"].is_object());
-    assert!(schema["$defs"]["ImageTemplateConfig"]["properties"]["entry"].is_object());
-    assert!(schema["$defs"]["ImageTemplateConfig"]["properties"]["sub_animations"].is_object());
-    assert!(schema["$defs"]["ImageTemplateConfig"]["properties"]["motion"].is_object());
-    assert!(schema["$defs"]["ImageTemplateConfig"]["required"]
+    assert!(schema["$defs"]["ImageConfig"]["required"]
         .as_array()
         .unwrap()
         .iter()
@@ -83,11 +76,6 @@ fn schema_describes_serde_aliases() {
             "sub_animations",
             "animations",
         ),
-        (
-            &schema["$defs"]["ImageTemplateConfig"],
-            "sub_animations",
-            "animations",
-        ),
     ] {
         assert!(object["properties"][alias].is_object());
         assert_eq!(object["properties"][alias], object["properties"][canonical]);
@@ -103,10 +91,6 @@ fn schema_describes_serde_aliases() {
     assert!(toml::from_str::<UserConfig>("[effects]\n[global_effects]\n").is_err());
     assert!(toml::from_str::<UserConfig>(
         "[[images]]\npath = 'a.png'\nsub_animations = []\nanimations = []\n"
-    )
-    .is_err());
-    assert!(toml::from_str::<UserConfig>(
-        "[templates.hero]\npath = 'a.png'\nsub_animations = []\nanimations = []\n[[images]]\ntemplate = 'hero'\n"
     )
     .is_err());
 }

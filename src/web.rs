@@ -283,15 +283,9 @@ impl Session {
             .images
             .iter()
             .map(|image| {
-                let path = image.path.as_deref().or_else(|| {
-                    image
-                        .template
-                        .as_deref()
-                        .and_then(|name| self.config.templates.get(name))
-                        .map(|template| template.path.as_path())
-                });
-                let name = path
-                    .and_then(Path::file_name)
+                let name = image
+                    .path
+                    .file_name()
                     .and_then(|name| name.to_str())
                     .unwrap_or_default();
                 format!("/api/sessions/{}/files/{name}", self.id)
@@ -531,29 +525,12 @@ async fn delete_image(
     }
     let removed = session.config.images.remove(index);
     let directory = state.session_dir(&id)?;
-    if let Some(path) = removed.path.as_deref() {
-        remove_unused_image_file(&session.config, &directory, path);
+    if let Some(name) = removed.path.file_name() {
+        let _ = std::fs::remove_file(directory.join("images").join(name));
     }
     persist_session(&state, &mut session)?;
 
     Ok(Json(session.detail(&state)))
-}
-
-/// Delete an image file only when no remaining image or template references it.
-fn remove_unused_image_file(config: &UserConfig, directory: &Path, path: &Path) {
-    let still_used = config
-        .images
-        .iter()
-        .any(|image| image.path.as_deref() == Some(path))
-        || config
-            .templates
-            .values()
-            .any(|template| template.path == path);
-    if !still_used {
-        if let Some(name) = path.file_name() {
-            let _ = std::fs::remove_file(directory.join("images").join(name));
-        }
-    }
 }
 
 async fn serve_image(
@@ -737,7 +714,6 @@ fn default_config() -> UserConfig {
         transition: TransitionConfig::default(),
         motion: None,
         watermark: None,
-        templates: Default::default(),
         images: Vec::new(),
     }
 }
@@ -769,8 +745,7 @@ fn new_image_config(path: PathBuf, app: &AppConfig) -> ImageConfig {
     };
 
     ImageConfig {
-        path: Some(path),
-        template: None,
+        path,
         duration: Some(app.defaults.duration),
         fit: Some(app.defaults.fit),
         entry: Some(animation(app.defaults.entry)),
@@ -804,32 +779,9 @@ fn sanitize_config(config: &mut UserConfig, directory: &Path) -> Result<()> {
     }
     config.output.path = Some(PathBuf::from(output_name));
 
-    for (name, template) in config.templates.iter_mut() {
-        if name.trim().is_empty() {
-            bail!("template name must not be empty");
-        }
-        let file_name = template
-            .path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .filter(|name| !name.is_empty())
-            .ok_or_else(|| anyhow::anyhow!("template {name:?} has no image file name"))?
-            .to_owned();
-        let relative = PathBuf::from("images").join(&file_name);
-        if !directory.join(&relative).is_file() {
-            bail!("template {name:?} image ({file_name}) is missing");
-        }
-        template.path = relative;
-    }
-
     for (index, image) in config.images.iter_mut().enumerate() {
-        if image.path.is_none() && image.template.is_none() {
-            bail!("image #{} needs a path or template", index + 1);
-        }
-        let Some(path) = image.path.as_mut() else {
-            continue;
-        };
-        let name = path
+        let name = image
+            .path
             .file_name()
             .and_then(|name| name.to_str())
             .filter(|name| !name.is_empty())
@@ -839,7 +791,7 @@ fn sanitize_config(config: &mut UserConfig, directory: &Path) -> Result<()> {
         if !directory.join(&relative).is_file() {
             bail!("image #{} ({name}) is missing", index + 1);
         }
-        *path = relative;
+        image.path = relative;
     }
 
     if config
@@ -1166,10 +1118,7 @@ mod tests {
         ));
         sanitize_config(&mut config, &directory).unwrap();
         assert_eq!(config.output.path, Some(PathBuf::from("outside.mp4")));
-        assert_eq!(
-            config.images[0].path,
-            Some(PathBuf::from("images/photo.png"))
-        );
+        assert_eq!(config.images[0].path, PathBuf::from("images/photo.png"));
         assert_eq!(config.images[0].fit, Some(Fit::Contain));
 
         config.images.push(new_image_config(
@@ -1177,53 +1126,6 @@ mod tests {
             state.engine.app_config(),
         ));
         assert!(sanitize_config(&mut config, &directory).is_err());
-    }
-
-    #[test]
-    fn templates_are_sanitized_and_shared_image_files_are_retained() {
-        let (_directory, state) = test_state();
-        let id = "session789";
-        let directory = state.session_dir(id).unwrap();
-        std::fs::create_dir_all(directory.join("images")).unwrap();
-        std::fs::write(directory.join("images").join("photo.png"), b"x").unwrap();
-
-        let mut config = default_config();
-        config.templates.insert(
-            "hero".to_owned(),
-            crate::config::ImageTemplateConfig {
-                path: PathBuf::from("../photo.png"),
-                duration: Some(2.0),
-                fit: Some(crate::config::Fit::Cover),
-                entry: None,
-                exit: None,
-                sub_animations: Vec::new(),
-                effects: None,
-                motion: None,
-            },
-        );
-        let mut image = new_image_config(PathBuf::from("unused.png"), state.engine.app_config());
-        image.path = None;
-        image.template = Some("hero".to_owned());
-        config.images.push(image);
-
-        sanitize_config(&mut config, &directory).unwrap();
-        assert_eq!(
-            config.templates["hero"].path,
-            PathBuf::from("images/photo.png")
-        );
-        assert_eq!(config.images[0].path, None);
-        assert_eq!(config.images[0].template.as_deref(), Some("hero"));
-        validate_config(&state, &config, &directory).unwrap();
-
-        // Deleting a transition that references a template keeps the shared
-        // image file available for the template.
-        config.images.clear();
-        remove_unused_image_file(&config, &directory, Path::new("images/photo.png"));
-        assert!(directory.join("images").join("photo.png").is_file());
-
-        config.templates.clear();
-        remove_unused_image_file(&config, &directory, Path::new("images/photo.png"));
-        assert!(!directory.join("images").join("photo.png").is_file());
     }
 
     #[test]

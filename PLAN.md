@@ -3,7 +3,7 @@
 This file tracks change requests and their status so work can be resumed
 immediately.
 
-Status values: `planned`, `in progress`, `done`, `blocked`.
+Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
 
 ## Change requests
 
@@ -712,44 +712,13 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
 
 ### CR-033 — Reusable image templates
 
-- **Status:** implementation verified on `feature/image-templates`; merge
-  pending authorization.
+- **Status:** removed (reverted; not merged)
 - **Request:** build a template system where a user can create multiple
   transitions using one image.
-- **Design:**
-  - New optional `[templates.<name>]` tables define an image path and defaults
-    (`duration`, `fit`, `entry`, `exit`, `sub_animations`, `effects`,
-    `motion`).
-  - Any number of `[[images]]` sections can reference a template with
-    `template = "name"`, allowing different transitions/animations from one
-    source image while sharing its path and base settings.
-  - Image values override template values; a provided section replaces the
-    template section completely, and a non-empty `sub_animations` list
-    replaces the template list. An explicit image `path` overrides the
-    template path, and `path` is optional when `template` is set.
-  - Unknown template names, empty names and invalid template definitions are
-    rejected during resolution. Templates are validated even when unused.
-- **Implementation:**
-  - `UserConfig.templates`, `ImageTemplateConfig`, and optional
-    `ImageConfig.path` / `ImageConfig.template` in `src/config.rs`; resolution
-    merges template defaults per image and validates all templates.
-  - Web backend sanitizes template image paths, resolves template-backed image
-    thumbnails, and keeps shared image files when a transition is deleted.
-  - Web UI gains a Templates card with template editing, "Template" actions on
-    image cards, "+ Transition" to add another transition from a template,
-    and per-image template selection.
-  - `init` hints, README, crate docs and `usrcfg.schema.json` updated.
-- **Verification:** 108 unit tests, 21 integration tests, 3 schema tests and 1
-  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`) and
-  web JS syntax checks pass. Tests cover template defaults/overrides, same
-  image reused with different entry/exit/motion settings, path overrides,
-  unknown/blank/invalid templates, TOML serialization round-trips, web
-  sanitization and shared-file retention, and preview rendering of two
-  template-backed transitions. A live web API smoke test created a template,
-  saved two transitions from it, rendered the video, exported the `usrcfg`
-  and confirmed deleting one transition kept the shared image file. A
-  headless Chromium run created a template, added two template-backed
-  transitions, saved and exported the session without browser exceptions.
+- **Outcome:** removed at user request. The template config types, resolution
+  merge, web backend/UI support, tests, docs and schema entries were removed;
+  the wave clear-area position/coordinates work (CR-031 and CR-032) from the
+  same branch was preserved.
 
 ## Known follow-ups / ideas
 

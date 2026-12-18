@@ -95,9 +95,6 @@ rendered video. The UI lets you:
   global effects;
 - add an optional text watermark with position, size, letter spacing, colour,
   opacity, margin, and an embedded or uploaded font;
-- save an image as a reusable template and add multiple transitions that share
-  it while overriding entry, exit, motion, effects or sub-animations per
-  transition;
 - edit per-image duration, fit, entry/exit animations, continuous motion,
   effects and sub-animations, including the circular-sweep options (random
   start/radius, sideways growth, vary pace, wedges and seed), the break-away
@@ -226,56 +223,10 @@ path = "photos/02.jpg"
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `path` | Image path | required unless `template` is set |
-| `template` | Name of a `[templates.<name>]` table providing defaults | none |
+| `path` | Image path | required |
 | `duration` | Visible time in seconds | app config |
 | `fit` | `contain`, `cover` or `stretch` | app config |
 | `entry`, `exit`, `motion`, `effects`, `sub_animations` | Optional tables described below | app defaults (motion inherits `[motion]`) |
-
-### Image templates
-
-Define a reusable `[templates.<name>]` table once and reference it from any
-number of `[[images]]` sections. This lets one image produce several slots with
-different entry, exit, motion, effects or sub-animations while sharing its path
-and defaults:
-
-```toml
-[templates.hero]
-path = "photos/hero.jpg"
-duration = 2.5
-fit = "cover"
-
-[templates.hero.entry]
-type = "fade"
-duration = 0.6
-
-[[images]]
-template = "hero"
-
-[images.exit]
-type = "slide"
-direction = "left"
-
-[[images]]
-template = "hero"
-
-[images.entry]
-type = "liquid-drops"
-duration = 1.0
-
-[images.exit]
-type = "fade"
-```
-
-Templates accept the same keys as `[[images]]`: `path`, `duration`, `fit`,
-`entry`, `exit`, `sub_animations` (alias `animations`), `effects` and `motion`.
-An image can add or override individual keys and sections. A section provided
-on an image replaces the template's section completely, and a non-empty
-`sub_animations` list replaces the template's list. `path` is optional on an
-image when `template` is set, and an explicit image `path` overrides the
-template path. Unknown template names, empty template names and invalid
-template definitions are rejected during resolution, even when a template is
-not currently used by an image.
 
 ### Animation sections
 
