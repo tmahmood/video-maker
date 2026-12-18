@@ -47,10 +47,10 @@ use anyhow::Result;
 pub use app_config::AppConfig;
 pub use config::{
     AnimationConfig, AnimationKind, CrossfadeConfig, Direction, Easing, EffectsConfig, Fit,
-    ImageConfig, InitOptions, InitReport, MotionConfig, MotionKind, OutputConfig,
-    ResolvedAnimation, ResolvedConfig, ResolvedMotion, ResolvedSubAnimation, ResolvedTransition,
-    ResolvedWatermark, SubAnimationConfig, SubAnimationMode, TransitionConfig, UserConfig,
-    WatermarkConfig, WatermarkPosition,
+    ImageConfig, ImageTemplateConfig, InitOptions, InitReport, MotionConfig, MotionKind,
+    OutputConfig, ResolvedAnimation, ResolvedConfig, ResolvedMotion, ResolvedSubAnimation,
+    ResolvedTransition, ResolvedWatermark, SubAnimationConfig, SubAnimationMode, TransitionConfig,
+    UserConfig, WatermarkConfig, WatermarkPosition,
 };
 pub use render::{render_preview_frame, save_preview_png, RenderReport};
 pub use web::{serve as serve_web, WebOptions};

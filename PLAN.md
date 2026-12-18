@@ -663,6 +663,94 @@ Status values: `planned`, `in progress`, `done`, `blocked`.
   renders a preview and checks all pixels inside the radius match the still
   image while outside pixels animate.
 
+### CR-031 — Wave clear-area position
+
+- **Status:** implementation verified on `feature/wave-radius-position`; merge
+  pending authorization.
+- **Request:** for wave motion, allow positioning the clear radius area.
+- **Design:**
+  - `MotionConfig.position` (also in `[images.motion]`) accepts the same nine
+    anchors as the watermark (`top-left` … `bottom-right`) and places the
+    center of the wave clear circle at that image anchor.
+  - Defaults to `center`, preserving existing wave behavior; coordinates are
+    proportional to the fitted image so it works at any size.
+- **Implementation:**
+  - `MotionConfig` and `ResolvedMotion` carry `position`; `src/motion.rs`
+    computes the wave clear-circle center from the selected anchor.
+  - `src/web/index.html` adds a Clear position selector to the Wave editor.
+  - README, init hints, schema and tests updated.
+- **Verification:** 103 unit tests, 20 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`) and
+  web JS syntax checks pass. Tests cover default/override/invalid positions,
+  untouched clear circle at a corner anchor, animated pixels outside it, and
+  preview rendering with both centered and top-left clear areas.
+
+### CR-032 — Wave clear-area coordinates
+
+- **Status:** implementation verified on `feature/wave-radius-coordinates`;
+  merge pending authorization.
+- **Request:** users can provide coordinates for the wave clear-area position.
+- **Design:**
+  - Optional `x` and `y` keys on `[motion]` / `[images.motion]` place the
+    wave clear-area center in pixels from the fitted image's top-left
+    (`0 ..= 10000`).
+  - Each coordinate overrides only its own axis; unset axes still follow the
+    `position` anchor. Both together position the circle directly.
+  - Invalid or non-finite coordinates are rejected during motion resolution.
+- **Implementation:**
+  - `MotionConfig` and `ResolvedMotion` carry `x`/`y`;
+    `resolve_motion` validates the range, and `src/motion.rs` uses them as
+    per-axis overrides for the clear-circle center.
+  - `src/web/index.html` adds Clear X / Clear Y inputs to the Wave editor.
+  - README, init hints, schema and tests updated.
+- **Verification:** 104 unit tests, 20 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`) and
+  web JS syntax checks pass. Tests cover coordinate defaults/overrides/range
+  validation, exact equivalence between explicit center coordinates and the
+  center anchor, per-axis override behavior, and preview rendering matching
+  the corresponding anchor position.
+
+### CR-033 — Reusable image templates
+
+- **Status:** implementation verified on `feature/image-templates`; merge
+  pending authorization.
+- **Request:** build a template system where a user can create multiple
+  transitions using one image.
+- **Design:**
+  - New optional `[templates.<name>]` tables define an image path and defaults
+    (`duration`, `fit`, `entry`, `exit`, `sub_animations`, `effects`,
+    `motion`).
+  - Any number of `[[images]]` sections can reference a template with
+    `template = "name"`, allowing different transitions/animations from one
+    source image while sharing its path and base settings.
+  - Image values override template values; a provided section replaces the
+    template section completely, and a non-empty `sub_animations` list
+    replaces the template list. An explicit image `path` overrides the
+    template path, and `path` is optional when `template` is set.
+  - Unknown template names, empty names and invalid template definitions are
+    rejected during resolution. Templates are validated even when unused.
+- **Implementation:**
+  - `UserConfig.templates`, `ImageTemplateConfig`, and optional
+    `ImageConfig.path` / `ImageConfig.template` in `src/config.rs`; resolution
+    merges template defaults per image and validates all templates.
+  - Web backend sanitizes template image paths, resolves template-backed image
+    thumbnails, and keeps shared image files when a transition is deleted.
+  - Web UI gains a Templates card with template editing, "Template" actions on
+    image cards, "+ Transition" to add another transition from a template,
+    and per-image template selection.
+  - `init` hints, README, crate docs and `usrcfg.schema.json` updated.
+- **Verification:** 108 unit tests, 21 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`) and
+  web JS syntax checks pass. Tests cover template defaults/overrides, same
+  image reused with different entry/exit/motion settings, path overrides,
+  unknown/blank/invalid templates, TOML serialization round-trips, web
+  sanitization and shared-file retention, and preview rendering of two
+  template-backed transitions. A live web API smoke test created a template,
+  saved two transitions from it, rendered the video, exported the `usrcfg`
+  and confirmed deleting one transition kept the shared image file. A
+  headless Chromium run created a template, added two template-backed
+  transitions, saved and exported the session without browser exceptions.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

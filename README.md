@@ -95,6 +95,9 @@ rendered video. The UI lets you:
   global effects;
 - add an optional text watermark with position, size, letter spacing, colour,
   opacity, margin, and an embedded or uploaded font;
+- save an image as a reusable template and add multiple transitions that share
+  it while overriding entry, exit, motion, effects or sub-animations per
+  transition;
 - edit per-image duration, fit, entry/exit animations, continuous motion,
   effects and sub-animations, including the circular-sweep options (random
   start/radius, sideways growth, vary pace, wedges and seed), the break-away
@@ -196,7 +199,10 @@ mode = "pulse"
 type = "wave"
 amplitude = 0.02
 wavelength = 0.25
-radius = 0.3               # leave the centre circle untouched
+radius = 0.3               # leave the clear circle untouched
+position = "center"        # where the clear circle sits (nine anchors)
+# x = 240                  # optional; clear-area center X in pixels
+# y = 135                  # optional; clear-area center Y in pixels
 
 [images.effects]
 brightness = 0.05           # -1.0 .. 1.0
@@ -220,10 +226,56 @@ path = "photos/02.jpg"
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `path` | Image path | required |
+| `path` | Image path | required unless `template` is set |
+| `template` | Name of a `[templates.<name>]` table providing defaults | none |
 | `duration` | Visible time in seconds | app config |
 | `fit` | `contain`, `cover` or `stretch` | app config |
 | `entry`, `exit`, `motion`, `effects`, `sub_animations` | Optional tables described below | app defaults (motion inherits `[motion]`) |
+
+### Image templates
+
+Define a reusable `[templates.<name>]` table once and reference it from any
+number of `[[images]]` sections. This lets one image produce several slots with
+different entry, exit, motion, effects or sub-animations while sharing its path
+and defaults:
+
+```toml
+[templates.hero]
+path = "photos/hero.jpg"
+duration = 2.5
+fit = "cover"
+
+[templates.hero.entry]
+type = "fade"
+duration = 0.6
+
+[[images]]
+template = "hero"
+
+[images.exit]
+type = "slide"
+direction = "left"
+
+[[images]]
+template = "hero"
+
+[images.entry]
+type = "liquid-drops"
+duration = 1.0
+
+[images.exit]
+type = "fade"
+```
+
+Templates accept the same keys as `[[images]]`: `path`, `duration`, `fit`,
+`entry`, `exit`, `sub_animations` (alias `animations`), `effects` and `motion`.
+An image can add or override individual keys and sections. A section provided
+on an image replaces the template's section completely, and a non-empty
+`sub_animations` list replaces the template's list. `path` is optional on an
+image when `template` is set, and an explicit image `path` overrides the
+template path. Unknown template names, empty template names and invalid
+template definitions are rejected during resolution, even when a template is
+not currently used by an image.
 
 ### Animation sections
 
@@ -429,8 +481,10 @@ The motion kinds are:
 - `float` — gently drifts in a looping path, sways in rotation and breathes in
   scale;
 - `wave` — a travelling sinusoidal ripple distorts the image as it passes.
-  `radius` leaves a circular centre area untouched and only applies the wave
-  outside it, with a soft falloff at the edge;
+  `radius` leaves a circular area untouched and only applies the wave outside
+  it, with a soft falloff at the edge; `position` anchors that clear area to
+  any of the nine positions (default `center`). Optional `x`/`y` coordinates
+  in pixels from the image's top-left override the anchor on each axis;
 - `lens` — a circular magnifying glass with a soft glass rim sweeps around the
   image;
 - `shimmer` — a soft diagonal highlight band periodically sweeps across the
@@ -449,7 +503,9 @@ The motion kinds are:
 | `scale` | `float` breathing scale amplitude (`0.0 ..= 0.5`) | `0.03` |
 | `amplitude` | `wave` displacement as a fraction of the shorter image side (`0.0 ..= 0.25`) | `0.02` |
 | `wavelength` | `wave` wavelength as a fraction of the shorter image side (`0.01 ..= 4.0`) | `0.25` |
-| `radius` | `lens` radius / `wave` clear-center radius as fractions of the shorter image side (`0.01 ..= 0.5` for `lens`, `0.0 ..= 1.0` for `wave`; `wave` only animates outside this circle, `0` disables the clear area) | `0.22` / `0` |
+| `radius` | `lens` radius / `wave` clear-area radius as fractions of the shorter image side (`0.01 ..= 0.5` for `lens`, `0.0 ..= 1.0` for `wave`; `wave` only animates outside this circle, `0` disables the clear area) | `0.22` / `0` |
+| `position` | `wave` clear-area anchor (`top-left`, `top-center`, `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`, `bottom-right`) | `center` |
+| `x`, `y` | `wave` clear-area center coordinates in pixels from the image's top-left edge (`0 ..= 10000`); each overrides its anchor axis | anchor from `position` |
 | `magnification` | `lens` magnification strength (`0.0 ..= 2.0`) | `0.35` |
 | `width` | `shimmer` band width as a fraction of the image diagonal (`0.01 ..= 2.0`) | `0.2` |
 

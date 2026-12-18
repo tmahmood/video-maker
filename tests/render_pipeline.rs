@@ -2,7 +2,7 @@
 
 use std::process::Command;
 
-use animation_builder::{AppConfig, Engine};
+use animation_builder::{AnimationKind, AppConfig, Engine};
 use image::{Rgba, RgbaImage};
 
 fn ffmpeg_available() -> bool {
@@ -762,8 +762,14 @@ fn init_creates_a_renderable_usrcfg() {
 
     assert_eq!(report.image_count, 2);
     let parsed = animation_builder::UserConfig::load(&report.config_path).unwrap();
-    assert_eq!(parsed.images[0].path.to_string_lossy(), "2.png");
-    assert_eq!(parsed.images[1].path.to_string_lossy(), "10.png");
+    assert_eq!(
+        parsed.images[0].path.as_ref().unwrap().to_string_lossy(),
+        "2.png"
+    );
+    assert_eq!(
+        parsed.images[1].path.as_ref().unwrap().to_string_lossy(),
+        "10.png"
+    );
     // The first image in natural order defines the video size.
     assert_eq!(parsed.output.width, Some(120));
     assert_eq!(parsed.output.height, Some(90));
@@ -1172,4 +1178,96 @@ fn wave_motion_radius_keeps_center_clear_and_animates_outside() {
     assert!(moved_outside, "wave should animate pixels outside radius");
     assert_ne!(masked, full);
     assert!(full.pixels().zip(still.pixels()).any(|(a, b)| a != b));
+
+    let corner = render(&format!(
+        "{wave}\nradius = {radius}\nposition = \"top-left\""
+    ));
+    let mut moved_outside = false;
+    for (x, y, pixel) in corner.enumerate_pixels() {
+        let distance = (x as f32 + 0.5).hypot(y as f32 + 0.5);
+        if distance <= clear_radius {
+            assert_eq!(
+                pixel,
+                still.get_pixel(x, y),
+                "pixel ({x}, {y}) inside top-left radius should be untouched"
+            );
+        } else if *pixel != *still.get_pixel(x, y) {
+            moved_outside = true;
+        }
+    }
+    assert!(moved_outside);
+    assert_ne!(corner, masked);
+
+    let coordinates = render(&format!(
+        "{wave}\nradius = {radius}\nposition = \"top-left\"\nx = 40\ny = 30"
+    ));
+    assert_eq!(coordinates, masked);
+}
+
+#[test]
+fn image_templates_render_multiple_transitions_from_one_image() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("hero.png"), 80, 60, [200, 40, 20]);
+    let usrcfg_path = dir.path().join("usrcfg.toml");
+    std::fs::write(
+        &usrcfg_path,
+        r##"
+        [output]
+        path = "out.mp4"
+        width = 80
+        height = 60
+        background = "#000000"
+        fps = 10
+
+        [templates.hero]
+        path = "hero.png"
+        duration = 1.0
+        fit = "stretch"
+
+        [templates.hero.entry]
+        type = "fade"
+        duration = 0.5
+        easing = "linear"
+
+        [templates.hero.exit]
+        type = "none"
+
+        [[images]]
+        template = "hero"
+
+        [[images]]
+        template = "hero"
+
+        [images.entry]
+        type = "slide"
+        direction = "right"
+        duration = 0.5
+        easing = "linear"
+
+        [images.exit]
+        type = "none"
+    "##,
+    )
+    .unwrap();
+
+    let engine = Engine::with_defaults();
+    let config = animation_builder::UserConfig::load(&usrcfg_path).unwrap();
+    let resolved = engine.resolve(&config, &usrcfg_path).unwrap();
+    assert_eq!(resolved.images.len(), 2);
+    assert_eq!(resolved.images[0].path, resolved.images[1].path);
+    assert_eq!(resolved.images[0].entry.kind, AnimationKind::Fade);
+    assert_eq!(resolved.images[1].entry.kind, AnimationKind::Slide);
+
+    // Both slots use the same source image, but the first inherits the
+    // template's fade entry while the second overrides it with a slide from
+    // the right.
+    let first = engine
+        .preview_frame(&config, &usrcfg_path, 0, 0.25)
+        .unwrap();
+    let second = engine
+        .preview_frame(&config, &usrcfg_path, 1, 0.25)
+        .unwrap();
+    assert_ne!(first.get_pixel(10, 30), second.get_pixel(10, 30));
+    assert_eq!(second.get_pixel(10, 30).0, [0, 0, 0, 255]);
+    assert!(first.get_pixel(10, 30).0[0] > 0);
 }

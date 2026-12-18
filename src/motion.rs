@@ -11,7 +11,7 @@ use std::f64::consts::TAU;
 use image::RgbaImage;
 use rayon::prelude::*;
 
-use crate::config::{Direction, MotionKind, ResolvedMotion};
+use crate::config::{Direction, MotionKind, ResolvedMotion, WatermarkPosition};
 
 /// Geometric part of a motion effect. Distances are in pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -120,8 +120,19 @@ fn wave_image(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option<RgbaI
     let wave_number = std::f32::consts::TAU / wavelength;
     let clear_radius = motion.radius * shorter;
     let feather = (clear_radius * 0.25).max(1.0);
-    let centre_x = width as f32 * 0.5;
-    let centre_y = height as f32 * 0.5;
+    let (anchor_x, anchor_y) = match motion.position {
+        WatermarkPosition::TopLeft => (0.0, 0.0),
+        WatermarkPosition::TopCenter => (0.5, 0.0),
+        WatermarkPosition::TopRight => (1.0, 0.0),
+        WatermarkPosition::CenterLeft => (0.0, 0.5),
+        WatermarkPosition::Center => (0.5, 0.5),
+        WatermarkPosition::CenterRight => (1.0, 0.5),
+        WatermarkPosition::BottomLeft => (0.0, 1.0),
+        WatermarkPosition::BottomCenter => (0.5, 1.0),
+        WatermarkPosition::BottomRight => (1.0, 1.0),
+    };
+    let centre_x = motion.x.unwrap_or(width as f32 * anchor_x);
+    let centre_y = motion.y.unwrap_or(height as f32 * anchor_y);
     let raw = base.as_raw();
     let mut output = RgbaImage::new(width as u32, height as u32);
 
@@ -414,6 +425,67 @@ mod tests {
         let full = apply_pixels(&base, &disabled, 0.0).unwrap();
         assert!(full.pixels().zip(base.pixels()).any(|(a, b)| a != b));
         assert_ne!(full, masked);
+    }
+
+    #[test]
+    fn wave_clear_radius_position_moves_the_untouched_area() {
+        let base = patterned(80, 60);
+        let mut wave = motion(MotionKind::Wave);
+        wave.radius = 0.4;
+        let centered = apply_pixels(&base, &wave, 0.0).unwrap();
+
+        wave.position = WatermarkPosition::TopLeft;
+        let corner = apply_pixels(&base, &wave, 0.0).unwrap();
+        assert_ne!(corner, centered);
+
+        let radius = wave.radius * 60.0;
+        let mut moved = false;
+        for y in 0..base.height() {
+            for x in 0..base.width() {
+                let distance = (x as f32 + 0.5).hypot(y as f32 + 0.5);
+                let original = base.get_pixel(x, y);
+                let result = corner.get_pixel(x, y);
+                if distance <= radius {
+                    assert_eq!(
+                        result, original,
+                        "pixel ({x}, {y}) inside top-left radius moved"
+                    );
+                } else if result != original {
+                    moved = true;
+                }
+            }
+        }
+        assert!(moved, "wave should still animate outside the corner radius");
+        assert_ne!(
+            corner.get_pixel(40, 30),
+            centered.get_pixel(40, 30),
+            "moving the clear circle should animate the image center"
+        );
+    }
+
+    #[test]
+    fn wave_clear_radius_coordinates_override_the_anchor_per_axis() {
+        let base = patterned(80, 60);
+        let mut wave = motion(MotionKind::Wave);
+        wave.radius = 0.4;
+        let centered = apply_pixels(&base, &wave, 0.0).unwrap();
+
+        // The center anchor is (40, 30) on an 80x60 image. Explicit
+        // coordinates reach the same position even with a corner anchor.
+        wave.position = WatermarkPosition::TopLeft;
+        wave.x = Some(40.0);
+        wave.y = Some(30.0);
+        assert_eq!(apply_pixels(&base, &wave, 0.0).unwrap(), centered);
+
+        // An X coordinate overrides only the horizontal axis: TopLeft with
+        // x = 40 matches TopCenter with its default anchor.
+        wave.y = None;
+        let x_only = apply_pixels(&base, &wave, 0.0).unwrap();
+        let mut top_center = motion(MotionKind::Wave);
+        top_center.radius = 0.4;
+        top_center.position = WatermarkPosition::TopCenter;
+        assert_eq!(x_only, apply_pixels(&base, &top_center, 0.0).unwrap());
+        assert_ne!(x_only, centered);
     }
 
     #[test]

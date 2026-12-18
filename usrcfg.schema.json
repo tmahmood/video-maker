@@ -48,6 +48,13 @@
       "$ref": "#/$defs/OutputConfig",
       "default": {}
     },
+    "templates": {
+      "description": "Reusable image templates, keyed by template name. Reference one from an\nimage with `template = \"name\"` to create multiple transitions from the\nsame image and default settings.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/ImageTemplateConfig"
+      }
+    },
     "transition": {
       "description": "Transitions between image slots. See [`TransitionConfig`].",
       "$ref": "#/$defs/TransitionConfig"
@@ -690,11 +697,114 @@
           ]
         },
         "path": {
+          "description": "Image path. Relative paths are resolved against the usrcfg directory.\nRequired unless `template` is set.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sub_animations": {
+          "description": "Additional animations timed from the start of this image.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SubAnimationConfig"
+          }
+        },
+        "template": {
+          "description": "Name of a `[templates.<name>]` entry providing defaults for this image.\nAny value set on the image overrides the template's corresponding\nvalue; a top-level section replaces the template's section.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "not": {
+            "required": [
+              "sub_animations",
+              "animations"
+            ]
+          }
+        }
+      ]
+    },
+    "ImageTemplateConfig": {
+      "description": "A reusable image definition. Templates are declared as\n`[templates.<name>]` tables and can be referenced by any number of\n`[[images]]` sections to create different transitions from the same image.",
+      "type": "object",
+      "properties": {
+        "animations": {
+          "description": "Additional animations timed from the start of each instantiated image.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SubAnimationConfig"
+          }
+        },
+        "duration": {
+          "description": "How long the image is visible by default, in seconds.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "effects": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EffectsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "entry": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimationConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "exit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimationConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Fit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "motion": {
+          "description": "Continuous motion applied by default while an instantiated image is\ndisplayed. A per-image `[images.motion]` replaces it completely.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MotionConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "path": {
           "description": "Image path. Relative paths are resolved against the usrcfg directory.",
           "type": "string"
         },
         "sub_animations": {
-          "description": "Additional animations timed from the start of this image.",
+          "description": "Additional animations timed from the start of each instantiated image.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/SubAnimationConfig"
@@ -762,6 +872,17 @@
           ],
           "format": "float"
         },
+        "position": {
+          "description": "`wave`: anchor for the clear-center circle, one of the nine positions\n(default: `center`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WatermarkPosition"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "radius": {
           "description": "`lens`: lens radius as a fraction of the image's shorter side\n(default: `0.22`).\n`wave`: clear-center radius as a fraction of the image's shorter side;\nthe wave only applies outside this circle (default: `0.0`, disabled).",
           "type": [
@@ -824,6 +945,22 @@
         },
         "width": {
           "description": "`shimmer`: light-band width as a fraction of the image diagonal\n(default: `0.2`).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "x": {
+          "description": "`wave`: horizontal coordinate of the clear-area center in pixels from\nthe image's left edge (`0..=10000`). Overrides the anchor's X axis.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "y": {
+          "description": "`wave`: vertical coordinate of the clear-area center in pixels from\nthe image's top edge (`0..=10000`). Overrides the anchor's Y axis.",
           "type": [
             "number",
             "null"

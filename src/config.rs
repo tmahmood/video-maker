@@ -5,8 +5,11 @@
 //! `[[images]]` tables. Each image can have its own `[images.entry]`,
 //! `[images.exit]`, `[images.effects]`, `[images.motion]` and repeated
 //! `[[images.sub_animations]]` sections. Sub-animation start times are
-//! relative to the start of their image. Values omitted from the usrcfg are
-//! filled in from the application config.
+//! relative to the start of their image. Reusable `[templates.<name>]` tables
+//! define an image and default settings that multiple `[[images]]` sections
+//! can reference with `template = "name"` to create different transitions
+//! from the same image. Values omitted from the usrcfg are filled in from the
+//! application config.
 //!
 //! # Example
 //!
@@ -56,6 +59,7 @@
 //! vignette = 0.2
 //! ```
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
@@ -100,6 +104,11 @@ pub struct UserConfig {
     /// Optional text watermark drawn on every frame.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watermark: Option<WatermarkConfig>,
+    /// Reusable image templates, keyed by template name. Reference one from an
+    /// image with `template = "name"` to create multiple transitions from the
+    /// same image and default settings.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub templates: BTreeMap<String, ImageTemplateConfig>,
     #[serde(default)]
     pub images: Vec<ImageConfig>,
 }
@@ -208,7 +217,14 @@ pub struct OutputConfig {
 #[schemars(transform = image_config_alias_schema)]
 pub struct ImageConfig {
     /// Image path. Relative paths are resolved against the usrcfg directory.
-    pub path: PathBuf,
+    /// Required unless `template` is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<PathBuf>,
+    /// Name of a `[templates.<name>]` entry providing defaults for this image.
+    /// Any value set on the image overrides the template's corresponding
+    /// value; a top-level section replaces the template's section.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template: Option<String>,
     /// How long the image is visible, in seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration: Option<f64>,
@@ -225,6 +241,34 @@ pub struct ImageConfig {
     pub effects: Option<EffectsConfig>,
     /// Continuous motion applied while this image is displayed. Overrides the
     /// top-level `[motion]` section completely; `type = "none"` disables it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motion: Option<MotionConfig>,
+}
+
+/// A reusable image definition. Templates are declared as
+/// `[templates.<name>]` tables and can be referenced by any number of
+/// `[[images]]` sections to create different transitions from the same image.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[schemars(transform = image_config_alias_schema)]
+pub struct ImageTemplateConfig {
+    /// Image path. Relative paths are resolved against the usrcfg directory.
+    pub path: PathBuf,
+    /// How long the image is visible by default, in seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fit: Option<Fit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<AnimationConfig>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit: Option<AnimationConfig>,
+    /// Additional animations timed from the start of each instantiated image.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", alias = "animations")]
+    pub sub_animations: Vec<SubAnimationConfig>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effects: Option<EffectsConfig>,
+    /// Continuous motion applied by default while an instantiated image is
+    /// displayed. A per-image `[images.motion]` replaces it completely.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motion: Option<MotionConfig>,
 }
@@ -438,6 +482,18 @@ pub struct MotionConfig {
     /// the wave only applies outside this circle (default: `0.0`, disabled).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub radius: Option<f32>,
+    /// `wave`: anchor for the clear-center circle, one of the nine positions
+    /// (default: `center`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<WatermarkPosition>,
+    /// `wave`: horizontal coordinate of the clear-area center in pixels from
+    /// the image's left edge (`0..=10000`). Overrides the anchor's X axis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<f32>,
+    /// `wave`: vertical coordinate of the clear-area center in pixels from
+    /// the image's top edge (`0..=10000`). Overrides the anchor's Y axis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<f32>,
     /// `lens`: magnification strength (default: `0.35`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub magnification: Option<f32>,
@@ -723,6 +779,9 @@ pub struct ResolvedMotion {
     pub amplitude: f32,
     pub wavelength: f32,
     pub radius: f32,
+    pub position: WatermarkPosition,
+    pub x: Option<f32>,
+    pub y: Option<f32>,
     pub magnification: f32,
     pub width: f32,
 }
@@ -742,6 +801,9 @@ impl Default for ResolvedMotion {
             amplitude: 0.02,
             wavelength: 0.25,
             radius: 0.22,
+            position: WatermarkPosition::Center,
+            x: None,
+            y: None,
             magnification: 0.35,
             width: 0.2,
         }
@@ -967,6 +1029,27 @@ impl UserConfig {
         let global_motion = resolve_motion(self.motion.as_ref(), "global motion")?;
         tracing::debug!(motion = ?global_motion, "resolved global motion");
 
+        // Validate every template even when no image currently references it,
+        // so broken reusable definitions are caught early.
+        for (name, template) in &self.templates {
+            if name.trim().is_empty() {
+                bail!("template name must not be empty");
+            }
+            let synthetic = ImageConfig {
+                path: Some(template.path.clone()),
+                template: None,
+                duration: template.duration,
+                fit: template.fit,
+                entry: template.entry.clone(),
+                exit: template.exit.clone(),
+                sub_animations: template.sub_animations.clone(),
+                effects: template.effects.clone(),
+                motion: template.motion.clone(),
+            };
+            let label = format!("template {name:?} ({})", template.path.display());
+            resolve_image_config(&synthetic, &label, app, &base_dir, global_motion, false)?;
+        }
+
         let crossfade_easing = self
             .transition
             .easing
@@ -996,79 +1079,33 @@ impl UserConfig {
 
         let mut images = Vec::with_capacity(self.images.len());
         for (index, image) in self.images.iter().enumerate() {
-            let label = format!("image #{} ({})", index + 1, image.path.display());
-            let path = resolve_path(&base_dir, &image.path);
-            if !path.is_file() {
-                bail!(
-                    "{label}: image file does not exist or is not a file: {}",
-                    path.display()
-                );
-            }
-
-            let duration = image.duration.unwrap_or(app.defaults.duration);
-            if !duration.is_finite() || duration <= 0.0 {
-                bail!("{label}: duration must be a positive number of seconds");
-            }
-
-            let entry = resolve_animation(
-                image.entry.as_ref(),
-                app.defaults.entry,
-                app,
-                duration,
-                &format!("{label} entry"),
-            )?;
-            let exit = resolve_animation(
-                image.exit.as_ref(),
-                app.defaults.exit,
-                app,
-                duration,
-                &format!("{label} exit"),
-            )?;
-
-            if entry.is_active() && exit.is_active() && entry.duration + exit.duration > duration {
-                tracing::warn!(
-                    image = %path.display(),
-                    entry = entry.duration,
-                    exit = exit.duration,
-                    duration,
-                    "entry and exit animations overlap; they will be combined"
-                );
-            }
-
-            let sub_animations =
-                resolve_sub_animations(&image.sub_animations, app, duration, &label)?;
-
-            let effects = resolve_effects(image.effects.as_ref());
-            let motion = match image.motion.as_ref() {
-                Some(motion) => resolve_motion(Some(motion), &format!("{label} motion"))?,
-                None => global_motion,
+            let template = match image.template.as_deref() {
+                Some(name) if name.trim().is_empty() => {
+                    bail!("image #{}: template name must not be empty", index + 1);
+                }
+                Some(name) => Some(self.templates.get(name).ok_or_else(|| {
+                    anyhow::anyhow!("image #{}: unknown template {name:?}", index + 1)
+                })?),
+                None => None,
             };
-            let fit = image.fit.unwrap_or(app.defaults.fit);
-
-            tracing::debug!(
-                image = %path.display(),
-                duration,
-                fit = ?fit,
-                entry = ?entry.kind,
-                entry_duration = entry.duration,
-                exit = ?exit.kind,
-                exit_duration = exit.duration,
-                sub_animations = ?sub_animations,
-                effects = ?effects,
-                motion = ?motion,
-                "resolved image"
+            let effective = merge_image_template(image, template, index)?;
+            let label = format!(
+                "image #{} ({})",
+                index + 1,
+                effective
+                    .path
+                    .as_deref()
+                    .unwrap_or_else(|| Path::new(""))
+                    .display()
             );
-
-            images.push(ResolvedImage {
-                path,
-                duration,
-                fit,
-                entry,
-                exit,
-                sub_animations,
-                effects,
-                motion,
-            });
+            images.push(resolve_image_config(
+                &effective,
+                &label,
+                app,
+                &base_dir,
+                global_motion,
+                true,
+            )?);
         }
 
         let crossfade_frames = crossfade_frame_counts(&images, fps, crossfade);
@@ -1195,7 +1232,8 @@ impl UserConfig {
             let relative = pathdiff::diff_paths(&image_abs, &config_dir_abs)
                 .unwrap_or_else(|| image_abs.clone());
             images.push(ImageConfig {
-                path: relative,
+                path: Some(relative),
+                template: None,
                 duration: Some(duration),
                 fit: Some(app.defaults.fit),
                 entry: build_animation(app.defaults.entry),
@@ -1218,6 +1256,7 @@ impl UserConfig {
             transition: TransitionConfig::default(),
             motion: None,
             watermark: None,
+            templates: BTreeMap::new(),
             images,
         };
 
@@ -1234,7 +1273,19 @@ impl UserConfig {
 #   duration = seconds
 #   fit      = \"contain\" | \"cover\" | \"stretch\"
 #
-# Optional animation sections (one per image):
+# Optional reusable image templates. Define an image once, then create multiple
+# transitions that reference it with different entry/exit/motion overrides:
+#   [templates.hero]
+#   path = \"photos/hero.jpg\"
+#   duration = 3.0
+#   fit = \"cover\"
+#   [templates.hero.entry] / [templates.hero.exit] / [templates.hero.motion]
+#   [[images]]
+#   template = \"hero\"
+#   [images.entry]
+#   type = \"slide\"
+#
+# Optional animation sections (one per image or template):
 #   [images.entry] / [images.exit]
 #   type      = \"none\" | \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\"
 #   duration  = seconds
@@ -1300,6 +1351,9 @@ impl UserConfig {
 #   amplitude = 0.02      # wave displacement (fraction of shorter side)
 #   wavelength = 0.25     # wave length (fraction of shorter side)
 #   radius = 0.22         # lens radius / wave clear-center radius (fraction of shorter side)
+#   position = \"top-left\" # wave clear-center anchor (default: center)
+#   x = 40                # optional wave clear-area X coordinate in pixels
+#   y = 30                # optional wave clear-area Y coordinate in pixels
 #   magnification = 0.35  # lens magnification
 #   width = 0.2           # shimmer band width (fraction of diagonal)
 #
@@ -1386,6 +1440,148 @@ fn crossfade_frame_counts(images: &[ResolvedImage], fps: u32, crossfade: f64) ->
     }
 
     counts
+}
+
+/// Apply a referenced template's values as defaults for an image. Values set
+/// directly on the image take precedence; empty `sub_animations` inherits the
+/// template's list.
+fn merge_image_template(
+    image: &ImageConfig,
+    template: Option<&ImageTemplateConfig>,
+    index: usize,
+) -> Result<ImageConfig> {
+    let fallback = template;
+    let path = image
+        .path
+        .clone()
+        .or_else(|| fallback.map(|template| template.path.clone()))
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "image #{}: path is required unless `template` is set",
+                index + 1
+            )
+        })?;
+    Ok(ImageConfig {
+        path: Some(path),
+        template: None,
+        duration: image
+            .duration
+            .or_else(|| fallback.and_then(|template| template.duration)),
+        fit: image
+            .fit
+            .or_else(|| fallback.and_then(|template| template.fit)),
+        entry: image
+            .entry
+            .clone()
+            .or_else(|| fallback.and_then(|template| template.entry.clone())),
+        exit: image
+            .exit
+            .clone()
+            .or_else(|| fallback.and_then(|template| template.exit.clone())),
+        sub_animations: if image.sub_animations.is_empty() {
+            fallback
+                .map(|template| template.sub_animations.clone())
+                .unwrap_or_default()
+        } else {
+            image.sub_animations.clone()
+        },
+        effects: image
+            .effects
+            .clone()
+            .or_else(|| fallback.and_then(|template| template.effects.clone())),
+        motion: image
+            .motion
+            .clone()
+            .or_else(|| fallback.and_then(|template| template.motion.clone())),
+    })
+}
+
+/// Resolve one effective image config (already merged with any template) into
+/// a render-ready image.
+fn resolve_image_config(
+    image: &ImageConfig,
+    label: &str,
+    app: &AppConfig,
+    base_dir: &Path,
+    global_motion: ResolvedMotion,
+    log_resolved: bool,
+) -> Result<ResolvedImage> {
+    let image_path = image
+        .path
+        .as_deref()
+        .ok_or_else(|| anyhow::anyhow!("{label}: image path is required"))?;
+    let path = resolve_path(base_dir, image_path);
+    if !path.is_file() {
+        bail!(
+            "{label}: image file does not exist or is not a file: {}",
+            path.display()
+        );
+    }
+
+    let duration = image.duration.unwrap_or(app.defaults.duration);
+    if !duration.is_finite() || duration <= 0.0 {
+        bail!("{label}: duration must be a positive number of seconds");
+    }
+
+    let entry = resolve_animation(
+        image.entry.as_ref(),
+        app.defaults.entry,
+        app,
+        duration,
+        &format!("{label} entry"),
+    )?;
+    let exit = resolve_animation(
+        image.exit.as_ref(),
+        app.defaults.exit,
+        app,
+        duration,
+        &format!("{label} exit"),
+    )?;
+
+    if entry.is_active() && exit.is_active() && entry.duration + exit.duration > duration {
+        tracing::warn!(
+            image = %path.display(),
+            entry = entry.duration,
+            exit = exit.duration,
+            duration,
+            "entry and exit animations overlap; they will be combined"
+        );
+    }
+
+    let sub_animations = resolve_sub_animations(&image.sub_animations, app, duration, label)?;
+    let effects = resolve_effects(image.effects.as_ref());
+    let motion = match image.motion.as_ref() {
+        Some(motion) => resolve_motion(Some(motion), &format!("{label} motion"))?,
+        None => global_motion,
+    };
+    let fit = image.fit.unwrap_or(app.defaults.fit);
+
+    if log_resolved {
+        tracing::debug!(
+            image = %path.display(),
+            duration,
+            fit = ?fit,
+            entry = ?entry.kind,
+            entry_duration = entry.duration,
+            exit = ?exit.kind,
+            exit_duration = exit.duration,
+            sub_animations = ?sub_animations,
+            effects = ?effects,
+            motion = ?motion,
+            "resolved image"
+        );
+    }
+
+    Ok(ResolvedImage {
+        path,
+        duration,
+        fit,
+        entry,
+        exit,
+        sub_animations,
+        effects,
+        motion,
+    })
 }
 
 fn resolve_animation(
@@ -1739,6 +1935,18 @@ fn resolve_motion(config: Option<&MotionConfig>, label: &str) -> Result<Resolved
             radius_range.end()
         );
     }
+    let position = config
+        .and_then(|c| c.position)
+        .unwrap_or(WatermarkPosition::Center);
+    let x = config.and_then(|c| c.x);
+    let y = config.and_then(|c| c.y);
+    for (name, value) in [("x", x), ("y", y)] {
+        if let Some(value) = value {
+            if !value.is_finite() || !(0.0..=10000.0).contains(&value) {
+                bail!("{label}: {name} must be between 0 and 10000 pixels");
+            }
+        }
+    }
     let magnification = config.and_then(|c| c.magnification).unwrap_or(0.35);
     if !magnification.is_finite() || !(0.0..=2.0).contains(&magnification) {
         bail!("{label}: magnification must be between 0 and 2");
@@ -1763,6 +1971,9 @@ fn resolve_motion(config: Option<&MotionConfig>, label: &str) -> Result<Resolved
         amplitude,
         wavelength,
         radius,
+        position,
+        x,
+        y,
         magnification,
         width,
     })
@@ -2532,6 +2743,203 @@ mod tests {
     }
 
     #[test]
+    fn templates_reuse_one_image_with_independent_transitions() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("hero.png"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+
+        let config: UserConfig = parse_toml(
+            r#"
+                [output]
+                fps = 10
+
+                [templates.hero]
+                path = "hero.png"
+                duration = 2.0
+                fit = "cover"
+
+                [templates.hero.entry]
+                type = "slide"
+                direction = "left"
+                duration = 0.4
+
+                [templates.hero.exit]
+                type = "fade"
+                duration = 0.5
+
+                [templates.hero.effects]
+                grayscale = true
+
+                [templates.hero.motion]
+                type = "wave"
+                radius = 0.2
+
+                [[templates.hero.sub_animations]]
+                type = "zoom-in"
+                start = 0.5
+                duration = 0.25
+
+                [[images]]
+                template = "hero"
+
+                [[images]]
+                template = "hero"
+
+                [images.entry]
+                type = "liquid-drops"
+                duration = 0.3
+
+                [images.motion]
+                type = "lens"
+                radius = 0.15
+            "#,
+        )
+        .unwrap();
+        let resolved = config.resolve(&app(), &usrcfg_path).unwrap();
+
+        assert_eq!(resolved.images.len(), 2);
+        for image in &resolved.images {
+            assert_eq!(image.path, dir.path().join("hero.png"));
+            assert_eq!(image.duration, 2.0);
+            assert_eq!(image.fit, Fit::Cover);
+            assert_eq!(image.exit.kind, AnimationKind::Fade);
+            assert_eq!(image.exit.duration, 0.5);
+            assert!(image.effects.grayscale);
+            assert_eq!(image.sub_animations.len(), 1);
+            assert_eq!(image.sub_animations[0].start, 0.5);
+            assert_eq!(
+                image.sub_animations[0].animation.kind,
+                AnimationKind::ZoomIn
+            );
+            assert_eq!(image.sub_animations[0].animation.duration, 0.25);
+        }
+        assert_eq!(resolved.images[0].entry.kind, AnimationKind::Slide);
+        assert_eq!(resolved.images[0].entry.direction, Direction::Left);
+        assert_eq!(resolved.images[0].entry.duration, 0.4);
+        assert_eq!(resolved.images[0].motion.kind, MotionKind::Wave);
+        assert_eq!(resolved.images[0].motion.radius, 0.2);
+
+        assert_eq!(resolved.images[1].entry.kind, AnimationKind::LiquidDrops);
+        assert_eq!(resolved.images[1].entry.duration, 0.3);
+        assert_eq!(resolved.images[1].motion.kind, MotionKind::Lens);
+        assert_eq!(resolved.images[1].motion.radius, 0.15);
+    }
+
+    #[test]
+    fn templates_serialize_to_toml_and_roundtrip() {
+        let dir = tempfile::tempdir().unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+        let config: UserConfig = parse_toml(
+            r#"
+                [templates.hero]
+                path = "hero.png"
+                duration = 2.0
+                fit = "cover"
+
+                [templates.hero.entry]
+                type = "slide"
+                direction = "left"
+
+                [[templates.hero.sub_animations]]
+                type = "zoom-in"
+                start = 0.5
+                duration = 0.25
+
+                [[images]]
+                template = "hero"
+
+                [images.entry]
+                type = "fade"
+            "#,
+        )
+        .unwrap();
+        let text = toml::to_string_pretty(&config).unwrap();
+        let parsed: UserConfig = parse_toml(&text).unwrap();
+        assert_eq!(
+            parsed.templates["hero"].entry.as_ref().unwrap().kind,
+            Some(AnimationKind::Slide)
+        );
+        assert_eq!(parsed.templates["hero"].sub_animations.len(), 1);
+        assert_eq!(parsed.images[0].template.as_deref(), Some("hero"));
+        assert_eq!(parsed.images[0].path, None);
+        assert_eq!(
+            parsed.images[0].entry.as_ref().unwrap().kind,
+            Some(AnimationKind::Fade)
+        );
+        // The serialized form must still resolve after loading.
+        std::fs::write(dir.path().join("hero.png"), b"x").unwrap();
+        parsed.resolve(&app(), &usrcfg_path).unwrap();
+    }
+
+    #[test]
+    fn template_images_can_override_their_path_and_templates_are_validated() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.png"), b"x").unwrap();
+        std::fs::write(dir.path().join("b.png"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+
+        let config: UserConfig = parse_toml(
+            r#"
+                [templates.base]
+                path = "a.png"
+                duration = 2.0
+
+                [[images]]
+                template = "base"
+                path = "b.png"
+            "#,
+        )
+        .unwrap();
+        let resolved = config.resolve(&app(), &usrcfg_path).unwrap();
+        assert_eq!(resolved.images[0].path, dir.path().join("b.png"));
+        assert_eq!(resolved.images[0].duration, 2.0);
+
+        let neither: UserConfig = parse_toml("[[images]]\nname = 'x'").unwrap();
+        assert!(neither
+            .resolve(&app(), &usrcfg_path)
+            .unwrap_err()
+            .to_string()
+            .contains("path is required unless `template` is set"));
+
+        let unknown: UserConfig = parse_toml("[[images]]\ntemplate = 'missing'").unwrap();
+        assert!(unknown
+            .resolve(&app(), &usrcfg_path)
+            .unwrap_err()
+            .to_string()
+            .contains("unknown template \"missing\""));
+
+        let blank_name: UserConfig =
+            parse_toml("[templates.\"  \"]\npath = 'a.png'\n[[images]]\npath = 'a.png'").unwrap();
+        assert!(blank_name
+            .resolve(&app(), &usrcfg_path)
+            .unwrap_err()
+            .to_string()
+            .contains("template name must not be empty"));
+
+        // Unused templates are still validated so broken reusable definitions
+        // do not linger undetected.
+        let invalid: UserConfig = parse_toml(
+            "[templates.broken]\npath = 'a.png'\nduration = -1\n[[images]]\npath = 'a.png'",
+        )
+        .unwrap();
+        let error = invalid
+            .resolve(&app(), &usrcfg_path)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("template \"broken\""), "{error}");
+        assert!(error.contains("duration"), "{error}");
+
+        let missing_file: UserConfig =
+            parse_toml("[templates.broken]\npath = 'missing.png'\n[[images]]\npath = 'a.png'")
+                .unwrap();
+        assert!(missing_file
+            .resolve(&app(), &usrcfg_path)
+            .unwrap_err()
+            .to_string()
+            .contains("does not exist"));
+    }
+
+    #[test]
     fn unsupported_output_extension_is_rejected() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("a.png"), b"x").unwrap();
@@ -2571,7 +2979,7 @@ mod tests {
         let names: Vec<String> = parsed
             .images
             .iter()
-            .map(|image| image.path.to_string_lossy().into_owned())
+            .map(|image| image.path.as_ref().unwrap().to_string_lossy().into_owned())
             .collect();
         assert_eq!(names, ["1.jpg", "2.jpg", "10.jpg"]);
         // The first image in natural order defines the video size.
@@ -2860,7 +3268,17 @@ mod tests {
         assert_eq!(wave.amplitude, 0.02);
         assert_eq!(wave.wavelength, 0.25);
         assert_eq!(wave.radius, 0.0);
+        assert_eq!(wave.position, WatermarkPosition::Center);
+        assert_eq!((wave.x, wave.y), (None, None));
         assert_eq!(resolve("type = 'wave'\nradius = 0.6").unwrap().radius, 0.6);
+        assert_eq!(
+            resolve("type = 'wave'\nposition = 'top-left'")
+                .unwrap()
+                .position,
+            WatermarkPosition::TopLeft
+        );
+        let coordinates = resolve("type = 'wave'\nx = 40\ny = 30").unwrap();
+        assert_eq!((coordinates.x, coordinates.y), (Some(40.0), Some(30.0)));
         let lens = resolve("type = 'lens'").unwrap();
         assert_eq!(lens.radius, 0.22);
         assert_eq!(lens.magnification, 0.35);
@@ -2877,6 +3295,10 @@ mod tests {
             "type = 'wave'\nwavelength = 0.0",
             "type = 'wave'\nradius = -0.1",
             "type = 'wave'\nradius = 1.1",
+            "type = 'wave'\nx = -1",
+            "type = 'wave'\nx = 10001",
+            "type = 'wave'\ny = -1",
+            "type = 'wave'\ny = 10001",
             "type = 'lens'\nradius = 0.7",
             "type = 'lens'\nmagnification = -0.1",
             "type = 'shimmer'\nwidth = 0.0",
@@ -2885,5 +3307,6 @@ mod tests {
             assert!(resolve(invalid).is_err(), "expected error for {invalid:?}");
         }
         assert!(parse_toml::<MotionConfig>("type = 'spin'").is_err());
+        assert!(parse_toml::<MotionConfig>("type = 'wave'\nposition = 'middle'").is_err());
     }
 }
