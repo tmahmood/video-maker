@@ -1105,6 +1105,40 @@ pub fn render_preview_frame(
     image_index: usize,
     t: f64,
 ) -> Result<RgbaImage> {
+    let mut cache = Vec::new();
+    let watermark = config.watermark.as_ref().map(Watermark::load).transpose()?;
+    render_preview_frame_cached(config, image_index, t, &mut cache, watermark.as_ref())
+}
+
+/// Render several preview frames of one image, reusing its decoded and prepared
+/// image across the sequence.
+pub(crate) fn render_preview_frames(
+    config: &ResolvedConfig,
+    image_index: usize,
+    times: &[f64],
+) -> Result<Vec<RgbaImage>> {
+    let watermark = config.watermark.as_ref().map(Watermark::load).transpose()?;
+    let mut cache = Vec::new();
+    let mut frames = Vec::with_capacity(times.len());
+    for &t in times {
+        frames.push(render_preview_frame_cached(
+            config,
+            image_index,
+            t,
+            &mut cache,
+            watermark.as_ref(),
+        )?);
+    }
+    Ok(frames)
+}
+
+fn render_preview_frame_cached(
+    config: &ResolvedConfig,
+    image_index: usize,
+    t: f64,
+    cache: &mut Vec<(usize, PreparedImage)>,
+    watermark: Option<&Watermark>,
+) -> Result<RgbaImage> {
     let image = config
         .images
         .get(image_index)
@@ -1113,8 +1147,7 @@ pub fn render_preview_frame(
     let next = (image_index + 1 < config.images.len())
         .then_some(image_index + 1)
         .filter(|_| shows_exit_backdrop(image, t, image.duration));
-    let mut cache = Vec::new();
-    let (prepared, backdrop) = prepared_pair(config, &mut cache, image_index, next)?;
+    let (prepared, backdrop) = prepared_pair(config, cache, image_index, next)?;
     let state = image.animation_state(t);
     let mut canvas = RgbaImage::from_pixel(
         config.output.width,
@@ -1129,8 +1162,8 @@ pub fn render_preview_frame(
         backdrop.map(|prepared| &prepared.backdrop),
         motion_for_frame(image, t, image.duration),
     );
-    if let Some(watermark) = &config.watermark {
-        Watermark::load(watermark)?.draw(&mut canvas);
+    if let Some(watermark) = watermark {
+        watermark.draw(&mut canvas);
     }
     Ok(canvas)
 }

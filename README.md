@@ -107,6 +107,8 @@ session templates, and each session gets its own directory for uploaded images,
   options (columns, rows, distance, rotation and seed), the liquid-streaks and
   liquid-drops options (stream/droplet counts, flow angle, drop size and seeds)
   and the pixel options (block width and height);
+- preview any entry, exit or sub-animation inline as a looping GIF using the
+  current settings, including unsaved edits, before rendering the video;
 - render the video, preview it in the browser and download it, or download the
   generated `usrcfg.toml`.
 

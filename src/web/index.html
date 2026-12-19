@@ -146,6 +146,10 @@
   .animation-box h4 { margin: 0 0 8px; font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
   .sweep-box { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
   .sweep-box h4 { margin: 0 0 8px; font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .anim-preview { margin-top: 10px; }
+  .anim-preview-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .anim-preview-status { min-height: 0; font-size: .82rem; }
+  .anim-preview-frame { display: block; max-width: 100%; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; background: #000; }
   .sub-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; align-items: end; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .drop {
     display: flex;
@@ -552,6 +556,67 @@ function pixelOptionsEditor(getAnimation) {
   };
   sync();
   return { box, sync };
+}
+
+function animationPreview(imageIndex, animation) {
+  let objectUrl = null;
+  let requestId = 0;
+  const image = h('img', { class: 'anim-preview-frame', alt: 'Animation preview', hidden: true });
+  const status = h('span', { class: 'status anim-preview-status' });
+  const button = h('button', {
+    class: 'ghost small',
+    type: 'button',
+    text: 'Preview',
+    title: 'Render a preview with the current settings',
+    onclick: async () => {
+      const request = ++requestId;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+        objectUrl = null;
+      }
+      image.hidden = true;
+      image.removeAttribute('src');
+      setStatus(status, 'Rendering preview…');
+      button.disabled = true;
+      try {
+        const editingTemplate = isTemplateEditor();
+        const path = editingTemplate
+          ? `/api/templates/${encodeURIComponent(template.id)}/preview`
+          : `/api/sessions/${encodeURIComponent(session.id)}/preview`;
+        const response = await fetch(path, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            config: structuredClone(config),
+            image_index: imageIndex,
+            animation
+          })
+        });
+        if (!response.ok) {
+          let message = `${response.status} ${response.statusText}`;
+          try {
+            const data = await response.json();
+            if (data.error) message = data.error;
+          } catch (_) { /* not JSON */ }
+          throw new Error(message);
+        }
+        const blob = await response.blob();
+        if (request !== requestId) return;
+        objectUrl = URL.createObjectURL(blob);
+        image.src = objectUrl;
+        image.hidden = false;
+        setStatus(status, '');
+      } catch (error) {
+        if (request === requestId) setStatus(status, error.message, 'error');
+      } finally {
+        if (request === requestId) button.disabled = false;
+      }
+    }
+  });
+  return h('div', { class: 'anim-preview' },
+    h('div', { class: 'anim-preview-actions' }, button, status),
+    image
+  );
 }
 
 function selectControl(options, value, setter) {
@@ -1087,8 +1152,8 @@ function imageCard(image, index) {
   ));
 
   card.append(h('div', { class: 'anim-grid' },
-    animationEditor(image, 'entry', 'Entry'),
-    animationEditor(image, 'exit', 'Exit')
+    animationEditor(image, index, 'entry', 'Entry'),
+    animationEditor(image, index, 'exit', 'Exit')
   ));
 
   card.append(details('Motion (while displayed)', motionEditor(
@@ -1097,11 +1162,11 @@ function imageCard(image, index) {
     true
   )));
   card.append(details('Image effects', effectsEditor(() => image.effects, (effects) => { image.effects = effects; })));
-  card.append(details(`Sub-animations (${(image.sub_animations || []).length})`, subAnimationEditor(image)));
+  card.append(details(`Sub-animations (${(image.sub_animations || []).length})`, subAnimationEditor(image, index)));
   return card;
 }
 
-function animationEditor(image, key, title) {
+function animationEditor(image, imageIndex, key, title) {
   const box = h('div', { class: 'animation-box' }, h('h4', { text: title }));
   const animation = image[key];
   const set = (fieldName, value) => {
@@ -1145,10 +1210,11 @@ function animationEditor(image, key, title) {
   box.append(liquidStreaks.box);
   box.append(liquidDrops.box);
   box.append(pixel.box);
+  box.append(animationPreview(imageIndex, { kind: key }));
   return box;
 }
 
-function subAnimationEditor(image) {
+function subAnimationEditor(image, imageIndex) {
   const container = h('div');
   const subAnimations = image.sub_animations || [];
   subAnimations.forEach((sub, index) => {
@@ -1188,6 +1254,7 @@ function subAnimationEditor(image) {
     container.append(liquidStreaks.box);
     container.append(liquidDrops.box);
     container.append(pixel.box);
+    container.append(animationPreview(imageIndex, { kind: 'sub_animation', index }));
   });
   container.append(h('button', {
     class: 'ghost small',

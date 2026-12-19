@@ -17,6 +17,9 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
+use image::codecs::gif::{GifEncoder, Repeat};
+use image::imageops::FilterType;
+use image::{Delay, Frame, RgbaImage};
 use rusqlite::types::Type;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -25,7 +28,7 @@ use tokio_util::io::ReaderStream;
 
 use crate::app_config::AppConfig;
 use crate::config::{
-    AnimationConfig, ImageConfig, OutputConfig, TransitionConfig, UserConfig,
+    AnimationConfig, AnimationKind, ImageConfig, OutputConfig, TransitionConfig, UserConfig,
     SUPPORTED_IMAGE_EXTENSIONS, SUPPORTED_OUTPUT_EXTENSIONS,
 };
 use crate::Engine;
@@ -33,6 +36,11 @@ use crate::Engine;
 const INDEX_HTML: &str = include_str!("web/index.html");
 const MAX_UPLOAD_BYTES: usize = 64 * 1024 * 1024;
 const DEFAULT_OUTPUT: &str = "animation.mp4";
+/// Size and sampling caps for inline animation previews.
+const PREVIEW_MAX_WIDTH: u32 = 400;
+const PREVIEW_MAX_HEIGHT: u32 = 300;
+const PREVIEW_MAX_FPS: f64 = 24.0;
+const PREVIEW_MAX_INTERVALS: usize = 40;
 
 /// Options for the built-in web server.
 #[derive(Debug, Clone)]
@@ -195,6 +203,7 @@ fn router(state: AppState) -> Router {
         .route("/api/sessions/{id}/video", get(serve_video))
         .route("/api/sessions/{id}/usrcfg", get(export_usrcfg))
         .route("/api/sessions/{id}/render", post(render_session))
+        .route("/api/sessions/{id}/preview", post(preview_session))
         .route("/api/templates", get(list_templates).post(create_template))
         .route(
             "/api/templates/{id}",
@@ -205,6 +214,7 @@ fn router(state: AppState) -> Router {
         .route("/api/templates/{id}/images", post(upload_template_image))
         .route("/api/templates/{id}/fonts", post(upload_template_font))
         .route("/api/templates/{id}/image", get(serve_template_image))
+        .route("/api/templates/{id}/preview", post(preview_template))
         .layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES))
         .with_state(state)
 }
@@ -1032,6 +1042,223 @@ struct RenderResult {
     file_size_bytes: u64,
 }
 
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum PreviewAnimation {
+    Entry,
+    Exit,
+    SubAnimation { index: usize },
+}
+
+#[derive(Deserialize)]
+struct PreviewRequest {
+    config: UserConfig,
+    image_index: usize,
+    animation: PreviewAnimation,
+}
+
+async fn preview_session(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Json(payload): Json<PreviewRequest>,
+) -> Result<Response, ApiError> {
+    let _session = load_session(&state, &id)?;
+    let directory = state.session_dir(&id)?;
+    let engine = state.engine.clone();
+    let bytes = tokio::task::spawn_blocking(move || {
+        render_animation_preview_gif(
+            &engine,
+            payload.config,
+            &directory,
+            None,
+            payload.image_index,
+            payload.animation,
+        )
+    })
+    .await
+    .map_err(|error| ApiError::internal(format!("preview task failed: {error}")))?
+    .map_err(bad_config)?;
+    gif_response(bytes)
+}
+
+async fn preview_template(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Json(payload): Json<PreviewRequest>,
+) -> Result<Response, ApiError> {
+    let template = load_template(&state, &id)?;
+    let Some(image_file) = template.image_file else {
+        return Err(ApiError::bad(
+            "upload a template image before previewing animations",
+        ));
+    };
+    let directory = state.template_dir(&id)?;
+    let engine = state.engine.clone();
+    let bytes = tokio::task::spawn_blocking(move || {
+        render_animation_preview_gif(
+            &engine,
+            payload.config,
+            &directory,
+            Some(&image_file),
+            payload.image_index,
+            payload.animation,
+        )
+    })
+    .await
+    .map_err(|error| ApiError::internal(format!("preview task failed: {error}")))?
+    .map_err(bad_config)?;
+    gif_response(bytes)
+}
+
+fn gif_response(bytes: Vec<u8>) -> Result<Response, ApiError> {
+    Response::builder()
+        .header(header::CONTENT_TYPE, "image/gif")
+        .header(header::CACHE_CONTROL, "no-store")
+        .body(Body::from(bytes))
+        .map_err(|error| ApiError::internal(format!("failed to build preview response: {error}")))
+}
+
+fn disabled_animation() -> AnimationConfig {
+    AnimationConfig {
+        kind: Some(AnimationKind::None),
+        ..AnimationConfig::default()
+    }
+}
+
+/// Keep only the target image and the selected animation so the preview shows
+/// that animation in isolation. Saving and full renders are untouched.
+fn isolate_preview_config(
+    config: &mut UserConfig,
+    image_index: usize,
+    animation: PreviewAnimation,
+) -> Result<()> {
+    let Some(target) = config.images.get(image_index).cloned() else {
+        bail!("image index is out of range");
+    };
+    config.images = vec![target];
+    let image = &mut config.images[0];
+
+    match animation {
+        PreviewAnimation::Entry => {
+            image.exit = Some(disabled_animation());
+            image.sub_animations.clear();
+        }
+        PreviewAnimation::Exit => {
+            image.entry = Some(disabled_animation());
+            image.sub_animations.clear();
+        }
+        PreviewAnimation::SubAnimation { index } => {
+            let Some(sub) = image.sub_animations.get(index).cloned() else {
+                bail!("sub-animation index is out of range");
+            };
+            image.entry = Some(disabled_animation());
+            image.exit = Some(disabled_animation());
+            image.sub_animations = vec![sub];
+        }
+    }
+    Ok(())
+}
+
+fn render_animation_preview_gif(
+    engine: &Engine,
+    mut config: UserConfig,
+    directory: &Path,
+    template_image: Option<&str>,
+    image_index: usize,
+    animation: PreviewAnimation,
+) -> Result<Vec<u8>> {
+    isolate_preview_config(&mut config, image_index, animation)?;
+    if let Some(image_file) = template_image {
+        sanitize_template_config(&mut config, directory, Some(image_file))?;
+    } else {
+        sanitize_config(&mut config, directory)?;
+    }
+    let resolved = engine.resolve(&config, directory.join("usrcfg.toml"))?;
+    let image = &resolved.images[0];
+    let (start, duration) = match animation {
+        PreviewAnimation::Entry => {
+            if image.entry.is_active() {
+                (0.0, image.entry.duration)
+            } else {
+                (0.0, 0.0)
+            }
+        }
+        PreviewAnimation::Exit => {
+            if image.exit.is_active() {
+                let duration = image.exit.duration;
+                ((image.duration - duration).max(0.0), duration)
+            } else {
+                (0.0, 0.0)
+            }
+        }
+        PreviewAnimation::SubAnimation { .. } => image
+            .sub_animations
+            .first()
+            .map(|sub| (sub.start, sub.animation.duration))
+            .unwrap_or((0.0, 0.0)),
+    };
+
+    let times = preview_sample_times(start, duration);
+    let frames = crate::render::render_preview_frames(&resolved, 0, &times)?;
+    let frames: Vec<RgbaImage> = frames
+        .into_iter()
+        .map(|frame| shrink_preview_frame(frame, PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT))
+        .collect();
+    let delay_ms = preview_delay_ms(duration, frames.len());
+    encode_preview_gif(&frames, delay_ms)
+}
+
+/// Sample both animation endpoints so entry/exit previews reach their final
+/// state and always contain a frame even for `none` or zero-length animations.
+fn preview_sample_times(start: f64, duration: f64) -> Vec<f64> {
+    if !duration.is_finite() || duration <= 0.0 {
+        return vec![start.max(0.0)];
+    }
+    let intervals = (duration * PREVIEW_MAX_FPS).round() as usize;
+    let intervals = intervals.clamp(1, PREVIEW_MAX_INTERVALS);
+    (0..=intervals)
+        .map(|index| start + duration * index as f64 / intervals as f64)
+        .collect()
+}
+
+fn preview_delay_ms(duration: f64, frame_count: usize) -> u32 {
+    if frame_count <= 1 || !duration.is_finite() || duration <= 0.0 {
+        return 100;
+    }
+    let intervals = frame_count.saturating_sub(1).max(1) as f64;
+    let delay = (duration * 1000.0 / intervals).round() as i64;
+    delay.clamp(20, i64::from(u32::MAX)) as u32
+}
+
+fn shrink_preview_frame(frame: RgbaImage, max_width: u32, max_height: u32) -> RgbaImage {
+    let (width, height) = frame.dimensions();
+    if width <= max_width && height <= max_height {
+        return frame;
+    }
+    let scale =
+        (f64::from(max_width) / f64::from(width)).min(f64::from(max_height) / f64::from(height));
+    let preview_width = ((f64::from(width) * scale).round() as u32).max(1);
+    let preview_height = ((f64::from(height) * scale).round() as u32).max(1);
+    image::imageops::resize(&frame, preview_width, preview_height, FilterType::Triangle)
+}
+
+fn encode_preview_gif(frames: &[RgbaImage], delay_ms: u32) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    {
+        let mut encoder = GifEncoder::new_with_speed(&mut bytes, 10);
+        encoder
+            .set_repeat(Repeat::Infinite)
+            .context("failed to configure preview GIF")?;
+        let delay = Delay::from_numer_denom_ms(delay_ms, 1);
+        for frame in frames {
+            encoder
+                .encode_frame(Frame::from_parts(frame.clone(), 0, 0, delay))
+                .context("failed to encode preview GIF frame")?;
+        }
+    }
+    Ok(bytes)
+}
+
 async fn render_session(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,
@@ -1557,6 +1784,230 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let state = AppState::new(AppConfig::default(), directory.path()).unwrap();
         (directory, state)
+    }
+
+    #[test]
+    fn animation_previews_render_the_selected_animation_with_current_settings() {
+        use crate::config::{Easing, SubAnimationConfig, SubAnimationMode};
+        use image::codecs::gif::GifDecoder;
+        use image::AnimationDecoder;
+        use std::io::Cursor;
+
+        let directory = tempfile::tempdir().unwrap();
+        let session_dir = directory.path();
+        std::fs::create_dir_all(session_dir.join("images")).unwrap();
+        let source = image::RgbaImage::from_pixel(80, 60, image::Rgba([255, 0, 0, 255]));
+        source
+            .save(session_dir.join("images").join("a.png"))
+            .unwrap();
+
+        let mut config = default_config();
+        config.output.width = Some(80);
+        config.output.height = Some(60);
+        config.output.background = Some("#000000".to_owned());
+        let mut image = new_image_config(PathBuf::from("images/a.png"), &AppConfig::default());
+        image.duration = Some(2.0);
+        image.fit = Some(Fit::Stretch);
+        image.entry = Some(AnimationConfig {
+            kind: Some(AnimationKind::Pixel),
+            duration: Some(1.0),
+            easing: Some(Easing::Linear),
+            pixel_width: Some(20),
+            pixel_height: Some(15),
+            ..AnimationConfig::default()
+        });
+        image.exit = Some(AnimationConfig {
+            kind: Some(AnimationKind::Fade),
+            duration: Some(1.0),
+            easing: Some(Easing::Linear),
+            ..AnimationConfig::default()
+        });
+        image.sub_animations = vec![SubAnimationConfig {
+            start: 0.5,
+            mode: SubAnimationMode::Pulse,
+            animation: AnimationConfig {
+                kind: Some(AnimationKind::Slide),
+                duration: Some(0.5),
+                easing: Some(Easing::Linear),
+                ..AnimationConfig::default()
+            },
+        }];
+        config.images.push(image);
+
+        let engine = Engine::with_defaults();
+        let preview = |config: &UserConfig, animation| {
+            render_animation_preview_gif(&engine, config.clone(), session_dir, None, 0, animation)
+                .unwrap()
+        };
+        let entry = preview(&config, PreviewAnimation::Entry);
+        let exit = preview(&config, PreviewAnimation::Exit);
+        let sub = preview(&config, PreviewAnimation::SubAnimation { index: 0 });
+        for gif in [&entry, &exit, &sub] {
+            assert!(gif.starts_with(b"GIF89a") || gif.starts_with(b"GIF87a"));
+        }
+        assert_ne!(entry, exit);
+        assert_ne!(entry, sub);
+
+        let mut changed = config.clone();
+        changed.images[0].entry.as_mut().unwrap().pixel_width = Some(10);
+        assert_ne!(entry, preview(&changed, PreviewAnimation::Entry));
+
+        let frames = GifDecoder::new(Cursor::new(entry))
+            .unwrap()
+            .into_frames()
+            .collect_frames()
+            .unwrap();
+        assert!(frames.len() >= 2);
+        assert_eq!(frames[0].buffer().dimensions(), (80, 60));
+        assert!(frames[0]
+            .buffer()
+            .pixels()
+            .all(|pixel| pixel.0 == [0, 0, 0, 255]));
+        assert!(frames
+            .last()
+            .unwrap()
+            .buffer()
+            .pixels()
+            .all(|pixel| pixel.0[0] > 200));
+
+        assert!(render_animation_preview_gif(
+            &engine,
+            config.clone(),
+            session_dir,
+            None,
+            1,
+            PreviewAnimation::Entry
+        )
+        .is_err());
+        assert!(render_animation_preview_gif(
+            &engine,
+            config.clone(),
+            session_dir,
+            None,
+            0,
+            PreviewAnimation::SubAnimation { index: 1 }
+        )
+        .is_err());
+    }
+
+    #[tokio::test]
+    async fn preview_endpoints_return_gifs_for_sessions_and_templates() {
+        let (_directory, state) = test_state();
+        let Json(session) = create_session(
+            State(state.clone()),
+            Json(CreateSession {
+                name: None,
+                template_id: None,
+            }),
+        )
+        .await
+        .unwrap();
+        let Json(session) = upload_image(
+            State(state.clone()),
+            AxumPath(session.id.clone()),
+            Query(UploadQuery {
+                name: "a.png".to_owned(),
+            }),
+            Bytes::from(png(80, 60)),
+        )
+        .await
+        .unwrap();
+
+        let request = || PreviewRequest {
+            config: session.config.clone(),
+            image_index: 0,
+            animation: PreviewAnimation::Entry,
+        };
+        let response = preview_session(
+            State(state.clone()),
+            AxumPath(session.id.clone()),
+            Json(request()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "image/gif");
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert!(body.starts_with(b"GIF"));
+
+        let Json(template) = create_template(
+            State(state.clone()),
+            Json(CreateTemplate {
+                name: Some("Preview".to_owned()),
+            }),
+        )
+        .await
+        .unwrap();
+        let missing = preview_template(
+            State(state.clone()),
+            AxumPath(template.id.clone()),
+            Json(PreviewRequest {
+                config: template.config.clone(),
+                image_index: 0,
+                animation: PreviewAnimation::Exit,
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(missing.status, StatusCode::BAD_REQUEST);
+
+        let Json(template) = upload_template_image(
+            State(state.clone()),
+            AxumPath(template.id.clone()),
+            Query(UploadQuery {
+                name: "template.png".to_owned(),
+            }),
+            Bytes::from(png(80, 60)),
+        )
+        .await
+        .unwrap();
+        let response = preview_template(
+            State(state.clone()),
+            AxumPath(template.id),
+            Json(PreviewRequest {
+                config: template.config,
+                image_index: 0,
+                animation: PreviewAnimation::Exit,
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "image/gif");
+
+        for (json, expected) in [
+            (r#"{"kind":"entry"}"#, "entry"),
+            (r#"{"kind":"exit"}"#, "exit"),
+        ] {
+            let parsed: PreviewAnimation = serde_json::from_str(json).unwrap();
+            let roundtrip = match parsed {
+                PreviewAnimation::Entry => "entry",
+                PreviewAnimation::Exit => "exit",
+                PreviewAnimation::SubAnimation { .. } => "sub_animation",
+            };
+            assert_eq!(roundtrip, expected);
+        }
+        let parsed: PreviewAnimation =
+            serde_json::from_str(r#"{"kind":"sub_animation","index":2}"#).unwrap();
+        assert!(matches!(
+            parsed,
+            PreviewAnimation::SubAnimation { index: 2 }
+        ));
+    }
+
+    #[test]
+    fn preview_frames_are_bounded_and_include_both_endpoints() {
+        assert_eq!(preview_sample_times(0.5, 0.0), vec![0.5]);
+        let times = preview_sample_times(0.5, 1.0);
+        assert_eq!(times.first().copied(), Some(0.5));
+        assert!((times.last().copied().unwrap() - 1.5).abs() < 1e-9);
+        assert!(times.len() <= PREVIEW_MAX_INTERVALS + 1);
+        assert_eq!(preview_delay_ms(1.0, 25), 42);
+
+        let frame = RgbaImage::from_pixel(1600, 900, image::Rgba([1, 2, 3, 255]));
+        let shrunk = shrink_preview_frame(frame, PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT);
+        assert_eq!(shrunk.dimensions(), (400, 225));
     }
 
     #[test]

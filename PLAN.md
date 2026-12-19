@@ -805,6 +805,45 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   aliases, invalid zero sizes, entry/exit/sub-animation endpoints and modes,
   deterministic mixed frames, and distinct rendering for different block sizes.
 
+### CR-036 — Inline animation previews with current settings
+
+- **Status:** implementation verified on `feature/animation-preview`; merge pending.
+- **Request:** add a preview for each animation with current settings.
+- **Design:**
+  - Each entry, exit and sub-animation editor in the web UI gets a Preview
+    button that renders a looping GIF using the current unsaved config.
+  - The preview isolates the selected animation (the other entry/exit/sub
+    animations are disabled for the preview) and samples both endpoints of its
+    actual timeline window, so entry, exit and sub-animation modes show their
+    real behavior.
+  - The preview reuses the normal resolved render pipeline, including image
+    fit/effects, background, watermark and privacy-safe session/template image
+    paths; frames are capped at 24 fps / 40 intervals and downscaled to at most
+    400×300 for responsive display.
+  - Session previews use `/api/sessions/{id}/preview`; template previews use
+    `/api/templates/{id}/preview` and require the shared template image.
+- **Implementation:**
+  - `src/render.rs`: cached multi-frame preview rendering
+    (`render_preview_frames`) reusing the prepared image and watermark.
+  - `src/web.rs`: preview payload and routes, config isolation, GIF sampling /
+    scaling / encoding, no-store GIF responses and tests.
+  - `src/web/index.html`: Preview controls and inline preview images on every
+    entry, exit and sub-animation editor.
+- **Tasks:**
+  - [x] Add a server endpoint for session and template animation previews.
+  - [x] Render and encode previews from the current config with isolated
+        animation timing.
+  - [x] Add inline Preview controls to each animation editor in the web UI.
+  - [x] Update README and PLAN.
+  - [x] Add unit/endpoint tests and run fmt, clippy, tests, rustdoc and JS
+        syntax checks.
+- **Verification:** 110 unit tests (including preview GIF rendering and both
+  preview endpoints), 21 integration tests, 3 schema tests and 1 doctest pass;
+  formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`) and web JS syntax
+  checks pass. Preview tests cover endpoint frames/headers, animation
+  isolation, settings changes altering the GIF, session/template endpoints,
+  missing template-image errors, bounded frames and endpoint sampling.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
