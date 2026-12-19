@@ -720,6 +720,55 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   the wave clear-area position/coordinates work (CR-031 and CR-032) from the
   same branch was preserved.
 
+### CR-034 — Session templates
+
+- **Status:** implementation verified on `feature/session-templates`; merge
+  pending authorization.
+- **Request:** add a session template system where a user can create multiple
+  transitions and add one image that is used on all of them. A session can
+  start from a template, and adding an image replaces the template image.
+- **Design:**
+  - Templates are stored in the web database (`templates` table) and have their
+    own directory under `<data-dir>/templates/<id>/`.
+  - A template holds a full session-style config (output, transition,
+    watermark, global motion/effects) plus an ordered list of transitions.
+    Transitions can be edited before any image exists; each transition shares
+    one template image once uploaded.
+  - Uploading/replacing a template image assigns that image to every
+    transition and records its dimensions when output size is unset.
+  - Starting a session from a template copies the template config and image,
+    marks the session as awaiting its replacement image, and defaults the
+    session name to the template name.
+  - The first image uploaded to a template-derived session replaces the shared
+    template image on every transition instead of adding a new slot; the old
+    template image is deleted when unreferenced.
+  - Removing a transition/image only deletes the image file when no remaining
+    transition references it.
+- **Implementation:**
+  - `src/web.rs`: template CRUD, template image/font upload, template image
+    serving, `/api/sessions` `template_id` support, session migration column
+    `template_pending_image`, shared-file retention, and backend tests.
+  - `src/web/index.html`: templates list on home, template editor with multiple
+    transitions and a shared template image card, "Start" action to create a
+    session from a template, and a hint on template-derived sessions.
+  - `README.md` web interface documentation updated.
+- **Tasks:**
+  - [x] Add template storage, API and migration for existing databases.
+  - [x] Add template-to-session creation and first-upload image replacement.
+  - [x] Add template list/editor/start UI.
+  - [x] Update README and `PLAN.md`.
+  - [x] Add backend unit test and run the full suite, Clippy and JS syntax check.
+  - [x] Live API render smoke test (template with two transitions, replacement
+        upload on session, video render, template deletion keeps session).
+- **Verification:** 105 unit tests (including the template flow test), 20
+  integration tests, 3 schema tests and 1 doctest pass; formatting, Clippy
+  (`-D warnings`), rustdoc (`-D warnings`) and web JS syntax checks pass. A live
+  server smoke test created a two-transition template, started a session,
+  replaced its template image on upload, rendered a 30-frame video, and deleted
+  the template without affecting the session. Headless Chromium loaded the
+  home page and exercised creating a template, adding a second transition and
+  saving it through the UI.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

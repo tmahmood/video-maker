@@ -55,12 +55,14 @@ struct AppState {
 
 impl AppState {
     fn new(app: AppConfig, data_dir: &Path) -> Result<Self> {
-        std::fs::create_dir_all(data_dir.join("sessions")).with_context(|| {
-            format!(
-                "failed to create web session directory {}",
-                data_dir.join("sessions").display()
-            )
-        })?;
+        for directory in ["sessions", "templates"] {
+            std::fs::create_dir_all(data_dir.join(directory)).with_context(|| {
+                format!(
+                    "failed to create web {directory} directory {}",
+                    data_dir.join(directory).display()
+                )
+            })?;
+        }
         let connection = Connection::open(data_dir.join("sessions.sqlite3"))
             .context("failed to open web session database")?;
         connection
@@ -75,12 +77,33 @@ impl AppState {
                     image_count INTEGER NOT NULL DEFAULT 0,
                     created_at INTEGER NOT NULL,
                     updated_at INTEGER NOT NULL,
-                    video_file TEXT
+                    video_file TEXT,
+                    template_pending_image INTEGER NOT NULL DEFAULT 0
                 );
                 CREATE INDEX IF NOT EXISTS sessions_updated_at
-                    ON sessions(updated_at DESC);",
+                    ON sessions(updated_at DESC);
+                CREATE TABLE IF NOT EXISTS templates (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    config_json TEXT NOT NULL,
+                    image_file TEXT,
+                    transition_count INTEGER NOT NULL DEFAULT 0,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS templates_updated_at
+                    ON templates(updated_at DESC);",
             )
             .context("failed to create web session tables")?;
+        // Older databases predate session templates.
+        if !table_has_column(&connection, "sessions", "template_pending_image")? {
+            connection
+                .execute_batch(
+                    "ALTER TABLE sessions
+                     ADD COLUMN template_pending_image INTEGER NOT NULL DEFAULT 0;",
+                )
+                .context("failed to migrate web session table")?;
+        }
 
         Ok(Self {
             engine: Arc::new(Engine::new(app)),
@@ -101,6 +124,25 @@ impl AppState {
         }
         Ok(self.root.join("sessions").join(id))
     }
+
+    fn template_dir(&self, id: &str) -> Result<PathBuf, ApiError> {
+        if !is_safe_component(id) {
+            return Err(ApiError::not_found("template not found"));
+        }
+        Ok(self.root.join("templates").join(id))
+    }
+}
+
+fn table_has_column(connection: &Connection, table: &str, column: &str) -> Result<bool> {
+    let mut statement = connection.prepare(&format!("PRAGMA table_info({table})"))?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let name: String = row.get(1)?;
+        if name == column {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Start the web interface and block until the server stops.
@@ -153,6 +195,16 @@ fn router(state: AppState) -> Router {
         .route("/api/sessions/{id}/video", get(serve_video))
         .route("/api/sessions/{id}/usrcfg", get(export_usrcfg))
         .route("/api/sessions/{id}/render", post(render_session))
+        .route("/api/templates", get(list_templates).post(create_template))
+        .route(
+            "/api/templates/{id}",
+            get(get_template)
+                .put(update_template)
+                .delete(delete_template),
+        )
+        .route("/api/templates/{id}/images", post(upload_template_image))
+        .route("/api/templates/{id}/fonts", post(upload_template_font))
+        .route("/api/templates/{id}/image", get(serve_template_image))
         .layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES))
         .with_state(state)
 }
@@ -242,6 +294,9 @@ struct Session {
     created_at: i64,
     updated_at: i64,
     video_file: Option<String>,
+    /// Set when a session is started from a template; the first uploaded
+    /// image replaces the shared template image on every transition.
+    template_pending_image: bool,
 }
 
 #[derive(Serialize)]
@@ -266,6 +321,9 @@ struct SessionDetail {
     image_urls: Vec<String>,
     /// Font files uploaded to this session, relative to the session directory.
     fonts: Vec<String>,
+    /// True until the first image replaces the template image on every
+    /// transition of a session started from a template.
+    template_pending_image: bool,
 }
 
 impl Session {
@@ -288,7 +346,11 @@ impl Session {
                     .file_name()
                     .and_then(|name| name.to_str())
                     .unwrap_or_default();
-                format!("/api/sessions/{}/files/{name}", self.id)
+                if name.is_empty() {
+                    String::new()
+                } else {
+                    format!("/api/sessions/{}/files/{name}", self.id)
+                }
             })
             .collect();
 
@@ -302,6 +364,7 @@ impl Session {
             usrcfg_url: format!("/api/sessions/{}/usrcfg", self.id),
             image_urls,
             fonts: session_fonts(&directory),
+            template_pending_image: self.template_pending_image,
         }
     }
 }
@@ -325,14 +388,84 @@ fn session_fonts(directory: &Path) -> Vec<String> {
     fonts
 }
 
+#[derive(Debug, Clone)]
+struct Template {
+    id: String,
+    name: String,
+    config: UserConfig,
+    image_file: Option<String>,
+    created_at: i64,
+    updated_at: i64,
+}
+
+#[derive(Serialize)]
+struct TemplateSummary {
+    id: String,
+    name: String,
+    transition_count: usize,
+    has_image: bool,
+    created_at: i64,
+    updated_at: i64,
+}
+
+#[derive(Serialize)]
+struct TemplateDetail {
+    id: String,
+    name: String,
+    config: UserConfig,
+    created_at: i64,
+    updated_at: i64,
+    image_url: Option<String>,
+    /// Font files uploaded to this template, relative to its directory.
+    fonts: Vec<String>,
+}
+
+impl Template {
+    fn detail(&self, state: &AppState) -> TemplateDetail {
+        let directory = state
+            .template_dir(&self.id)
+            .unwrap_or_else(|_| state.root.join("templates").join(&self.id));
+        let image_url = self.image_file.as_ref().map(|file| {
+            format!(
+                "/api/templates/{}/image?v={}&file={file}",
+                self.id, self.updated_at
+            )
+        });
+        TemplateDetail {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            config: self.config.clone(),
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+            image_url,
+            fonts: session_fonts(&directory),
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct CreateSession {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    template_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct UpdateSession {
+    #[serde(default)]
+    name: Option<String>,
+    config: UserConfig,
+}
+
+#[derive(Deserialize)]
+struct CreateTemplate {
     #[serde(default)]
     name: Option<String>,
 }
 
 #[derive(Deserialize)]
-struct UpdateSession {
+struct UpdateTemplate {
     #[serde(default)]
     name: Option<String>,
     config: UserConfig,
@@ -377,6 +510,10 @@ async fn create_session(
     State(state): State<AppState>,
     Json(payload): Json<CreateSession>,
 ) -> Result<Json<SessionDetail>, ApiError> {
+    let template = match payload.template_id.as_deref() {
+        Some(template_id) => Some(load_template(&state, template_id)?),
+        None => None,
+    };
     let id = uuid::Uuid::new_v4().simple().to_string();
     let directory = state.session_dir(&id)?;
     std::fs::create_dir_all(directory.join("images"))?;
@@ -386,8 +523,34 @@ async fn create_session(
         .name
         .map(|name| name.trim().to_owned())
         .filter(|name| !name.is_empty())
+        .or_else(|| template.as_ref().map(|template| template.name.clone()))
         .unwrap_or_else(|| "Untitled session".to_owned());
-    let config = default_config();
+    let mut config = template
+        .as_ref()
+        .map(|template| template.config.clone())
+        .unwrap_or_else(default_config);
+    let template_pending_image = template.is_some() && !config.images.is_empty();
+    if let Some(template) = template.as_ref() {
+        for image in &mut config.images {
+            if let Some(image_file) = template.image_file.as_deref() {
+                let source = state
+                    .template_dir(&template.id)?
+                    .join("images")
+                    .join(image_file);
+                if source.is_file() {
+                    let destination = directory.join("images").join(image_file);
+                    if !destination.exists() {
+                        std::fs::copy(&source, &destination).with_context(|| {
+                            format!("failed to copy template image to {}", destination.display())
+                        })?;
+                    }
+                }
+                image.path = PathBuf::from("images").join(image_file);
+            } else {
+                image.path = PathBuf::new();
+            }
+        }
+    }
     write_usrcfg(&directory, &config)?;
     let now = unix_timestamp();
     let config_json = serde_json::to_string(&config)?;
@@ -396,9 +559,18 @@ async fn create_session(
         let connection = state.db()?;
         connection.execute(
             "INSERT INTO sessions
-                (id, name, config_json, image_count, created_at, updated_at, video_file)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL)",
-            params![id, name, config_json, 0_i64, now, now],
+                (id, name, config_json, image_count, created_at, updated_at, video_file,
+                 template_pending_image)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7)",
+            params![
+                id,
+                name,
+                config_json,
+                config.images.len() as i64,
+                now,
+                now,
+                template_pending_image as i64
+            ],
         )?;
     }
 
@@ -409,6 +581,7 @@ async fn create_session(
         created_at: now,
         updated_at: now,
         video_file: None,
+        template_pending_image,
     };
     Ok(Json(session.detail(&state)))
 }
@@ -477,13 +650,41 @@ async fn upload_image(
     std::fs::write(directory.join("images").join(&filename), &body)?;
 
     let relative = PathBuf::from("images").join(&filename);
-    // The first image defines the video size, matching `animation_builder init`.
-    apply_first_image_size(&mut session.config, dimensions);
-    session
-        .config
-        .images
-        .push(new_image_config(relative, state.engine.app_config()));
-    persist_session(&state, &mut session)?;
+    if session.template_pending_image && !session.config.images.is_empty() {
+        // The first image in a template-derived session replaces the shared
+        // template image on every transition instead of adding a new slot.
+        let old_paths: Vec<PathBuf> = session
+            .config
+            .images
+            .iter()
+            .map(|image| image.path.clone())
+            .collect();
+        for image in &mut session.config.images {
+            image.path = relative.clone();
+        }
+        if session.config.output.width.is_none() {
+            session.config.output.width = Some(dimensions.0);
+        }
+        if session.config.output.height.is_none() {
+            session.config.output.height = Some(dimensions.1);
+        }
+        session.template_pending_image = false;
+        persist_session(&state, &mut session)?;
+        for old_path in old_paths {
+            if old_path != relative {
+                remove_image_if_unreferenced(&directory, &old_path, &session.config.images);
+            }
+        }
+    } else {
+        session.template_pending_image = false;
+        // The first image defines the video size, matching `animation_builder init`.
+        apply_first_image_size(&mut session.config, dimensions);
+        session
+            .config
+            .images
+            .push(new_image_config(relative, state.engine.app_config()));
+        persist_session(&state, &mut session)?;
+    }
 
     Ok(Json(session.detail(&state)))
 }
@@ -525,12 +726,25 @@ async fn delete_image(
     }
     let removed = session.config.images.remove(index);
     let directory = state.session_dir(&id)?;
-    if let Some(name) = removed.path.file_name() {
-        let _ = std::fs::remove_file(directory.join("images").join(name));
-    }
     persist_session(&state, &mut session)?;
+    remove_image_if_unreferenced(&directory, &removed.path, &session.config.images);
 
     Ok(Json(session.detail(&state)))
+}
+
+/// Delete an image file only when no remaining transition references it.
+fn remove_image_if_unreferenced(directory: &Path, path: &Path, images: &[ImageConfig]) {
+    if images.iter().any(|image| image.path == path) {
+        return;
+    }
+    let Some(name) = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| is_safe_component(name))
+    else {
+        return;
+    };
+    let _ = std::fs::remove_file(directory.join("images").join(name));
 }
 
 async fn serve_image(
@@ -581,6 +795,230 @@ async fn export_usrcfg(
         .body(Body::from(text))
         .map_err(|error| ApiError::internal(format!("failed to build response: {error}")))?;
     Ok(response)
+}
+
+async fn list_templates(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<TemplateSummary>>, ApiError> {
+    let connection = state.db()?;
+    let mut statement = connection.prepare(
+        "SELECT id, name, transition_count, image_file, created_at, updated_at
+         FROM templates ORDER BY updated_at DESC LIMIT 100",
+    )?;
+    let rows = statement.query_map([], |row| {
+        let image_file: Option<String> = row.get(3)?;
+        Ok(TemplateSummary {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            transition_count: row.get::<_, i64>(2)? as usize,
+            has_image: image_file.is_some(),
+            created_at: row.get(4)?,
+            updated_at: row.get(5)?,
+        })
+    })?;
+
+    let mut templates = Vec::new();
+    for row in rows {
+        templates.push(row?);
+    }
+    Ok(Json(templates))
+}
+
+async fn create_template(
+    State(state): State<AppState>,
+    Json(payload): Json<CreateTemplate>,
+) -> Result<Json<TemplateDetail>, ApiError> {
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let directory = state.template_dir(&id)?;
+    std::fs::create_dir_all(directory.join("images"))?;
+    std::fs::create_dir_all(directory.join("fonts"))?;
+
+    let name = payload
+        .name
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "Untitled template".to_owned());
+    let mut config = default_config();
+    config
+        .images
+        .push(new_image_config(PathBuf::new(), state.engine.app_config()));
+    let now = unix_timestamp();
+    let config_json = serde_json::to_string(&config)?;
+
+    {
+        let connection = state.db()?;
+        connection.execute(
+            "INSERT INTO templates
+                (id, name, config_json, image_file, transition_count, created_at, updated_at)
+             VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?6)",
+            params![id, name, config_json, config.images.len() as i64, now, now],
+        )?;
+    }
+
+    let template = Template {
+        id,
+        name,
+        config,
+        image_file: None,
+        created_at: now,
+        updated_at: now,
+    };
+    Ok(Json(template.detail(&state)))
+}
+
+async fn get_template(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Result<Json<TemplateDetail>, ApiError> {
+    let template = load_template(&state, &id)?;
+    Ok(Json(template.detail(&state)))
+}
+
+async fn update_template(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Json(payload): Json<UpdateTemplate>,
+) -> Result<Json<TemplateDetail>, ApiError> {
+    let mut template = load_template(&state, &id)?;
+    if let Some(name) = payload.name {
+        let name = name.trim();
+        if !name.is_empty() {
+            template.name = name.to_owned();
+        }
+    }
+    template.config = payload.config;
+
+    let directory = state.template_dir(&id)?;
+    sanitize_template_config(
+        &mut template.config,
+        &directory,
+        template.image_file.as_deref(),
+    )
+    .map_err(bad_config)?;
+    validate_template(
+        &state,
+        &template.config,
+        &directory,
+        template.image_file.is_some(),
+    )
+    .map_err(bad_config)?;
+    persist_template(&state, &mut template)?;
+
+    Ok(Json(template.detail(&state)))
+}
+
+async fn delete_template(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Result<StatusCode, ApiError> {
+    let directory = state.template_dir(&id)?;
+    let removed = {
+        let connection = state.db()?;
+        connection.execute("DELETE FROM templates WHERE id = ?1", params![id])?
+    };
+    if removed == 0 {
+        return Err(ApiError::not_found("template not found"));
+    }
+    let _ = std::fs::remove_dir_all(directory);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn upload_template_image(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Query(query): Query<UploadQuery>,
+    body: Bytes,
+) -> Result<Json<TemplateDetail>, ApiError> {
+    if body.is_empty() {
+        return Err(ApiError::bad("the uploaded image is empty"));
+    }
+
+    let mut template = load_template(&state, &id)?;
+    let directory = state.template_dir(&id)?;
+    let filename = sanitize_image_name(&query.name)?;
+    let dimensions = image_dimensions(&body)?;
+    std::fs::create_dir_all(directory.join("images"))?;
+    let destination = directory.join("images").join(&filename);
+    std::fs::write(&destination, &body)?;
+
+    let old_file = template.image_file.replace(filename.clone());
+
+    let relative = PathBuf::from("images").join(&filename);
+    for image in &mut template.config.images {
+        image.path = relative.clone();
+    }
+    if template.config.output.width.is_none() {
+        template.config.output.width = Some(dimensions.0);
+    }
+    if template.config.output.height.is_none() {
+        template.config.output.height = Some(dimensions.1);
+    }
+    if let Err(error) = sanitize_template_config(
+        &mut template.config,
+        &directory,
+        template.image_file.as_deref(),
+    )
+    .and_then(|()| {
+        validate_template(
+            &state,
+            &template.config,
+            &directory,
+            template.image_file.is_some(),
+        )
+    }) {
+        let _ = std::fs::remove_file(&destination);
+        return Err(bad_config(error));
+    }
+    persist_template(&state, &mut template)?;
+    if old_file.as_deref() != Some(filename.as_str()) {
+        if let Some(old_file) = old_file {
+            if is_safe_component(&old_file) {
+                let _ = std::fs::remove_file(directory.join("images").join(old_file));
+            }
+        }
+    }
+
+    Ok(Json(template.detail(&state)))
+}
+
+async fn upload_template_font(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Query(query): Query<UploadQuery>,
+    body: Bytes,
+) -> Result<Json<UploadedFont>, ApiError> {
+    if body.is_empty() {
+        return Err(ApiError::bad("the uploaded font is empty"));
+    }
+
+    let _template = load_template(&state, &id)?;
+    let directory = state.template_dir(&id)?;
+    let filename = sanitize_font_name(&query.name)?;
+    crate::watermark::validate_font(&body).map_err(|error| ApiError::bad(format!("{error:#}")))?;
+    std::fs::create_dir_all(directory.join("fonts"))?;
+    std::fs::write(directory.join("fonts").join(&filename), &body)?;
+
+    Ok(Json(UploadedFont {
+        path: format!("fonts/{filename}"),
+    }))
+}
+
+async fn serve_template_image(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Result<Response, ApiError> {
+    let template = load_template(&state, &id)?;
+    let Some(name) = template.image_file else {
+        return Err(ApiError::not_found("this template has no image yet"));
+    };
+    if !is_safe_component(&name) {
+        return Err(ApiError::not_found("template image not found"));
+    }
+    let path = state.template_dir(&id)?.join("images").join(name);
+    if !path.is_file() {
+        return Err(ApiError::not_found("template image not found"));
+    }
+    file_response(path).await
 }
 
 #[derive(Serialize)]
@@ -652,7 +1090,8 @@ fn load_session(state: &AppState, id: &str) -> Result<Session, ApiError> {
     let connection = state.db()?;
     let session = connection
         .query_row(
-            "SELECT id, name, config_json, created_at, updated_at, video_file
+            "SELECT id, name, config_json, created_at, updated_at, video_file,
+                    template_pending_image
              FROM sessions WHERE id = ?1",
             params![id],
             row_to_session,
@@ -674,6 +1113,7 @@ fn row_to_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<Session> {
         created_at: row.get(3)?,
         updated_at: row.get(4)?,
         video_file: row.get(5)?,
+        template_pending_image: row.get::<_, i64>(6)? != 0,
     })
 }
 
@@ -688,14 +1128,67 @@ fn persist_session(state: &AppState, session: &mut Session) -> Result<(), ApiErr
     connection.execute(
         "UPDATE sessions
          SET name = ?1, config_json = ?2, image_count = ?3, updated_at = ?4,
-             video_file = NULL
-         WHERE id = ?5",
+             video_file = NULL, template_pending_image = ?5
+         WHERE id = ?6",
         params![
             session.name,
             config_json,
             session.config.images.len() as i64,
             session.updated_at,
+            session.template_pending_image as i64,
             session.id
+        ],
+    )?;
+    Ok(())
+}
+
+fn load_template(state: &AppState, id: &str) -> Result<Template, ApiError> {
+    let connection = state.db()?;
+    let template = connection
+        .query_row(
+            "SELECT id, name, config_json, image_file, created_at, updated_at
+             FROM templates WHERE id = ?1",
+            params![id],
+            row_to_template,
+        )
+        .optional()?
+        .ok_or_else(|| ApiError::not_found("template not found"))?;
+    Ok(template)
+}
+
+fn row_to_template(row: &rusqlite::Row<'_>) -> rusqlite::Result<Template> {
+    let config_json: String = row.get(2)?;
+    let config = serde_json::from_str(&config_json).map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(2, Type::Text, Box::new(error))
+    })?;
+    Ok(Template {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        config,
+        image_file: row.get(3)?,
+        created_at: row.get(4)?,
+        updated_at: row.get(5)?,
+    })
+}
+
+fn persist_template(state: &AppState, template: &mut Template) -> Result<(), ApiError> {
+    let directory = state.template_dir(&template.id)?;
+    std::fs::create_dir_all(&directory)?;
+    template.updated_at = unix_timestamp();
+    let config_json = serde_json::to_string(&template.config)?;
+    let connection = state.db()?;
+    connection.execute(
+        "UPDATE templates
+         SET name = ?1, config_json = ?2, image_file = ?3, transition_count = ?4,
+             updated_at = ?5
+         WHERE id = ?6",
+        params![
+            template.name,
+            config_json,
+            template.image_file,
+            template.config.images.len() as i64,
+            template.updated_at,
+            template.id
         ],
     )?;
     Ok(())
@@ -758,6 +1251,49 @@ fn new_image_config(path: PathBuf, app: &AppConfig) -> ImageConfig {
 
 /// Keep every path inside the session directory and reject missing images.
 fn sanitize_config(config: &mut UserConfig, directory: &Path) -> Result<()> {
+    sanitize_output_path(config)?;
+
+    for (index, image) in config.images.iter_mut().enumerate() {
+        let name = image
+            .path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .filter(|name| !name.is_empty())
+            .ok_or_else(|| anyhow::anyhow!("image #{} has no file name", index + 1))?
+            .to_owned();
+        let relative = PathBuf::from("images").join(&name);
+        if !directory.join(&relative).is_file() {
+            bail!("image #{} ({name}) is missing", index + 1);
+        }
+        image.path = relative;
+    }
+
+    sanitize_watermark(config, directory)
+}
+
+/// Template transitions all share one image stored in the template directory.
+/// Without a template image the transition paths stay empty placeholders.
+fn sanitize_template_config(
+    config: &mut UserConfig,
+    directory: &Path,
+    image_file: Option<&str>,
+) -> Result<()> {
+    sanitize_output_path(config)?;
+    for image in &mut config.images {
+        if let Some(image_file) = image_file {
+            let relative = PathBuf::from("images").join(image_file);
+            if !directory.join(&relative).is_file() {
+                bail!("template image ({image_file}) is missing");
+            }
+            image.path = relative;
+        } else {
+            image.path = PathBuf::new();
+        }
+    }
+    sanitize_watermark(config, directory)
+}
+
+fn sanitize_output_path(config: &mut UserConfig) -> Result<()> {
     let output_name = config
         .output
         .path
@@ -778,22 +1314,10 @@ fn sanitize_config(config: &mut UserConfig, directory: &Path) -> Result<()> {
         );
     }
     config.output.path = Some(PathBuf::from(output_name));
+    Ok(())
+}
 
-    for (index, image) in config.images.iter_mut().enumerate() {
-        let name = image
-            .path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .filter(|name| !name.is_empty())
-            .ok_or_else(|| anyhow::anyhow!("image #{} has no file name", index + 1))?
-            .to_owned();
-        let relative = PathBuf::from("images").join(&name);
-        if !directory.join(&relative).is_file() {
-            bail!("image #{} ({name}) is missing", index + 1);
-        }
-        image.path = relative;
-    }
-
+fn sanitize_watermark(config: &mut UserConfig, directory: &Path) -> Result<()> {
     if config
         .watermark
         .as_ref()
@@ -816,7 +1340,6 @@ fn sanitize_config(config: &mut UserConfig, directory: &Path) -> Result<()> {
             watermark.font = Some(relative);
         }
     }
-
     Ok(())
 }
 
@@ -829,6 +1352,18 @@ fn validate_config(state: &AppState, config: &UserConfig, directory: &Path) -> R
         .resolve(config, directory.join("usrcfg.toml"))
         .map(|_| ())
         .map_err(|error| anyhow::anyhow!("{error:#}"))
+}
+
+fn validate_template(
+    state: &AppState,
+    config: &UserConfig,
+    directory: &Path,
+    has_image: bool,
+) -> Result<()> {
+    if !has_image || config.images.is_empty() {
+        return Ok(());
+    }
+    validate_config(state, config, directory)
 }
 
 fn write_usrcfg(directory: &Path, config: &UserConfig) -> Result<()> {
@@ -1016,7 +1551,7 @@ fn unix_timestamp() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{EffectsConfig, Fit};
+    use crate::config::{AnimationConfig, EffectsConfig, Fit};
 
     fn test_state() -> (tempfile::TempDir, AppState) {
         let directory = tempfile::tempdir().unwrap();
@@ -1132,6 +1667,128 @@ mod tests {
     fn effect_configs_are_optional() {
         let effects = EffectsConfig::default();
         assert!(effects.blur.is_none());
+    }
+
+    #[tokio::test]
+    async fn template_transitions_share_one_image_and_sessions_replace_it() {
+        let (_directory, state) = test_state();
+
+        let Json(template) = create_template(
+            State(state.clone()),
+            Json(CreateTemplate {
+                name: Some("Hero".to_owned()),
+            }),
+        )
+        .await
+        .unwrap();
+        let mut config = template.config.clone();
+        config.images.push(config.images[0].clone());
+        config.images[0].entry = Some(AnimationConfig {
+            kind: Some(crate::config::AnimationKind::Slide),
+            ..AnimationConfig::default()
+        });
+        config.images[1].exit = Some(AnimationConfig {
+            kind: Some(crate::config::AnimationKind::Fade),
+            ..AnimationConfig::default()
+        });
+        let Json(template) = update_template(
+            State(state.clone()),
+            AxumPath(template.id.clone()),
+            Json(UpdateTemplate { name: None, config }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(template.config.images.len(), 2);
+        assert!(template
+            .config
+            .images
+            .iter()
+            .all(|image| image.path.as_os_str().is_empty()));
+
+        let Json(template) = upload_template_image(
+            State(state.clone()),
+            AxumPath(template.id.clone()),
+            Query(UploadQuery {
+                name: "first.png".to_owned(),
+            }),
+            Bytes::from(png(32, 24)),
+        )
+        .await
+        .unwrap();
+        assert!(template.image_url.is_some());
+        assert_eq!(template.config.output.width, Some(32));
+        assert_eq!(template.config.output.height, Some(24));
+        assert_eq!(template.config.images.len(), 2);
+        let first_path = template.config.images[0].path.clone();
+        assert_eq!(
+            first_path,
+            PathBuf::from("images").join(first_path.file_name().unwrap())
+        );
+        assert!(template
+            .config
+            .images
+            .iter()
+            .all(|image| image.path == first_path));
+
+        let Json(session) = create_session(
+            State(state.clone()),
+            Json(CreateSession {
+                name: None,
+                template_id: Some(template.id.clone()),
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(session.name, "Hero");
+        assert!(session.template_pending_image);
+        assert_eq!(session.config.images.len(), 2);
+        assert!(session
+            .config
+            .images
+            .iter()
+            .all(|image| image.path == first_path));
+        let session_directory = state.session_dir(&session.id).unwrap();
+        let old_file = session_directory
+            .join("images")
+            .join(first_path.file_name().unwrap());
+        assert!(old_file.is_file());
+
+        let Json(session) = upload_image(
+            State(state.clone()),
+            AxumPath(session.id.clone()),
+            Query(UploadQuery {
+                name: "replacement.png".to_owned(),
+            }),
+            Bytes::from(png(40, 30)),
+        )
+        .await
+        .unwrap();
+        assert!(!session.template_pending_image);
+        assert_eq!(session.config.images.len(), 2);
+        let replacement_path = session.config.images[0].path.clone();
+        assert!(session
+            .config
+            .images
+            .iter()
+            .all(|image| image.path == replacement_path));
+        assert_ne!(replacement_path, first_path);
+        assert!(!old_file.exists());
+        let replacement_file = session_directory
+            .join("images")
+            .join(replacement_path.file_name().unwrap());
+        assert!(replacement_file.is_file());
+        assert_eq!(session.config.output.width, Some(32));
+        assert_eq!(session.config.output.height, Some(24));
+
+        let Json(session) = delete_image(State(state.clone()), AxumPath((session.id.clone(), 0)))
+            .await
+            .unwrap();
+        assert_eq!(session.config.images.len(), 1);
+        assert!(replacement_file.is_file());
+        let _ = delete_image(State(state.clone()), AxumPath((session.id.clone(), 0)))
+            .await
+            .unwrap();
+        assert!(!replacement_file.is_file());
     }
 
     #[test]

@@ -84,11 +84,17 @@ animation_builder serve --bind 0.0.0.0 --port 8080
 ```
 
 Sessions are stored under `web_sessions/` by default (`--data-dir` changes it).
-The SQLite database keeps the session list, names and usrcfg configurations, and
-each session gets its own directory for uploaded images, `usrcfg.toml` and the
-rendered video. The UI lets you:
+The SQLite database keeps the session list, names, usrcfg configurations and
+session templates, and each session gets its own directory for uploaded images,
+`usrcfg.toml` and the rendered video. The UI lets you:
 
 - create, reopen and delete sessions;
+- create reusable session templates with multiple transitions, configure each
+  transition's animations, motion, effects and sub-animations, and attach one
+  template image that is used on every transition;
+- start a new session from a template; the session copies its transitions and
+  template image, and the first image you add to that session replaces the
+  template image on all transitions at once;
 - upload images and reorder or remove them; the first uploaded image sets the
   video size (later images keep it, and you can still edit it);
 - edit output size, FPS, background and container, crossfade, global motion and

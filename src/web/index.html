@@ -134,6 +134,9 @@
     background: #000;
     flex: 0 0 auto;
   }
+  .thumb.placeholder { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: .75rem; }
+  #template-image-preview { margin-top: 10px; }
+  #template-image-preview .thumb { width: 96px; height: 96px; }
   .image-title { min-width: 0; flex: 1; display: flex; flex-direction: column; }
   .image-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .icon-actions { display: flex; gap: 4px; flex: 0 0 auto; }
@@ -180,7 +183,13 @@
   <section id="home">
     <div class="actions">
       <button id="new-session" class="primary">+ New session</button>
+      <button id="new-template">+ New template</button>
     </div>
+    <div class="card">
+      <h2>Templates</h2>
+      <div id="templates" class="sessions"></div>
+    </div>
+    <h2>Sessions</h2>
     <div id="sessions" class="sessions"></div>
     <p id="home-status" class="status"></p>
   </section>
@@ -283,12 +292,24 @@
       <div id="global-effects" class="grid" style="margin-top:12px"></div>
     </details>
 
+    <div class="card" id="template-image-card" hidden>
+      <h2>Template image</h2>
+      <p class="muted" id="template-image-hint">This image is used on every transition. Adding another image replaces it on all transitions.</p>
+      <label class="drop" id="template-image-drop">
+        + Add / replace template image
+        <input id="template-image-input" type="file" accept="image/*" hidden>
+      </label>
+      <div id="template-image-preview"></div>
+    </div>
+
     <div class="card">
-      <h2>Images</h2>
+      <h2 id="images-heading">Images</h2>
+      <p class="muted" id="session-template-hint" hidden>This session was started from a template. The next image you add replaces the template image on every transition.</p>
       <label class="drop" id="drop">
         + Add images
         <input id="file-input" type="file" accept="image/*" multiple hidden>
       </label>
+      <button id="add-transition" class="ghost small" hidden>+ Add transition</button>
       <div id="images"></div>
     </div>
 
@@ -336,6 +357,8 @@ const WATERMARK_POSITIONS = [
 ];
 
 let session = null;
+let template = null;
+let editorMode = 'session';
 let config = null;
 let busy = false;
 
@@ -580,16 +603,93 @@ function formatTime(timestamp) {
 
 function showHome() {
   session = null;
+  template = null;
+  editorMode = 'session';
   config = null;
   $('#editor').hidden = true;
   $('#home').hidden = false;
   $('#header-note').textContent = '';
+  loadTemplates();
   loadSessions();
 }
 
 function showEditor() {
   $('#home').hidden = true;
   $('#editor').hidden = false;
+}
+
+async function loadTemplates() {
+  const target = $('#templates');
+  target.replaceChildren(h('div', { class: 'empty', text: 'Loading templates…' }));
+  try {
+    const templates = await api('/api/templates');
+    target.replaceChildren();
+    if (!templates.length) {
+      target.append(h('div', { class: 'empty', text: 'No templates yet. Create one with reusable transitions.' }));
+      return;
+    }
+    for (const item of templates) {
+      const meta = `${item.transition_count} transition${item.transition_count === 1 ? '' : 's'} · ${item.has_image ? 'Template image set' : 'No template image'} · ${formatTime(item.updated_at)}`;
+      const row = h('div', { class: 'session card' },
+        h('div', {},
+          h('div', { class: 'name', text: item.name }),
+          h('div', { class: 'muted', text: meta })
+        ),
+        h('div', { class: 'icon-actions' },
+          h('button', { class: 'primary small', text: 'Start', title: 'Start a session from this template', onclick: () => startSessionFromTemplate(item.id) }),
+          h('button', { class: 'ghost small', text: 'Edit', onclick: () => openTemplate(item.id) }),
+          h('button', { class: 'ghost danger small', text: '✕', title: 'Delete template', onclick: () => deleteTemplate(item.id) })
+        )
+      );
+      target.append(row);
+    }
+  } catch (error) {
+    target.replaceChildren(h('div', { class: 'empty', text: error.message }));
+  }
+}
+
+async function createTemplate() {
+  try {
+    const created = await api('/api/templates', { method: 'POST', body: '{}' });
+    await openTemplate(created.id);
+  } catch (error) {
+    setStatus($('#home-status'), error.message, 'error');
+  }
+}
+
+async function openTemplate(id) {
+  try {
+    template = await api(`/api/templates/${encodeURIComponent(id)}`);
+    editorMode = 'template';
+    session = null;
+    config = structuredClone(template.config);
+    showEditor();
+    renderEditor();
+  } catch (error) {
+    setStatus($('#home-status'), error.message, 'error');
+  }
+}
+
+async function startSessionFromTemplate(id) {
+  try {
+    const created = await api('/api/sessions', {
+      method: 'POST',
+      body: JSON.stringify({ template_id: id })
+    });
+    await openSession(created.id);
+  } catch (error) {
+    setStatus($('#home-status'), error.message, 'error');
+  }
+}
+
+async function deleteTemplate(id) {
+  if (!confirm('Delete this template? Sessions started from it are not affected.')) return;
+  try {
+    await api(`/api/templates/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    loadTemplates();
+  } catch (error) {
+    setStatus($('#home-status'), error.message, 'error');
+  }
 }
 
 async function loadSessions() {
@@ -633,6 +733,8 @@ async function createSession() {
 async function openSession(id) {
   try {
     session = await api(`/api/sessions/${encodeURIComponent(id)}`);
+    editorMode = 'session';
+    template = null;
     config = structuredClone(session.config);
     showEditor();
     renderEditor();
@@ -641,22 +743,55 @@ async function openSession(id) {
   }
 }
 
+function isTemplateEditor() {
+  return editorMode === 'template';
+}
+
+function currentRecord() {
+  return isTemplateEditor() ? template : session;
+}
+
 function renderEditor() {
-  $('#session-name').value = session.name;
+  const editingTemplate = isTemplateEditor();
+  const record = currentRecord();
+  $('#session-name').value = record.name;
   $('#out-width').value = config.output?.width ?? '';
   $('#out-height').value = config.output?.height ?? '';
   $('#out-fps').value = config.output?.fps ?? '';
   $('#out-background').value = config.output?.background ?? '';
   $('#out-path').value = config.output?.path ?? '';
-  $('#header-note').textContent = session.name;
-  $('#download-usrcfg').href = session.usrcfg_url;
+  $('#header-note').textContent = record.name;
+  $('#delete-session').textContent = editingTemplate ? 'Delete this template' : 'Delete this session';
+  $('#render').hidden = editingTemplate;
+  $('#download-usrcfg').hidden = editingTemplate;
+  $('#download-usrcfg').href = editingTemplate ? '#' : session.usrcfg_url;
+  $('#template-image-card').hidden = !editingTemplate;
+  $('#drop').hidden = editingTemplate;
+  $('#add-transition').hidden = !editingTemplate;
+  $('#images-heading').textContent = editingTemplate ? 'Transitions' : 'Images';
+  $('#session-template-hint').hidden = editingTemplate || !session.template_pending_image;
+  renderTemplateImage();
   renderTransition();
   renderWatermark();
   renderGlobalEffects();
   renderGlobalMotion();
   renderImages();
-  updateVideo(session.video_url);
+  updateVideo(editingTemplate ? null : session.video_url);
   setStatus($('#status'), '');
+}
+
+function renderTemplateImage() {
+  const container = $('#template-image-preview');
+  if (!container) return;
+  container.replaceChildren();
+  if (!isTemplateEditor()) return;
+  const count = (config.images || []).length;
+  $('#template-image-hint').textContent = `Used on all ${count} transition${count === 1 ? '' : 's'}. Adding another image replaces it on all transitions.`;
+  if (template.image_url) {
+    container.append(h('img', { class: 'thumb', src: template.image_url, alt: 'Template image' }));
+  } else {
+    container.append(h('div', { class: 'muted', text: 'No template image yet. Add one and it will be applied to every transition.' }));
+  }
 }
 
 function renderTransition() {
@@ -721,7 +856,7 @@ function renderWatermark() {
   font.replaceChildren();
   const fonts = [
     { value: '', label: 'Default (DejaVu Sans)' },
-    ...(session.fonts || []).map((path) => ({ value: path, label: path.split('/').pop() }))
+    ...((isTemplateEditor() ? template.fonts : session.fonts) || []).map((path) => ({ value: path, label: path.split('/').pop() }))
   ];
   if (watermark.font && !fonts.some((option) => option.value === watermark.font)) {
     fonts.push({ value: watermark.font, label: watermark.font });
@@ -874,28 +1009,51 @@ function effectsEditor(getEffects, setEffects) {
 function renderImages() {
   const container = $('#images');
   container.replaceChildren();
+  const editingTemplate = isTemplateEditor();
   const images = config.images || [];
   if (!images.length) {
-    container.append(h('div', { class: 'empty', text: 'No images yet. Add a few to build the sequence.' }));
+    container.append(h('div', {
+      class: 'empty',
+      text: editingTemplate ? 'No transitions yet. Add one to build the template.' : 'No images yet. Add a few to build the sequence.'
+    }));
     return;
   }
   images.forEach((image, index) => container.append(imageCard(image, index)));
 }
 
 function imageCard(image, index) {
+  const editingTemplate = isTemplateEditor();
   const fileName = String(image.path || '').split('/').pop();
+  let thumb;
+  if (editingTemplate) {
+    thumb = template.image_url
+      ? h('img', { class: 'thumb', src: template.image_url, alt: '' })
+      : h('div', { class: 'thumb placeholder', text: 'No image' });
+  } else {
+    const src = fileName
+      ? `/api/sessions/${session.id}/files/${encodeURIComponent(fileName)}`
+      : '';
+    thumb = src
+      ? h('img', { class: 'thumb', src, alt: '' })
+      : h('div', { class: 'thumb placeholder', text: 'No image' });
+  }
   const card = h('div', { class: 'card image-card' });
 
   card.append(h('div', { class: 'image-head' },
-    h('img', { class: 'thumb', src: `/api/sessions/${session.id}/files/${encodeURIComponent(fileName)}`, alt: '' }),
+    thumb,
     h('div', { class: 'image-title' },
-      h('strong', { text: `Image ${index + 1}` }),
-      h('span', { class: 'muted', text: fileName })
+      h('strong', { text: editingTemplate ? `Transition ${index + 1}` : `Image ${index + 1}` }),
+      h('span', { class: 'muted', text: editingTemplate ? (template.image_url ? 'Uses template image' : 'Template image not set') : fileName })
     ),
     h('div', { class: 'icon-actions' },
       h('button', { class: 'ghost small', title: 'Move up', text: '↑', disabled: index === 0, onclick: () => moveImage(index, -1) }),
       h('button', { class: 'ghost small', title: 'Move down', text: '↓', disabled: index === config.images.length - 1, onclick: () => moveImage(index, 1) }),
-      h('button', { class: 'ghost danger small', title: 'Remove image', text: '✕', onclick: () => removeImage(index) })
+      h('button', {
+        class: 'ghost danger small',
+        title: editingTemplate ? 'Remove transition' : 'Remove image',
+        text: '✕',
+        onclick: () => editingTemplate ? removeTransition(index) : removeImage(index)
+      })
     )
   ));
 
@@ -1022,6 +1180,27 @@ function moveImage(index, offset) {
   renderImages();
 }
 
+function removeTransition(index) {
+  if (!confirm('Remove this transition from the template?')) return;
+  config.images.splice(index, 1);
+  renderImages();
+  renderTemplateImage();
+}
+
+function addTransition() {
+  config.images ||= [];
+  config.images.push({
+    path: '',
+    entry: { type: 'fade', duration: 0.5, easing: 'ease-in-out-cubic' },
+    exit: { type: 'fade', duration: 0.5, easing: 'ease-in-out-cubic' },
+    sub_animations: []
+  });
+  renderImages();
+  renderTemplateImage();
+  const cards = $('#images').querySelectorAll('.image-card');
+  if (cards.length) cards[cards.length - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 async function removeImage(index) {
   if (!confirm('Remove this image from the session?')) return;
   try {
@@ -1066,11 +1245,44 @@ async function uploadFiles(files) {
   }
 }
 
+async function uploadTemplateImage(file) {
+  if (!file || !isTemplateEditor()) return;
+  try {
+    await save({ quiet: true });
+  } catch (_) {
+    return;
+  }
+  setBusy(true, `Uploading template image ${file.name}…`);
+  try {
+    const response = await fetch(
+      `/api/templates/${encodeURIComponent(template.id)}/images?name=${encodeURIComponent(file.name)}`,
+      { method: 'POST', body: file }
+    );
+    if (!response.ok) {
+      let message = `upload failed (${response.status})`;
+      try { const data = await response.json(); if (data.error) message = data.error; } catch (_) { /* noop */ }
+      throw new Error(message);
+    }
+    template = await response.json();
+    config = structuredClone(template.config);
+    renderEditor();
+    setStatus($('#status'), 'Template image updated on every transition.', 'ok');
+  } catch (error) {
+    setStatus($('#status'), error.message, 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
 async function uploadFont(file) {
   setBusy(true, `Uploading font ${file.name}…`);
   try {
+    const editingTemplate = isTemplateEditor();
+    const base = editingTemplate
+      ? `/api/templates/${encodeURIComponent(template.id)}`
+      : `/api/sessions/${encodeURIComponent(session.id)}`;
     const response = await fetch(
-      `/api/sessions/${session.id}/fonts?name=${encodeURIComponent(file.name)}`,
+      `${base}/fonts?name=${encodeURIComponent(file.name)}`,
       { method: 'POST', body: file }
     );
     if (!response.ok) {
@@ -1079,7 +1291,11 @@ async function uploadFont(file) {
       throw new Error(message);
     }
     const result = await response.json();
-    session.fonts = [...(session.fonts || []), result.path];
+    if (editingTemplate) {
+      template.fonts = [...(template.fonts || []), result.path];
+    } else {
+      session.fonts = [...(session.fonts || []), result.path];
+    }
     config.watermark ||= {};
     config.watermark.font = result.path;
     renderWatermark();
@@ -1110,13 +1326,25 @@ async function save({ quiet = false } = {}) {
   if (busy) return;
   setBusy(true, quiet ? '' : 'Saving…');
   try {
-    session = await api(`/api/sessions/${session.id}`, {
+    const editingTemplate = isTemplateEditor();
+    const url = editingTemplate
+      ? `/api/templates/${encodeURIComponent(template.id)}`
+      : `/api/sessions/${encodeURIComponent(session.id)}`;
+    const saved = await api(url, {
       method: 'PUT',
       body: JSON.stringify({ name: $('#session-name').value, config })
     });
-    config = structuredClone(session.config);
-    renderEditor();
-    if (!quiet) setStatus($('#status'), 'Saved.', 'ok');
+    if (editingTemplate) {
+      template = saved;
+      config = structuredClone(template.config);
+      renderEditor();
+      if (!quiet) setStatus($('#status'), 'Template saved.', 'ok');
+    } else {
+      session = saved;
+      config = structuredClone(session.config);
+      renderEditor();
+      if (!quiet) setStatus($('#status'), 'Saved.', 'ok');
+    }
   } catch (error) {
     setStatus($('#status'), error.message, 'error');
     throw error;
@@ -1146,9 +1374,14 @@ async function renderVideo() {
 }
 
 async function deleteSession() {
-  if (!confirm('Delete this session and all of its images? This cannot be undone.')) return;
   try {
-    await api(`/api/sessions/${session.id}`, { method: 'DELETE' });
+    if (isTemplateEditor()) {
+      if (!confirm('Delete this template? Sessions started from it are not affected.')) return;
+      await api(`/api/templates/${encodeURIComponent(template.id)}`, { method: 'DELETE' });
+    } else {
+      if (!confirm('Delete this session and all of its images? This cannot be undone.')) return;
+      await api(`/api/sessions/${session.id}`, { method: 'DELETE' });
+    }
     showHome();
   } catch (error) {
     setStatus($('#status'), error.message, 'error');
@@ -1156,14 +1389,21 @@ async function deleteSession() {
 }
 
 $('#new-session').addEventListener('click', createSession);
+$('#new-template').addEventListener('click', createTemplate);
 $('#back').addEventListener('click', showHome);
 $('#save').addEventListener('click', () => save());
 $('#render').addEventListener('click', renderVideo);
 $('#delete-session').addEventListener('click', deleteSession);
+$('#add-transition').addEventListener('click', addTransition);
 $('#file-input').addEventListener('change', (event) => {
   const files = Array.from(event.target.files || []);
   event.target.value = '';
   uploadFiles(files);
+});
+$('#template-image-input').addEventListener('change', (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (file) uploadTemplateImage(file);
 });
 $('#font-input').addEventListener('change', (event) => {
   const file = event.target.files?.[0];
@@ -1216,6 +1456,7 @@ for (const [id, key] of [['out-width', 'width'], ['out-height', 'height'], ['out
   });
 }
 
+loadTemplates();
 loadSessions();
 </script>
 </body>
