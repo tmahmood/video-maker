@@ -146,10 +146,11 @@
   .animation-box h4 { margin: 0 0 8px; font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
   .sweep-box { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
   .sweep-box h4 { margin: 0 0 8px; font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-  .anim-preview { margin-top: 10px; }
+  .anim-preview { margin: 0 0 10px; }
   .anim-preview-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .anim-preview-status { min-height: 0; font-size: .82rem; }
-  .anim-preview-frame { display: block; max-width: 100%; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; background: #000; }
+  .anim-preview-body { margin-top: 8px; }
+  .anim-preview-frame { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; background: #000; }
   .sub-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; align-items: end; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .drop {
     display: flex;
@@ -560,62 +561,84 @@ function pixelOptionsEditor(getAnimation) {
 
 function animationPreview(imageIndex, animation) {
   let objectUrl = null;
+  let renderedKey = null;
   let requestId = 0;
+  let visible = false;
+
   const image = h('img', { class: 'anim-preview-frame', alt: 'Animation preview', hidden: true });
   const status = h('span', { class: 'status anim-preview-status' });
+  const body = h('div', { class: 'anim-preview-body', hidden: true }, image);
   const button = h('button', {
     class: 'ghost small',
     type: 'button',
     text: 'Preview',
-    title: 'Render a preview with the current settings',
-    onclick: async () => {
-      const request = ++requestId;
-      if (objectUrl) {
-        URL.revokeObjectURL(objectUrl);
-        objectUrl = null;
-      }
-      image.hidden = true;
-      image.removeAttribute('src');
-      setStatus(status, 'Rendering preview…');
-      button.disabled = true;
-      try {
-        const editingTemplate = isTemplateEditor();
-        const path = editingTemplate
-          ? `/api/templates/${encodeURIComponent(template.id)}/preview`
-          : `/api/sessions/${encodeURIComponent(session.id)}/preview`;
-        const response = await fetch(path, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            config: structuredClone(config),
-            image_index: imageIndex,
-            animation
-          })
-        });
-        if (!response.ok) {
-          let message = `${response.status} ${response.statusText}`;
-          try {
-            const data = await response.json();
-            if (data.error) message = data.error;
-          } catch (_) { /* not JSON */ }
-          throw new Error(message);
-        }
-        const blob = await response.blob();
-        if (request !== requestId) return;
-        objectUrl = URL.createObjectURL(blob);
-        image.src = objectUrl;
-        image.hidden = false;
-        setStatus(status, '');
-      } catch (error) {
-        if (request === requestId) setStatus(status, error.message, 'error');
-      } finally {
-        if (request === requestId) button.disabled = false;
-      }
-    }
+    title: 'Show an animated preview with the current settings',
+    'aria-expanded': 'false',
+    onclick: toggle
   });
+
+  async function toggle() {
+    if (visible) {
+      visible = false;
+      requestId++;
+      body.hidden = true;
+      button.textContent = 'Preview';
+      button.title = 'Show an animated preview with the current settings';
+      button.setAttribute('aria-expanded', 'false');
+      setStatus(status, '');
+      return;
+    }
+
+    visible = true;
+    body.hidden = false;
+    button.textContent = 'Hide preview';
+    button.title = 'Hide preview';
+    button.setAttribute('aria-expanded', 'true');
+    const payload = { config: structuredClone(config), image_index: imageIndex, animation };
+    const key = JSON.stringify(payload);
+    if (objectUrl && key === renderedKey) {
+      image.hidden = false;
+      setStatus(status, '');
+      return;
+    }
+
+    const request = ++requestId;
+    image.hidden = true;
+    setStatus(status, 'Rendering preview…');
+    try {
+      const editingTemplate = isTemplateEditor();
+      const path = editingTemplate
+        ? `/api/templates/${encodeURIComponent(template.id)}/preview`
+        : `/api/sessions/${encodeURIComponent(session.id)}/preview`;
+      const response = await fetch(path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!response.ok) {
+        let message = `${response.status} ${response.statusText}`;
+        try {
+          const data = await response.json();
+          if (data.error) message = data.error;
+        } catch (_) { /* not JSON */ }
+        throw new Error(message);
+      }
+      const blob = await response.blob();
+      if (request !== requestId || !visible) return;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = URL.createObjectURL(blob);
+      renderedKey = key;
+      image.src = objectUrl;
+      image.hidden = false;
+      setStatus(status, '');
+    } catch (error) {
+      if (request === requestId && visible) setStatus(status, error.message, 'error');
+    }
+  }
+
   return h('div', { class: 'anim-preview' },
     h('div', { class: 'anim-preview-actions' }, button, status),
-    image
+    body
   );
 }
 
@@ -1199,6 +1222,7 @@ function animationEditor(image, imageIndex, key, title) {
     }
   );
 
+  box.append(animationPreview(imageIndex, { kind: key }));
   box.append(field('Type', typeSelect));
   box.append(h('div', { class: 'grid', style: 'margin-top:8px' },
     field('Duration (s)', numberControl(animation?.duration, (value) => set('duration', value), { min: '0', step: '0.1' })),
@@ -1210,7 +1234,6 @@ function animationEditor(image, imageIndex, key, title) {
   box.append(liquidStreaks.box);
   box.append(liquidDrops.box);
   box.append(pixel.box);
-  box.append(animationPreview(imageIndex, { kind: key }));
   return box;
 }
 
@@ -1240,6 +1263,7 @@ function subAnimationEditor(image, imageIndex) {
       liquidDrops.sync();
       pixel.sync();
     });
+    container.append(animationPreview(imageIndex, { kind: 'sub_animation', index }));
     container.append(h('div', { class: 'sub-row' },
       field('Type', typeSelect),
       field('Start (s)', numberControl(sub.start, (value) => { sub.start = value ?? 0; }, { min: '0', step: '0.1' })),
@@ -1254,7 +1278,6 @@ function subAnimationEditor(image, imageIndex) {
     container.append(liquidStreaks.box);
     container.append(liquidDrops.box);
     container.append(pixel.box);
-    container.append(animationPreview(imageIndex, { kind: 'sub_animation', index }));
   });
   container.append(h('button', {
     class: 'ghost small',

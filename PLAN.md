@@ -844,6 +844,20 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   isolation, settings changes altering the GIF, session/template endpoints,
   missing template-image errors, bounded frames and endpoint sampling.
 
+### CR-037 — Toggle previews at the top of animation sections
+
+- **Status:** done on `feature/animation-preview`; merge pending.
+- **Request:** allow the user to toggle the preview and put it at the top of
+  each animation section.
+- **Implementation:**
+  - `src/web/index.html`: moved preview controls above the animation fields for
+    entry, exit and each sub-animation; the button now toggles the preview
+    body between hidden and shown, caches the rendered GIF for the same
+    settings, and re-renders when settings change or when the preview is
+    cancelled while loading.
+  - `README.md` updated.
+- **Verification:** web JS syntax check passes; full Rust suite unaffected.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
