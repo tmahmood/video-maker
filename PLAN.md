@@ -769,6 +769,42 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   home page and exercised creating a template, adding a second transition and
   saving it through the UI.
 
+### CR-035 — Pixel transition with configurable block size
+
+- **Status:** implementation verified on `feature/pixel-transition`; merge pending.
+- **Request:** add a pixel transition customizable by width and height.
+- **Design:**
+  - New `pixel` animation kind for entry, exit and sub-animations.
+  - Reveals the image as a grid of rectangular blocks, each popping in as a
+    whole in a deterministic scattered order; exits reverse the reveal.
+  - `pixel_width` and `pixel_height` set the block size in image pixels,
+    defaulting to `16` each and required to be positive; `width` and `height`
+    are accepted as aliases.
+  - Works with existing easing, sub-animation modes, crossfade and next-image
+    backdrop handling.
+- **Implementation:**
+  - `AnimationKind::Pixel`, `AnimationConfig` fields and `ResolvedAnimation`
+    fields in `src/config.rs`; schema generated with alias properties.
+  - `AnimationState.pixel` / `pixel_width` / `pixel_height` in
+    `src/animation.rs` with entry, exit and pulse evaluation.
+  - `PixelField` block mask in `src/render.rs` integrated into compositing.
+  - `src/web/index.html` adds the type and a Pixel section with block width
+    and height inputs for entry, exit and sub-animations.
+  - `init` hints, README, schema and tests updated.
+- **Tasks:**
+  - [x] Add the animation kind, config fields, resolution and validation.
+  - [x] Evaluate entry, exit and sub-animation timing.
+  - [x] Render the pixel-block reveal mask.
+  - [x] Expose the options in the web UI.
+  - [x] Update init hints, README and schema.
+  - [x] Add unit, integration and schema tests.
+  - [x] Run fmt, clippy, tests and rustdoc.
+- **Verification:** 107 unit tests, 21 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`) and
+  web JS syntax checks pass. Tests cover defaults, overrides, `width`/`height`
+  aliases, invalid zero sizes, entry/exit/sub-animation endpoints and modes,
+  deterministic mixed frames, and distinct rendering for different block sizes.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

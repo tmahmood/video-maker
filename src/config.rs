@@ -258,8 +258,14 @@ fn image_config_alias_schema(schema: &mut schemars::Schema) {
     add_schema_alias(schema, "sub_animations", "animations");
 }
 
+fn animation_config_alias_schema(schema: &mut schemars::Schema) {
+    add_schema_alias(schema, "pixel_width", "width");
+    add_schema_alias(schema, "pixel_height", "height");
+}
+
 /// An entry or exit animation section.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[schemars(transform = animation_config_alias_schema)]
 pub struct AnimationConfig {
     /// Animation type. Defaults to the matching value in the application
     /// config.
@@ -338,11 +344,20 @@ pub struct AnimationConfig {
     /// Seed for reproducible `liquid-drops` patterns.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drop_seed: Option<u64>,
+    /// Width of each pixel block for `pixel` in image pixels (default: 16).
+    /// `width` is accepted as an alias.
+    #[serde(default, skip_serializing_if = "Option::is_none", alias = "width")]
+    pub pixel_width: Option<u32>,
+    /// Height of each pixel block for `pixel` in image pixels (default: 16).
+    /// `height` is accepted as an alias.
+    #[serde(default, skip_serializing_if = "Option::is_none", alias = "height")]
+    pub pixel_height: Option<u32>,
 }
 
 /// One additional animation inside an image section, timed from that image's
 /// start.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[schemars(transform = animation_config_alias_schema)]
 pub struct SubAnimationConfig {
     /// Start time in seconds, relative to the start of this image.
     pub start: f64,
@@ -504,6 +519,9 @@ pub enum AnimationKind {
     LiquidStreaks,
     /// Reveal or hide the image with expanding and merging liquid droplets.
     LiquidDrops,
+    /// Reveal or hide the image in a grid of rectangular pixel blocks.
+    #[serde(alias = "pixels", alias = "pixelate")]
+    Pixel,
 }
 
 /// Direction used by the `slide` animation. For an entry it is the side the
@@ -673,6 +691,8 @@ pub struct ResolvedAnimation {
     pub drop_count: u32,
     pub drop_size: f32,
     pub drop_seed: u64,
+    pub pixel_width: u32,
+    pub pixel_height: u32,
 }
 
 impl ResolvedAnimation {
@@ -1254,7 +1274,7 @@ impl UserConfig {
 #
 # Optional animation sections (one per image):
 #   [images.entry] / [images.exit]
-#   type      = \"none\" | \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\"
+#   type      = \"none\" | \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"pixel\"
 #   duration  = seconds
 #   easing    = \"linear\" | \"ease-in-out-cubic\" | \"ease-out-back\" | ...
 #   direction = \"left\" | \"right\" | \"up\" | \"down\"   (slide only)
@@ -1278,10 +1298,12 @@ impl UserConfig {
 #   drop_count = 24                                   (liquid-drops only)
 #   drop_size = 0.18                                  (liquid-drops radius fraction)
 #   drop_seed = 42                                    (optional reproducible seed)
+#   pixel_width = 16                                  (pixel block width in pixels)
+#   pixel_height = 16                                 (pixel block height in pixels)
 #
 # Optional sub-animations (repeatable, start is relative to this image):
 #   [[images.sub_animations]]
-#   type      = \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\"
+#   type      = \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"pixel\"
 #   start     = 0.0        # seconds from the start of this image
 #   duration  = 0.5
 #   mode      = \"pulse\"    # pulse | in | out
@@ -1514,6 +1536,14 @@ fn resolve_animation(
     if !drop_size.is_finite() || !(0.01..=2.0).contains(&drop_size) {
         bail!("{label}: drop_size must be between 0.01 and 2.0");
     }
+    let pixel_width = config.and_then(|c| c.pixel_width).unwrap_or(16);
+    if pixel_width == 0 {
+        bail!("{label}: pixel_width must be greater than zero");
+    }
+    let pixel_height = config.and_then(|c| c.pixel_height).unwrap_or(16);
+    if pixel_height == 0 {
+        bail!("{label}: pixel_height must be greater than zero");
+    }
 
     Ok(ResolvedAnimation {
         kind,
@@ -1548,6 +1578,8 @@ fn resolve_animation(
         drop_seed: config
             .and_then(|c| c.drop_seed)
             .unwrap_or_else(|| derived_seed(label)),
+        pixel_width,
+        pixel_height,
     })
 }
 
@@ -1584,7 +1616,7 @@ fn resolve_sub_animations(
         }
         if config.animation.kind.is_none() {
             bail!(
-                "{item}: type is required (none, fade, slide, zoom-in, zoom-out, rotate, circular-sweep, break-away, liquid-streaks, liquid-drops)"
+                "{item}: type is required (none, fade, slide, zoom-in, zoom-out, rotate, circular-sweep, break-away, liquid-streaks, liquid-drops, pixel)"
             );
         }
 
@@ -2516,6 +2548,53 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn pixel_transition_defaults_overrides_and_validation() {
+        let resolve = |text| {
+            let config: AnimationConfig = parse_toml(text).unwrap();
+            resolve_animation(Some(&config), AnimationKind::Pixel, &app(), 2.0, "entry")
+        };
+        let defaults = resolve("").unwrap();
+        assert_eq!(defaults.kind, AnimationKind::Pixel);
+        assert_eq!((defaults.pixel_width, defaults.pixel_height), (16, 16));
+        let configured = resolve("pixel_width = 24\npixel_height = 12").unwrap();
+        assert_eq!((configured.pixel_width, configured.pixel_height), (24, 12));
+        let aliases = resolve("width = 8\nheight = 6").unwrap();
+        assert_eq!((aliases.pixel_width, aliases.pixel_height), (8, 6));
+        for invalid in [
+            "pixel_width = 0",
+            "pixel_height = 0",
+            "width = 0",
+            "height = 0",
+        ] {
+            let config: AnimationConfig = parse_toml(invalid).unwrap();
+            let error =
+                resolve_animation(Some(&config), AnimationKind::Pixel, &app(), 2.0, "entry")
+                    .unwrap_err()
+                    .to_string();
+            assert!(
+                error.contains("pixel_width") || error.contains("pixel_height"),
+                "{invalid}: {error}"
+            );
+        }
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.png"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+        let config: UserConfig = parse_toml(
+            "[[images]]\npath = \"a.png\"\n[images.entry]\ntype = \"pixel\"\npixel_width = 4\npixel_height = 8\n",
+        )
+        .unwrap();
+        let resolved = config.resolve(&app(), &usrcfg_path).unwrap();
+        assert_eq!(resolved.images[0].entry.kind, AnimationKind::Pixel);
+        assert_eq!(
+            (
+                resolved.images[0].entry.pixel_width,
+                resolved.images[0].entry.pixel_height
+            ),
+            (4, 8)
+        );
     }
 
     #[test]

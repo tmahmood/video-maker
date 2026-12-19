@@ -194,6 +194,33 @@
             }
           ]
         },
+        "height": {
+          "description": "Height of each pixel block for `pixel` in image pixels (default: 16).\n`height` is accepted as an alias.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "pixel_height": {
+          "description": "Height of each pixel block for `pixel` in image pixels (default: 16).\n`height` is accepted as an alias.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "pixel_width": {
+          "description": "Width of each pixel block for `pixel` in image pixels (default: 16).\n`width` is accepted as an alias.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
         "scale": {
           "description": "Alternate scale used by `zoom-in` and `zoom-out`. The default is `0.75`\nfor zoom-in and `1.35` for zoom-out.",
           "type": [
@@ -284,8 +311,35 @@
               "type": "null"
             }
           ]
+        },
+        "width": {
+          "description": "Width of each pixel block for `pixel` in image pixels (default: 16).\n`width` is accepted as an alias.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
         }
-      }
+      },
+      "allOf": [
+        {
+          "not": {
+            "required": [
+              "pixel_width",
+              "width"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "pixel_height",
+              "height"
+            ]
+          }
+        }
+      ]
     },
     "AnimationKind": {
       "description": "Animation types. Used in `[images.entry]` and `[images.exit]`.",
@@ -339,6 +393,11 @@
           "description": "Reveal or hide the image with expanding and merging liquid droplets.",
           "type": "string",
           "const": "liquid-drops"
+        },
+        {
+          "description": "Reveal or hide the image in a grid of rectangular pixel blocks.",
+          "type": "string",
+          "const": "pixel"
         }
       ]
     },
@@ -1065,10 +1124,37 @@
             }
           ]
         },
+        "height": {
+          "description": "Height of each pixel block for `pixel` in image pixels (default: 16).\n`height` is accepted as an alias.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
         "mode": {
           "description": "How the animation behaves during and after its window.",
           "$ref": "#/$defs/SubAnimationMode",
           "default": "pulse"
+        },
+        "pixel_height": {
+          "description": "Height of each pixel block for `pixel` in image pixels (default: 16).\n`height` is accepted as an alias.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "pixel_width": {
+          "description": "Width of each pixel block for `pixel` in image pixels (default: 16).\n`width` is accepted as an alias.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
         },
         "scale": {
           "description": "Alternate scale used by `zoom-in` and `zoom-out`. The default is `0.75`\nfor zoom-in and `1.35` for zoom-out.",
@@ -1165,8 +1251,51 @@
               "type": "null"
             }
           ]
+        },
+        "width": {
+          "description": "Width of each pixel block for `pixel` in image pixels (default: 16).\n`width` is accepted as an alias.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
         }
       },
+      "allOf": [
+        {
+          "not": {
+            "required": [
+              "pixel_width",
+              "width"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "pixel_height",
+              "height"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "pixel_width",
+              "width"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "pixel_height",
+              "height"
+            ]
+          }
+        }
+      ],
       "required": [
         "start"
       ]

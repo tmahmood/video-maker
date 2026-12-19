@@ -32,6 +32,7 @@ fn schema_covers_nested_config_and_animation_types() {
     assert!(kinds.contains("break-away"));
     assert!(kinds.contains("liquid-streaks"));
     assert!(kinds.contains("liquid-drops"));
+    assert!(kinds.contains("pixel"));
     for property in [
         "streak_count",
         "streak_angle",
@@ -39,6 +40,8 @@ fn schema_covers_nested_config_and_animation_types() {
         "drop_count",
         "drop_size",
         "drop_seed",
+        "pixel_width",
+        "pixel_height",
     ] {
         assert!(
             schema["$defs"]["AnimationConfig"]["properties"][property].is_object(),
@@ -75,6 +78,34 @@ fn schema_describes_serde_aliases() {
             &schema["$defs"]["ImageConfig"],
             "sub_animations",
             "animations",
+        ),
+    ] {
+        assert!(object["properties"][alias].is_object());
+        assert_eq!(object["properties"][alias], object["properties"][canonical]);
+        assert!(object["allOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|constraint| {
+                constraint["not"]["required"] == serde_json::json!([canonical, alias])
+            }));
+    }
+    for (object, canonical, alias) in [
+        (&schema["$defs"]["AnimationConfig"], "pixel_width", "width"),
+        (
+            &schema["$defs"]["AnimationConfig"],
+            "pixel_height",
+            "height",
+        ),
+        (
+            &schema["$defs"]["SubAnimationConfig"],
+            "pixel_width",
+            "width",
+        ),
+        (
+            &schema["$defs"]["SubAnimationConfig"],
+            "pixel_height",
+            "height",
         ),
     ] {
         assert!(object["properties"][alias].is_object());

@@ -48,6 +48,10 @@ pub struct AnimationState {
     pub drop_count: u32,
     pub drop_size: f32,
     pub drop_seed: u64,
+    /// Fraction of the image revealed by the pixel mask (1 = all).
+    pub pixel: f64,
+    pub pixel_width: u32,
+    pub pixel_height: u32,
 }
 
 impl Default for AnimationState {
@@ -80,6 +84,9 @@ impl Default for AnimationState {
             drop_count: 24,
             drop_size: 0.18,
             drop_seed: 0,
+            pixel: 1.0,
+            pixel_width: 16,
+            pixel_height: 16,
         }
     }
 }
@@ -114,6 +121,9 @@ impl AnimationState {
             drop_count: self.drop_count.clamp(1, 128),
             drop_size: self.drop_size.clamp(0.01, 2.0),
             drop_seed: self.drop_seed,
+            pixel: self.pixel.clamp(0.0, 1.0),
+            pixel_width: self.pixel_width.max(1),
+            pixel_height: self.pixel_height.max(1),
         }
     }
 }
@@ -275,6 +285,14 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
                 state.drop_seed = animation.drop_seed;
             }
         }
+        AnimationKind::Pixel => {
+            let visible = (if entry { eased } else { 1.0 - eased }).clamp(0.0, 1.0);
+            if visible < state.pixel {
+                state.pixel = visible;
+                state.pixel_width = animation.pixel_width;
+                state.pixel_height = animation.pixel_height;
+            }
+        }
     }
 }
 
@@ -323,6 +341,8 @@ mod tests {
             drop_count: 24,
             drop_size: 0.18,
             drop_seed: 0,
+            pixel_width: 16,
+            pixel_height: 16,
         }
     }
 
@@ -564,6 +584,42 @@ mod tests {
                         "{kind:?} {mode:?} at {t}: expected {expected}, got {state:?}"
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn pixel_transition_entry_exit_and_sub_animation_modes() {
+        let none = animation(AnimationKind::None, 0.0);
+        let mut pixel = animation(AnimationKind::Pixel, 2.0);
+        pixel.pixel_width = 24;
+        pixel.pixel_height = 12;
+        for (t, expected) in [(0.0, 0.0), (0.5, 0.25), (1.0, 0.5), (2.0, 1.0), (3.0, 1.0)] {
+            let state = evaluate(&pixel, &none, &[], t, 4.0);
+            assert!((state.pixel - expected).abs() < 1e-9);
+        }
+        let state = evaluate(&pixel, &none, &[], 1.0, 4.0);
+        assert_eq!((state.pixel_width, state.pixel_height), (24, 12));
+        for (t, expected) in [(0.0, 1.0), (2.0, 1.0), (3.0, 0.5), (4.0, 0.0)] {
+            let state = evaluate(&none, &pixel, &[], t, 4.0);
+            assert!((state.pixel - expected).abs() < 1e-9);
+        }
+        let exit_state = evaluate(&none, &pixel, &[], 3.0, 4.0);
+        assert_eq!((exit_state.pixel_width, exit_state.pixel_height), (24, 12));
+
+        for (mode, expected) in [
+            (SubAnimationMode::In, [1.0, 0.0, 0.5, 1.0, 1.0]),
+            (SubAnimationMode::Out, [1.0, 1.0, 0.5, 0.0, 0.0]),
+            (SubAnimationMode::Pulse, [1.0, 1.0, 0.0, 1.0, 1.0]),
+        ] {
+            let sub = [sub_animation(AnimationKind::Pixel, 1.0, mode)];
+            for (t, expected) in [0.5, 1.0, 1.5, 2.0, 2.5].into_iter().zip(expected) {
+                let state = evaluate(&none, &none, &sub, t, 3.0);
+                assert!(
+                    (state.pixel - expected).abs() < 1e-9,
+                    "{mode:?} at {t}: expected {expected}, got {}",
+                    state.pixel
+                );
             }
         }
     }

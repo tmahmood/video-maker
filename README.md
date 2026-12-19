@@ -104,9 +104,9 @@ session templates, and each session gets its own directory for uploaded images,
 - edit per-image duration, fit, entry/exit animations, continuous motion,
   effects and sub-animations, including the circular-sweep options (random
   start/radius, sideways growth, vary pace, wedges and seed), the break-away
-  options (columns, rows, distance, rotation and seed) and the liquid-streaks
-  and liquid-drops options (stream/droplet counts, flow angle, drop size and
-  seeds);
+  options (columns, rows, distance, rotation and seed), the liquid-streaks and
+  liquid-drops options (stream/droplet counts, flow angle, drop size and seeds)
+  and the pixel options (block width and height);
 - render the video, preview it in the browser and download it, or download the
   generated `usrcfg.toml`.
 
@@ -180,7 +180,7 @@ duration = 3.0              # seconds
 fit = "contain"             # contain | cover | stretch
 
 [images.entry]
-type = "slide"              # none | fade | slide | zoom-in | zoom-out | rotate | circular-sweep | break-away | liquid-streaks | liquid-drops
+type = "slide"              # none | fade | slide | zoom-in | zoom-out | rotate | circular-sweep | break-away | liquid-streaks | liquid-drops | pixel
 direction = "left"          # left | right | up | down (slide only)
 duration = 0.8
 easing = "ease-out-cubic"
@@ -240,7 +240,7 @@ path = "photos/02.jpg"
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `type` | `none`, `fade`, `slide`, `zoom-in`, `zoom-out`, `rotate`, `circular-sweep`, `break-away`, `liquid-streaks`, `liquid-drops` | app config |
+| `type` | `none`, `fade`, `slide`, `zoom-in`, `zoom-out`, `rotate`, `circular-sweep`, `break-away`, `liquid-streaks`, `liquid-drops`, `pixel` | app config |
 | `duration` | Animation length in seconds | app config |
 | `easing` | Easing name (see below) | app config |
 | `direction` | `left`, `right`, `up`, `down` for `slide` | `left` |
@@ -264,6 +264,8 @@ path = "photos/02.jpg"
 | `drop_count` | Number of droplets for `liquid-drops` (1–128) | `24` |
 | `drop_size` | Droplet radius for `liquid-drops` as a fraction of the shorter image side (`0.01 ..= 2.0`) | `0.18` |
 | `drop_seed` | Seed for reproducible liquid-drop patterns | derived from image and animation position |
+| `pixel_width` | Pixel block width for `pixel` in image pixels (positive integer; `width` accepted as an alias) | `16` |
+| `pixel_height` | Pixel block height for `pixel` in image pixels (positive integer; `height` accepted as an alias) | `16` |
 
 Animation behaviour:
 
@@ -291,6 +293,10 @@ Animation behaviour:
   image and grow into round merging blobs driven by `drop_count` and
   `drop_size`. A soft liquid rim highlights the growing fronts; an exit runs
   the same organic mask in reverse.
+- `pixel` — reveals the image as a grid of rectangular pixel blocks, sized by
+  `pixel_width` and `pixel_height` (aliases `width` and `height`). Blocks pop
+  in one at a time in a deterministic scattered order; an exit reverses the
+  reveal.
 - `none` — no animation. Its duration is forced to zero.
 
 For a sweep with a reproducible random pattern:
@@ -369,6 +375,19 @@ a fraction of the shorter image side. Both masks are deterministic, monotonic
 from fully hidden to fully visible on entry (and the reverse on exit), and
 default their seeds from the image and animation position. They work for
 entries, exits and sub-animations.
+
+A pixel reveal can be tuned by block size:
+
+```toml
+[images.entry]
+type = "pixel"
+duration = 1.0
+pixel_width = 24   # alias: width
+pixel_height = 12  # alias: height
+```
+
+Blocks are measured in pixels of the fitted image; smaller values produce
+finer pixels. `pixel` works for entries, exits and sub-animations too.
 
 Entry and exit animations are combined if they overlap. A warning is logged
 when the sum of their durations exceeds the image duration; each animation is
@@ -734,7 +753,7 @@ no temporary frame files are created.
    the exit's own timing or duration. During a crossfade, both adjacent slots
    are rendered and their canvases are blended.
 4. Apply motion, scale/rotation/translation/opacity, animated masks
-   (circular-sweep, liquid-streaks and liquid-drops) and alpha-composite the
+   (circular-sweep, liquid-streaks, liquid-drops and pixel) and alpha-composite the
    image over the next image (fitted with `cover`) while its exit animation
    runs, or over the configured background during entry and hold (and for the
    last image), then write the raw RGBA frame to ffmpeg.
@@ -762,7 +781,7 @@ cleanly otherwise.
 - Static effects (blur, colour, vignette, bevel) do not animate over time;
   continuous motion is configured separately with `[motion]` / `[images.motion]`.
 - The web UI edits the common usrcfg fields. It exposes entry, exit and
-  sub-animation types including the circular-sweep, break-away, liquid-streaks
-  and liquid-drops options and all motion kinds, but not raw TOML editing or the
+  sub-animation types including the circular-sweep, break-away, liquid-streaks,
+  liquid-drops and pixel options and all motion kinds, but not raw TOML editing or the
   `zoom-in`/`zoom-out` scale, `rotate` degrees and `slide` distance options;
   download the generated `usrcfg.toml` for those.

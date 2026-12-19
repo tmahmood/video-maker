@@ -328,6 +328,88 @@ fn liquid_transitions_render_entry_exit_and_options() {
 }
 
 #[test]
+fn pixel_transition_renders_entry_exit_and_block_sizes() {
+    let dir = tempfile::tempdir().unwrap();
+    make_image(&dir.path().join("a.png"), [255, 0, 0]);
+    let path = dir.path().join("usrcfg.toml");
+    let render = |entry: &str, entry_extra: &str, exit: &str, exit_extra: &str, time: f64| {
+        std::fs::write(
+            &path,
+            format!(
+                r##"
+                    [output]
+                    width = 80
+                    height = 60
+                    background = "#000000"
+                    [[images]]
+                    path = "a.png"
+                    duration = 2.0
+                    fit = "stretch"
+                    [images.entry]
+                    type = "{entry}"
+                    duration = 1.0
+                    easing = "linear"
+                    {entry_extra}
+                    [images.exit]
+                    type = "{exit}"
+                    duration = 1.0
+                    easing = "linear"
+                    {exit_extra}
+                "##
+            ),
+        )
+        .unwrap();
+        let config = animation_builder::UserConfig::load(&path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, time)
+            .unwrap()
+    };
+    let black = |frame: &RgbaImage| frame.pixels().all(|pixel| pixel.0 == [0, 0, 0, 255]);
+    let has_black = |frame: &RgbaImage| frame.pixels().any(|pixel| pixel.0 == [0, 0, 0, 255]);
+    let has_red = |frame: &RgbaImage| frame.pixels().any(|pixel| pixel.0[0] > 0);
+
+    let options = "pixel_width = 20\npixel_height = 15";
+    let alias = "width = 20\nheight = 15";
+    assert!(black(&render("pixel", options, "none", "", 0.0)));
+    assert_eq!(
+        render("pixel", options, "none", "", 1.0),
+        RgbaImage::from_pixel(80, 60, Rgba([255, 0, 0, 255]))
+    );
+    let middle = render("pixel", options, "none", "", 0.45);
+    assert!(has_black(&middle) && has_red(&middle));
+    assert_eq!(middle, render("pixel", options, "none", "", 0.45));
+    assert_eq!(middle, render("pixel", alias, "none", "", 0.45));
+    assert_ne!(
+        middle,
+        render(
+            "pixel",
+            "pixel_width = 10\npixel_height = 10",
+            "none",
+            "",
+            0.45
+        )
+    );
+    assert_ne!(
+        middle,
+        render(
+            "pixel",
+            "pixel_width = 20\npixel_height = 30",
+            "none",
+            "",
+            0.45
+        )
+    );
+
+    assert_eq!(
+        render("none", "", "pixel", options, 0.0),
+        RgbaImage::from_pixel(80, 60, Rgba([255, 0, 0, 255]))
+    );
+    let exit_middle = render("none", "", "pixel", options, 1.5);
+    assert!(has_black(&exit_middle) && has_red(&exit_middle));
+    assert!(black(&render("none", "", "pixel", options, 2.0)));
+}
+
+#[test]
 fn configured_wedges_change_sweep_rendering() {
     let dir = tempfile::tempdir().unwrap();
     make_image(&dir.path().join("a.png"), [255, 0, 0]);

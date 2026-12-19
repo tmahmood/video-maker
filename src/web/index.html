@@ -332,8 +332,8 @@
 </main>
 
 <script>
-const ANIMATION_TYPES = ['fade', 'none', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops'];
-const SUB_TYPES = ['fade', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops'];
+const ANIMATION_TYPES = ['fade', 'none', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'pixel'];
+const SUB_TYPES = ['fade', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'pixel'];
 const EASINGS = [
   'linear', 'ease-in-sine', 'ease-out-sine', 'ease-in-out-sine',
   'ease-in-quad', 'ease-out-quad', 'ease-in-out-quad',
@@ -525,6 +525,30 @@ function liquidDropsOptionsEditor(getAnimation) {
 
   const sync = () => {
     box.hidden = (getAnimation()?.type ?? '') !== 'liquid-drops';
+  };
+  sync();
+  return { box, sync };
+}
+
+function pixelOptionsEditor(getAnimation) {
+  const current = () => getAnimation() || {};
+  const set = (key, value) => {
+    const animation = getAnimation();
+    if (!animation) return;
+    if (value === null || value === undefined || value === '') delete animation[key];
+    else animation[key] = value;
+  };
+
+  const box = h('div', { class: 'sweep-box' },
+    h('h4', { text: 'Pixel' }),
+    h('div', { class: 'grid' },
+      field('Block width (px)', integerControl(current().pixel_width, (value) => set('pixel_width', value), { min: 1, placeholder: '16' })),
+      field('Block height (px)', integerControl(current().pixel_height, (value) => set('pixel_height', value), { min: 1, placeholder: '16' }))
+    )
+  );
+
+  const sync = () => {
+    box.hidden = (getAnimation()?.type ?? '') !== 'pixel';
   };
   sync();
   return { box, sync };
@@ -1091,6 +1115,7 @@ function animationEditor(image, key, title) {
   const breakAway = breakAwayOptionsEditor(() => image[key]);
   const liquidStreaks = liquidStreaksOptionsEditor(() => image[key]);
   const liquidDrops = liquidDropsOptionsEditor(() => image[key]);
+  const pixel = pixelOptionsEditor(() => image[key]);
 
   const typeSelect = selectControl(
     [{ value: '', label: 'Default' }, ...ANIMATION_TYPES],
@@ -1105,6 +1130,7 @@ function animationEditor(image, key, title) {
       breakAway.sync();
       liquidStreaks.sync();
       liquidDrops.sync();
+      pixel.sync();
     }
   );
 
@@ -1118,6 +1144,7 @@ function animationEditor(image, key, title) {
   box.append(breakAway.box);
   box.append(liquidStreaks.box);
   box.append(liquidDrops.box);
+  box.append(pixel.box);
   return box;
 }
 
@@ -1138,12 +1165,14 @@ function subAnimationEditor(image) {
     const breakAway = breakAwayOptionsEditor(() => sub);
     const liquidStreaks = liquidStreaksOptionsEditor(() => sub);
     const liquidDrops = liquidDropsOptionsEditor(() => sub);
+    const pixel = pixelOptionsEditor(() => sub);
     const typeSelect = selectControl(SUB_TYPES, sub.type, (value) => {
       if (value) sub.type = value;
       sweep.sync();
       breakAway.sync();
       liquidStreaks.sync();
       liquidDrops.sync();
+      pixel.sync();
     });
     container.append(h('div', { class: 'sub-row' },
       field('Type', typeSelect),
@@ -1158,6 +1187,7 @@ function subAnimationEditor(image) {
     container.append(breakAway.box);
     container.append(liquidStreaks.box);
     container.append(liquidDrops.box);
+    container.append(pixel.box);
   });
   container.append(h('button', {
     class: 'ghost small',

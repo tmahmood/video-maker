@@ -554,6 +554,7 @@ fn render_frame_with_motion(
         || state.circular_sweep <= 0.0
         || state.liquid_streaks <= 0.0
         || state.liquid_drops <= 0.0
+        || state.pixel <= 0.0
     {
         return;
     }
@@ -717,11 +718,13 @@ fn composite(
     let sweep = state.circular_sweep;
     let liquid_streaks = state.liquid_streaks.clamp(0.0, 1.0);
     let liquid_drops = state.liquid_drops.clamp(0.0, 1.0);
+    let pixel = state.pixel.clamp(0.0, 1.0);
     let opacity = opacity.clamp(0.0, 1.0);
     if opacity <= 0.0
         || sweep <= 0.0
         || liquid_streaks <= 0.0
         || liquid_drops <= 0.0
+        || pixel <= 0.0
         || image.width() == 0
         || image.height() == 0
     {
@@ -736,6 +739,7 @@ fn composite(
         .then(|| LiquidStreakField::new(state, image.width(), image.height()));
     let drops =
         (liquid_drops < 1.0).then(|| LiquidDropField::new(state, image.width(), image.height()));
+    let pixels = (pixel < 1.0).then(|| PixelField::new(state, image.width(), image.height()));
     let liquid_active = streaks.is_some() || drops.is_some();
 
     let start_x = x.max(0);
@@ -815,6 +819,11 @@ fn composite(
                     if (state.sweep_random_radius || state.sweep_vary_pace)
                         && dx.hypot(dy) > max_radius * (sweep / factor).min(1.0)
                     {
+                        continue;
+                    }
+                }
+                if let Some(pixels) = &pixels {
+                    if !pixels.visible((source_x + column) as u32, source_y as u32, pixel) {
                         continue;
                     }
                 }
@@ -1031,6 +1040,41 @@ impl LiquidDropField {
         // droplets near the end of the transition.
         let wave = 0.5 + 0.5 * (px * 1.9 + py * 1.3 + self.fallback_phase).sin();
         drop_arrival.min(0.74 + 0.24 * wave)
+    }
+}
+
+/// Grid of rectangular pixel blocks for the `pixel` transition. Each block is
+/// revealed as a whole at a deterministic scattered threshold.
+struct PixelField {
+    tile_width: u32,
+    tile_height: u32,
+    columns: u32,
+    rows: u32,
+}
+
+impl PixelField {
+    fn new(state: &AnimationState, image_width: u32, image_height: u32) -> Self {
+        let tile_width = state.pixel_width.max(1);
+        let tile_height = state.pixel_height.max(1);
+        Self {
+            tile_width,
+            tile_height,
+            columns: image_width.div_ceil(tile_width).max(1),
+            rows: image_height.div_ceil(tile_height).max(1),
+        }
+    }
+
+    fn visible(&self, x: u32, y: u32, progress: f64) -> bool {
+        if progress >= 1.0 {
+            return true;
+        }
+        if progress <= 0.0 {
+            return false;
+        }
+        let column = (x / self.tile_width).min(self.columns - 1);
+        let row = (y / self.tile_height).min(self.rows - 1);
+        let seed = ((u64::from(row) << 32) | u64::from(column)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        progress >= random_fraction(seed ^ 0x7f4a_7c15_9e37_79b9)
     }
 }
 
