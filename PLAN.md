@@ -858,6 +858,20 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   - `README.md` updated.
 - **Verification:** web JS syntax check passes; full Rust suite unaffected.
 
+### CR-038 — Auto-update visible animation previews on change
+
+- **Status:** done on `feature/animation-preview`; merge pending.
+- **Request:** auto-update preview on change.
+- **Implementation:**
+  - `src/web/index.html`: document-level `input`/`change` listeners debounce
+    visible preview refreshes while typing, then re-render any preview whose
+    settings changed; unchanged previews reuse the cached GIF. Refreshes keep
+    the previous frame visible while updating, cancel stale in-flight requests,
+    and prune detached editors. Programmatic watermark font updates trigger a
+    refresh as well.
+  - `README.md` updated.
+- **Verification:** web JS syntax check passes; full Rust suite unaffected.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

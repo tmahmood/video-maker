@@ -366,6 +366,22 @@ let template = null;
 let editorMode = 'session';
 let config = null;
 let busy = false;
+const animationPreviews = new Set();
+let animationPreviewRefreshTimer = null;
+
+function scheduleAnimationPreviewRefresh() {
+  clearTimeout(animationPreviewRefreshTimer);
+  animationPreviewRefreshTimer = setTimeout(() => {
+    animationPreviewRefreshTimer = null;
+    for (const preview of animationPreviews) {
+      if (!preview.isConnected()) {
+        animationPreviews.delete(preview);
+        continue;
+      }
+      preview.scheduleRefresh();
+    }
+  }, 250);
+}
 
 const $ = (selector) => document.querySelector(selector);
 const pretty = (value) => String(value).replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -562,8 +578,11 @@ function pixelOptionsEditor(getAnimation) {
 function animationPreview(imageIndex, animation) {
   let objectUrl = null;
   let renderedKey = null;
+  let pendingKey = null;
   let requestId = 0;
   let visible = false;
+  let refreshTimer = null;
+  let root = null;
 
   const image = h('img', { class: 'anim-preview-frame', alt: 'Animation preview', hidden: true });
   const status = h('span', { class: 'status anim-preview-status' });
@@ -577,10 +596,78 @@ function animationPreview(imageIndex, animation) {
     onclick: toggle
   });
 
+  async function renderPreview() {
+    if (!visible || !root.isConnected) return;
+    const requestPayload = { config: structuredClone(config), image_index: imageIndex, animation };
+    const key = JSON.stringify(requestPayload);
+    if (objectUrl && key === renderedKey) {
+      if (pendingKey !== null) {
+        requestId++;
+        pendingKey = null;
+      }
+      image.hidden = false;
+      setStatus(status, '');
+      return;
+    }
+    if (pendingKey === key) return;
+
+    clearTimeout(refreshTimer);
+    refreshTimer = null;
+    const request = ++requestId;
+    pendingKey = key;
+    if (!objectUrl) image.hidden = true;
+    setStatus(status, objectUrl ? 'Updating preview…' : 'Rendering preview…');
+    try {
+      const editingTemplate = isTemplateEditor();
+      const path = editingTemplate
+        ? `/api/templates/${encodeURIComponent(template.id)}/preview`
+        : `/api/sessions/${encodeURIComponent(session.id)}/preview`;
+      const response = await fetch(path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(requestPayload)
+      });
+      if (!response.ok) {
+        let message = `${response.status} ${response.statusText}`;
+        try {
+          const data = await response.json();
+          if (data.error) message = data.error;
+        } catch (_) { /* not JSON */ }
+        throw new Error(message);
+      }
+      const blob = await response.blob();
+      if (request !== requestId || !visible || !root.isConnected) return;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = URL.createObjectURL(blob);
+      renderedKey = key;
+      pendingKey = null;
+      image.src = objectUrl;
+      image.hidden = false;
+      setStatus(status, '');
+    } catch (error) {
+      if (request === requestId) {
+        pendingKey = null;
+        if (visible) setStatus(status, error.message, 'error');
+      }
+    }
+  }
+
+  function scheduleRefresh() {
+    if (!visible) return;
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null;
+      renderPreview();
+    }, 250);
+  }
+
   async function toggle() {
     if (visible) {
       visible = false;
       requestId++;
+      pendingKey = null;
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
       body.hidden = true;
       button.textContent = 'Preview';
       button.title = 'Show an animated preview with the current settings';
@@ -594,52 +681,18 @@ function animationPreview(imageIndex, animation) {
     button.textContent = 'Hide preview';
     button.title = 'Hide preview';
     button.setAttribute('aria-expanded', 'true');
-    const payload = { config: structuredClone(config), image_index: imageIndex, animation };
-    const key = JSON.stringify(payload);
-    if (objectUrl && key === renderedKey) {
-      image.hidden = false;
-      setStatus(status, '');
-      return;
-    }
-
-    const request = ++requestId;
-    image.hidden = true;
-    setStatus(status, 'Rendering preview…');
-    try {
-      const editingTemplate = isTemplateEditor();
-      const path = editingTemplate
-        ? `/api/templates/${encodeURIComponent(template.id)}/preview`
-        : `/api/sessions/${encodeURIComponent(session.id)}/preview`;
-      const response = await fetch(path, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      if (!response.ok) {
-        let message = `${response.status} ${response.statusText}`;
-        try {
-          const data = await response.json();
-          if (data.error) message = data.error;
-        } catch (_) { /* not JSON */ }
-        throw new Error(message);
-      }
-      const blob = await response.blob();
-      if (request !== requestId || !visible) return;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      objectUrl = URL.createObjectURL(blob);
-      renderedKey = key;
-      image.src = objectUrl;
-      image.hidden = false;
-      setStatus(status, '');
-    } catch (error) {
-      if (request === requestId && visible) setStatus(status, error.message, 'error');
-    }
+    await renderPreview();
   }
 
-  return h('div', { class: 'anim-preview' },
+  root = h('div', { class: 'anim-preview' },
     h('div', { class: 'anim-preview-actions' }, button, status),
     body
   );
+  animationPreviews.add({
+    isConnected: () => root.isConnected,
+    scheduleRefresh
+  });
+  return root;
 }
 
 function selectControl(options, value, setter) {
@@ -1419,6 +1472,7 @@ async function uploadFont(file) {
     config.watermark ||= {};
     config.watermark.font = result.path;
     renderWatermark();
+    scheduleAnimationPreviewRefresh();
     setStatus($('#status'), `Font ${file.name} uploaded. Save to keep it.`, 'ok');
   } catch (error) {
     setStatus($('#status'), error.message, 'error');
@@ -1530,6 +1584,9 @@ $('#font-input').addEventListener('change', (event) => {
   event.target.value = '';
   if (file) uploadFont(file);
 });
+
+document.addEventListener('input', scheduleAnimationPreviewRefresh);
+document.addEventListener('change', scheduleAnimationPreviewRefresh);
 
 $('#session-name').addEventListener('input', () => {
   $('#header-note').textContent = $('#session-name').value;
