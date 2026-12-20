@@ -477,6 +477,30 @@ pub struct MotionConfig {
     /// (default: `0.2`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub width: Option<f32>,
+    /// `ripple`: enable multiple ripple sources spread across the image
+    /// (default: `false` unless `ripple_count` selects more than one ripple).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ripple_multi: Option<bool>,
+    /// `ripple`: number of ripple sources as a fixed count or an inclusive
+    /// `[min, max]` range chosen deterministically from `seed` (1–12). Defaults
+    /// to a random count in `2..=6` when `ripple_multi` is enabled, otherwise
+    /// one centred ripple.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ripple_count: Option<RippleCount>,
+    /// `ripple`: radius of the untouched clear area as a fraction of the image's
+    /// shorter side (`0.0` disables it). Its centre uses `position`/`x`/`y`
+    /// when multiple ripples are active.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear_radius: Option<f32>,
+}
+
+/// Number of ripple sources for the `ripple` motion: either a fixed count or
+/// an inclusive `[min, max]` range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum RippleCount {
+    Fixed(u32),
+    Range([u32; 2]),
 }
 
 /// Continuous motion style applied while an image is displayed.
@@ -767,6 +791,10 @@ pub struct ResolvedMotion {
     pub y: Option<f32>,
     pub magnification: f32,
     pub width: f32,
+    pub ripple_multi: bool,
+    pub ripple_count_min: u32,
+    pub ripple_count_max: u32,
+    pub clear_radius: f32,
 }
 
 impl Default for ResolvedMotion {
@@ -789,6 +817,10 @@ impl Default for ResolvedMotion {
             y: None,
             magnification: 0.35,
             width: 0.2,
+            ripple_multi: false,
+            ripple_count_min: 1,
+            ripple_count_max: 1,
+            clear_radius: 0.0,
         }
     }
 }
@@ -1347,11 +1379,14 @@ impl UserConfig {
 #   amplitude = 0.02      # wave/ripple displacement (fraction of shorter side)
 #   wavelength = 0.25     # wave/ripple length (fraction of shorter side)
 #   radius = 0.22         # lens radius / wave clear radius / ripple reach (fraction of shorter side)
-#   position = \"top-left\" # wave clear-center / ripple center anchor (default: center)
+#   position = \"top-left\" # wave clear-center / ripple center or clear-area anchor
 #   x = 40                # optional wave clear-area / ripple X coordinate in pixels
 #   y = 30                # optional wave clear-area / ripple Y coordinate in pixels
 #   magnification = 0.35  # lens magnification
 #   width = 0.2           # shimmer band width (fraction of diagonal)
+#   ripple_multi = true   # ripple: many sources spread across the image
+#   ripple_count = [2, 6] # ripple: fixed count or [min, max] random range (1..12)
+#   clear_radius = 0.2    # ripple: untouched clear-area radius (fraction of shorter side)
 #
 # Optional crossfade between image slots:
 #   [transition]
@@ -1820,6 +1855,40 @@ fn resolve_motion(config: Option<&MotionConfig>, label: &str) -> Result<Resolved
     if !width.is_finite() || !(0.01..=2.0).contains(&width) {
         bail!("{label}: width must be between 0.01 and 2");
     }
+    let ripple_count = config.and_then(|c| c.ripple_count);
+    let count_values = match ripple_count {
+        None => None,
+        Some(RippleCount::Fixed(count)) => {
+            if !(1..=12).contains(&count) {
+                bail!("{label}: ripple_count must be between 1 and 12");
+            }
+            Some((count, count))
+        }
+        Some(RippleCount::Range([min, max])) => {
+            if !(1..=12).contains(&min) || !(1..=12).contains(&max) {
+                bail!("{label}: ripple_count range must be between 1 and 12");
+            }
+            if min > max {
+                bail!("{label}: ripple_count range minimum must not exceed its maximum");
+            }
+            Some((min, max))
+        }
+    };
+    let count_enables_multi = match ripple_count {
+        Some(RippleCount::Fixed(count)) => count > 1,
+        Some(RippleCount::Range([min, max])) => max > 1 || min != max,
+        None => false,
+    };
+    let ripple_multi = config.and_then(|c| c.ripple_multi).unwrap_or(false) || count_enables_multi;
+    let (ripple_count_min, ripple_count_max) = if ripple_multi {
+        count_values.unwrap_or((2, 6))
+    } else {
+        (1, 1)
+    };
+    let clear_radius = config.and_then(|c| c.clear_radius).unwrap_or(0.0);
+    if !clear_radius.is_finite() || !(0.0..=1.0).contains(&clear_radius) {
+        bail!("{label}: clear_radius must be between 0 and 1");
+    }
 
     Ok(ResolvedMotion {
         kind,
@@ -1841,6 +1910,10 @@ fn resolve_motion(config: Option<&MotionConfig>, label: &str) -> Result<Resolved
         y,
         magnification,
         width,
+        ripple_multi,
+        ripple_count_min,
+        ripple_count_max,
+        clear_radius,
     })
 }
 
@@ -3000,6 +3073,38 @@ mod tests {
         assert_eq!(ripple.radius, 1.0);
         assert_eq!(ripple.position, WatermarkPosition::Center);
         assert_eq!((ripple.x, ripple.y), (None, None));
+        assert!(!ripple.ripple_multi);
+        assert_eq!((ripple.ripple_count_min, ripple.ripple_count_max), (1, 1));
+        assert_eq!(ripple.clear_radius, 0.0);
+        let ripple_multi = resolve("type = 'ripple'\nripple_multi = true").unwrap();
+        assert!(ripple_multi.ripple_multi);
+        assert_eq!(
+            (ripple_multi.ripple_count_min, ripple_multi.ripple_count_max),
+            (2, 6)
+        );
+        let ripple_fixed =
+            resolve("type = 'ripple'\nripple_count = 5\nclear_radius = 0.3").unwrap();
+        assert!(ripple_fixed.ripple_multi);
+        assert_eq!(
+            (ripple_fixed.ripple_count_min, ripple_fixed.ripple_count_max),
+            (5, 5)
+        );
+        assert_eq!(ripple_fixed.clear_radius, 0.3);
+        let ripple_range = resolve("type = 'ripple'\nripple_count = [3, 7]").unwrap();
+        assert!(ripple_range.ripple_multi);
+        assert_eq!(
+            (ripple_range.ripple_count_min, ripple_range.ripple_count_max),
+            (3, 7)
+        );
+        let ripple_single = resolve("type = 'ripple'\nripple_count = 1").unwrap();
+        assert!(!ripple_single.ripple_multi);
+        assert_eq!(
+            (
+                ripple_single.ripple_count_min,
+                ripple_single.ripple_count_max
+            ),
+            (1, 1)
+        );
         assert_eq!(
             resolve("type = 'ripple'\nradius = 1.5").unwrap().radius,
             1.5
@@ -3029,6 +3134,13 @@ mod tests {
             "type = 'wave'\nradius = 1.1",
             "type = 'ripple'\nradius = 0.0",
             "type = 'ripple'\nradius = 2.1",
+            "type = 'ripple'\nripple_count = 0",
+            "type = 'ripple'\nripple_count = 13",
+            "type = 'ripple'\nripple_count = [5, 2]",
+            "type = 'ripple'\nripple_count = [0, 3]",
+            "type = 'ripple'\nripple_count = [3, 13]",
+            "type = 'ripple'\nclear_radius = -0.1",
+            "type = 'ripple'\nclear_radius = 1.1",
             "type = 'ripple'\nx = -1",
             "type = 'ripple'\ny = 10001",
             "type = 'wave'\nx = -1",
@@ -3044,5 +3156,6 @@ mod tests {
         }
         assert!(parse_toml::<MotionConfig>("type = 'spin'").is_err());
         assert!(parse_toml::<MotionConfig>("type = 'wave'\nposition = 'middle'").is_err());
+        assert!(parse_toml::<MotionConfig>("type = 'ripple'\nripple_count = [1, 2, 3]").is_err());
     }
 }

@@ -1358,3 +1358,83 @@ fn ripple_motion_radiates_from_the_configured_centre() {
     );
     assert_eq!(coordinates, centered);
 }
+
+#[test]
+fn multi_ripple_spreads_sources_and_respects_clear_radius() {
+    let dir = tempfile::tempdir().unwrap();
+    let pattern = RgbaImage::from_fn(96, 72, |x, y| {
+        Rgba([
+            (x * 7 % 256) as u8,
+            (y * 5 % 256) as u8,
+            ((x + y) * 3 % 256) as u8,
+            255,
+        ])
+    });
+    pattern.save(dir.path().join("a.png")).unwrap();
+    let usrcfg_path = dir.path().join("usrcfg.toml");
+    let render = |motion: &str, time: f64| {
+        std::fs::write(
+            &usrcfg_path,
+            format!(
+                r##"
+                [output]
+                path = "out.mp4"
+                width = 96
+                height = 72
+                background = "#000000"
+                [motion]
+                {motion}
+                [[images]]
+                path = "a.png"
+                duration = 2.0
+                fit = "stretch"
+                [images.entry]
+                type = "none"
+                [images.exit]
+                type = "none"
+            "##
+            ),
+        )
+        .unwrap();
+        let config = animation_builder::UserConfig::load(&usrcfg_path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &usrcfg_path, 0, time)
+            .unwrap()
+    };
+
+    let still = render("type = \"none\"", 0.6);
+    let multi = "type = \"ripple\"\nripple_multi = true\nripple_count = [3, 5]\nclear_radius = 0.25\nspeed = 0.5\nseed = 11\namplitude = 0.08\nwavelength = 0.25\nradius = 0.8";
+    let early = render(multi, 0.6);
+    let late = render(multi, 0.9);
+    assert_ne!(early, still, "multi-ripple should animate the image");
+    assert_ne!(early, late, "multi-ripple sources should evolve over time");
+    let clear_radius = 0.25 * 72.0;
+    let mut moved_outside = false;
+    for (x, y, pixel) in early.enumerate_pixels() {
+        let distance = (x as f32 + 0.5 - 48.0).hypot(y as f32 + 0.5 - 36.0);
+        if distance <= clear_radius {
+            assert_eq!(
+                pixel,
+                still.get_pixel(x, y),
+                "pixel ({x}, {y}) inside the clear area should be untouched"
+            );
+        } else if *pixel != *still.get_pixel(x, y) {
+            moved_outside = true;
+        }
+    }
+    assert!(
+        moved_outside,
+        "multi-ripple should animate outside the clear area"
+    );
+
+    let without_clear = render(&multi.replace("clear_radius = 0.25\n", ""), 0.6);
+    assert_ne!(without_clear, early);
+    let corner = render(
+        &format!("{multi}\nposition = \"top-left\"\nx = 48\ny = 36"),
+        0.6,
+    );
+    assert_eq!(
+        corner, early,
+        "clear-area coordinates should match the centered anchor"
+    );
+}

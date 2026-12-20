@@ -907,6 +907,52 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   alpha preservation, reach clipping, anchor/coordinate centres, defaults,
   validation, preview rendering and exit-state freeze.
 
+### CR-040 — Multi-ripple motion
+
+- **Status:** done on `feature/multi-ripple`; merge pending authorization.
+- **Request:** add a multi-ripple option whose ripples appear in random order,
+  with the number of ripples random or set as a range, centres spread across the
+  image, and a clear radius where no ripple is created.
+- **Design:**
+  - `ripple_multi = true` enables multiple ripple sources across the image;
+    `ripple_count` accepts either a fixed count (`5`) or an inclusive range
+    (`[2, 6]`) chosen deterministically from the motion `seed`. Without a count,
+    multi mode uses the random default range `2..=6`; setting a count or range
+    above one also enables multi mode. Counts are validated in `1..=12`.
+  - Sources are placed on a seeded, jittered grid covering the whole image and
+    shuffled, so centres spread across the image. Each source gets a shuffled
+    activation slot in the ripple cycle and a seeded active window/phase, so
+    ripples occur in random order and overlap naturally.
+  - `clear_radius` (fraction of the shorter side, `0.0..=1.0`, default `0`)
+    defines an untouched circular area centred at `position`/`x`/`y` (default
+    `center`). No source is placed inside it and pixels inside it are copied
+    unchanged, with a soft falloff outside the boundary.
+  - Single-ripple behaviour is preserved when multi mode is off.
+- **Implementation:**
+  - `RippleCount` (`Fixed(u32)` or `Range([u32; 2])`), `MotionConfig` and
+    `ResolvedMotion` multi/clear fields and validation in `src/config.rs`.
+  - `src/motion.rs` adds seeded source-count selection, jittered-grid placement
+    excluding the clear area, shuffled activation slots, eased active windows and
+    a combined multi-source radial refraction pass. Single ripple also respects
+    `clear_radius` when set.
+  - `src/web/index.html` adds Multi ripple, Count / range and Clear radius fields
+    to the Ripple editor.
+  - `init` hints, README, `lib.rs` exports and `usrcfg.schema.json` updated.
+- **Tasks:**
+  - [x] Add `RippleCount`, multi/clear config fields, resolution and validation.
+  - [x] Implement seeded multi-source placement, ordering, timing and rendering.
+  - [x] Expose multi, count range and clear radius in the web UI.
+  - [x] Update `init` hints, README, crate docs and schema.
+  - [x] Add unit, integration and schema tests.
+  - [x] Run fmt, clippy, tests and rustdoc.
+- **Verification:** 115 unit tests, 23 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`) and
+  web JS syntax checks pass. A 160x120 30-frame CLI render with `ripple_multi`,
+  `ripple_count = [3, 6]` and `clear_radius = 0.25` produced distinct early and
+  late frames. Tests cover fixed/range/default counts, seeded spread and clear
+  area exclusion, shuffled activation order, untouched clear pixels, clear-area
+  position/coordinates, config validation and schema generation.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

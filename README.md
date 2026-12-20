@@ -468,7 +468,12 @@ The motion kinds are:
   refracting the image radially with a soft gleam on the ring crests. The rings
   fade out towards `radius` (a reach in fractions of the shorter side, default
   `1.0`); `position`, `x` and `y` place the centre just like the `wave` clear
-  area;
+  area. Set `ripple_multi = true` for multiple ripple sources spread across the
+  whole image and activated in a seeded random order; `ripple_count` sets the
+  number as a fixed count (`5`) or an inclusive range (`[2, 6]`) chosen from
+  `seed`, defaulting to a random count in `2..=6` in multi mode. `clear_radius`
+  leaves a circular area centered on `position`/`x`/`y` completely untouched
+  (no source is placed inside it, with a soft falloff outside);
 - `lens` — a circular magnifying glass with a soft glass rim sweeps around the
   image;
 - `shimmer` — a soft diagonal highlight band periodically sweeps across the
@@ -488,8 +493,11 @@ The motion kinds are:
 | `amplitude` | `wave` / `ripple` displacement as a fraction of the shorter image side (`0.0 ..= 0.25`) | `0.02` |
 | `wavelength` | `wave` / `ripple` wavelength as a fraction of the shorter image side (`0.01 ..= 4.0`) | `0.25` |
 | `radius` | `lens` radius / `wave` clear-area radius / `ripple` reach as fractions of the shorter image side (`0.01 ..= 0.5` for `lens`, `0.0 ..= 1.0` for `wave`, `0.01 ..= 2.0` for `ripple`; `wave` only animates outside its clear circle, `ripple` fades out towards its reach) | `0.22` / `0` / `1.0` |
-| `position` | `wave` clear-area / `ripple` centre anchor (`top-left`, `top-center`, `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`, `bottom-right`) | `center` |
-| `x`, `y` | `wave` clear-area / `ripple` centre coordinates in pixels from the image's top-left edge (`0 ..= 10000`); each overrides its anchor axis | anchor from `position` |
+| `position` | `wave` clear-area / `ripple` centre or multi-ripple clear-area anchor (`top-left`, `top-center`, `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`, `bottom-right`) | `center` |
+| `x`, `y` | `wave` clear-area / `ripple` centre or multi-ripple clear-area coordinates in pixels from the image's top-left edge (`0 ..= 10000`); each overrides its anchor axis | anchor from `position` |
+| `ripple_multi` | `ripple`: enable multiple sources spread across the image, activated in random order (a count or range above one also enables it) | `false` |
+| `ripple_count` | `ripple`: fixed source count or inclusive `[min, max]` range chosen from `seed` (`1 ..= 12`) | `1` (single) / random `2..=6` when multi is enabled |
+| `clear_radius` | `ripple`: radius of the untouched clear area as a fraction of the shorter image side (`0.0` disables) | `0.0` |
 | `magnification` | `lens` magnification strength (`0.0 ..= 2.0`) | `0.35` |
 | `width` | `shimmer` band width as a fraction of the image diagonal (`0.01 ..= 2.0`) | `0.2` |
 
@@ -755,8 +763,8 @@ no temporary frame files are created.
 3. For every output frame, evaluate the entry/exit and sub-animations with a
    [`simple-easing`](https://crates.io/crates/simple-easing) function, and
    evaluate the continuous motion (resampling or shading the image for `wave`,
-   `ripple`, `lens` and `shimmer`, or adding a transform for `ken-burns` and
-   `float`).
+   `ripple` (single or multi-source), `lens` and `shimmer`, or adding a
+   transform for `ken-burns` and `float`).
    When an exit animation starts, the current motion state is frozen and used
    as the exit image, with the exit animation applied on top, without changing
    the exit's own timing or duration. During a crossfade, both adjacent slots

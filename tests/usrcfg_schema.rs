@@ -55,6 +55,10 @@ fn schema_covers_nested_config_and_animation_types() {
     assert!(schema["$defs"]["MotionConfig"]["properties"]["position"].is_object());
     assert!(schema["$defs"]["MotionConfig"]["properties"]["x"].is_object());
     assert!(schema["$defs"]["MotionConfig"]["properties"]["y"].is_object());
+    assert!(schema["$defs"]["MotionConfig"]["properties"]["ripple_multi"].is_object());
+    assert!(schema["$defs"]["MotionConfig"]["properties"]["ripple_count"].is_object());
+    assert!(schema["$defs"]["MotionConfig"]["properties"]["clear_radius"].is_object());
+    assert!(schema["$defs"]["RippleCount"].is_object());
     let motion_kinds = schema["$defs"]["MotionKind"]["oneOf"].to_string()
         + &schema["$defs"]["MotionKind"]["enum"].to_string();
     assert!(motion_kinds.contains("ken-burns"));

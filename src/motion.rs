@@ -96,6 +96,7 @@ pub fn apply_pixels(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option
     }
     match motion.kind {
         MotionKind::Wave => wave_image(base, motion, t),
+        MotionKind::Ripple if motion.ripple_multi => multi_ripple_image(base, motion, t),
         MotionKind::Ripple => ripple_image(base, motion, t),
         MotionKind::Lens => lens_image(base, motion, t),
         MotionKind::Shimmer => shimmer_image(base, motion, t),
@@ -176,6 +177,18 @@ fn wave_image(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option<RgbaI
     Some(output)
 }
 
+fn clear_attenuation(px: f32, py: f32, centre: (f32, f32), clear_radius: f32, feather: f32) -> f32 {
+    if clear_radius <= 0.0 {
+        return 1.0;
+    }
+    let distance = (px - centre.0).hypot(py - centre.1);
+    if distance <= clear_radius {
+        return 0.0;
+    }
+    let edge = ((distance - clear_radius) / feather).clamp(0.0, 1.0);
+    edge * edge * (3.0 - 2.0 * edge)
+}
+
 fn ripple_image(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option<RgbaImage> {
     let width = base.width() as usize;
     let height = base.height() as usize;
@@ -192,6 +205,8 @@ fn ripple_image(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option<Rgb
     let phase = (t * motion.speed * TAU + seed_phase(motion.seed) as f64).rem_euclid(TAU) as f32;
     let reach = (motion.radius * shorter).max(1.0);
     let (centre_x, centre_y) = anchor_centre(motion, width, height);
+    let clear_radius = motion.clear_radius * shorter;
+    let feather = (clear_radius * 0.25).max(1.0);
     let highlight = (motion.strength * 60.0).clamp(0.0, 180.0);
     let raw = base.as_raw();
     let mut output = RgbaImage::new(width as u32, height as u32);
@@ -204,18 +219,24 @@ fn ripple_image(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option<Rgb
             let py = y as f32 + 0.5;
             for x in 0..width {
                 let px = x as f32 + 0.5;
+                let offset = (y * width + x) * 4;
+                let attenuation =
+                    clear_attenuation(px, py, (centre_x, centre_y), clear_radius, feather);
+                if attenuation <= 0.0 {
+                    row[x * 4..x * 4 + 4].copy_from_slice(&raw[offset..offset + 4]);
+                    continue;
+                }
                 let dx = px - centre_x;
                 let dy = py - centre_y;
                 let distance = (dx * dx + dy * dy).sqrt();
                 if distance >= reach {
-                    let offset = (y * width + x) * 4;
                     row[x * 4..x * 4 + 4].copy_from_slice(&raw[offset..offset + 4]);
                     continue;
                 }
                 let falloff = 1.0 - distance / reach;
                 let envelope = falloff * falloff;
                 let wave_phase = distance * wave_number - phase;
-                let shift = wave_phase.sin() * amplitude * envelope;
+                let shift = wave_phase.sin() * amplitude * envelope * attenuation;
                 let (ux, uy) = if distance > 0.001 {
                     (dx / distance, dy / distance)
                 } else {
@@ -224,7 +245,274 @@ fn ripple_image(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option<Rgb
                 let sample = sample_bilinear(raw, width, height, px - ux * shift, py - uy * shift);
                 // A soft bright/dark gleam on the ring crests reads as a water
                 // surface without changing the image's alpha.
-                let gleam = wave_phase.cos() * envelope * highlight;
+                let gleam = wave_phase.cos() * envelope * highlight * attenuation;
+                let mut pixel = [0u8; 4];
+                for channel in 0..3 {
+                    pixel[channel] =
+                        (sample[channel] as f32 + gleam).clamp(0.0, 255.0).round() as u8;
+                }
+                pixel[3] = sample[3];
+                row[x * 4..x * 4 + 4].copy_from_slice(&pixel);
+            }
+        });
+
+    Some(output)
+}
+
+const RIPPLE_STREAM_COUNT: u64 = 0x01;
+const RIPPLE_STREAM_SHUFFLE: u64 = 0x02;
+const RIPPLE_STREAM_ORDER: u64 = 0x03;
+const RIPPLE_STREAM_PHASE: u64 = 0x04;
+const RIPPLE_STREAM_ACTIVE: u64 = 0x05;
+const RIPPLE_STREAM_JITTER_X: u64 = 0x06;
+const RIPPLE_STREAM_JITTER_Y: u64 = 0x07;
+const RIPPLE_STREAM_FALLBACK_X: u64 = 0x08;
+const RIPPLE_STREAM_FALLBACK_Y: u64 = 0x09;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct RippleSource {
+    centre: (f32, f32),
+    phase: f32,
+    start: f64,
+    active: f64,
+}
+
+impl RippleSource {
+    fn envelope(&self, t: f64, period: f64) -> f32 {
+        if period <= 0.0 {
+            return 1.0;
+        }
+        let local = (t - self.start).rem_euclid(period);
+        if local >= self.active {
+            return 0.0;
+        }
+        let u = (local / self.active) as f32;
+        let s = (std::f32::consts::PI * u).sin();
+        s * s
+    }
+}
+
+fn random_unit(seed: u64, index: u64, stream: u64) -> f32 {
+    let mixed =
+        seed ^ index.wrapping_mul(0x9e3779b97f4a7c15) ^ stream.wrapping_mul(0xbf58476d1ce4e5b9);
+    random_fraction(mixed) as f32
+}
+
+fn shuffled_indices(count: usize, seed: u64, stream: u64) -> Vec<usize> {
+    let mut values: Vec<usize> = (0..count).collect();
+    for i in (1..count).rev() {
+        let roll = random_unit(seed, i as u64, stream);
+        let j = ((roll * (i + 1) as f32).floor() as usize).min(i);
+        values.swap(i, j);
+    }
+    values
+}
+
+fn ripple_source_count(motion: &ResolvedMotion) -> usize {
+    let min = motion.ripple_count_min.max(1);
+    let max = motion.ripple_count_max.max(min);
+    if min == max {
+        return min as usize;
+    }
+    let span = (max - min + 1) as u64;
+    let draw = (random_fraction(motion.seed ^ RIPPLE_STREAM_COUNT) * span as f64)
+        .floor()
+        .min((span - 1) as f64) as u64;
+    (min as u64 + draw) as usize
+}
+
+fn ripple_centres(
+    count: usize,
+    width: f32,
+    height: f32,
+    clear_centre: (f32, f32),
+    clear_radius: f32,
+    seed: u64,
+) -> Vec<(f32, f32)> {
+    let mut centres = Vec::with_capacity(count);
+    let blocked = |x: f32, y: f32| {
+        if clear_radius <= 0.0 {
+            return false;
+        }
+        let dx = x - clear_centre.0;
+        let dy = y - clear_centre.1;
+        dx * dx + dy * dy <= clear_radius * clear_radius
+    };
+    let aspect = (width / height.max(1.0)).max(0.01);
+    let target = count.saturating_mul(2).max(1);
+    let cols = ((target as f32 * aspect).sqrt().ceil() as usize).max(1);
+    let rows = target.div_ceil(cols);
+    let cells = (cols * rows).max(1);
+    for cell in shuffled_indices(cells, seed, RIPPLE_STREAM_SHUFFLE) {
+        if centres.len() >= count {
+            break;
+        }
+        let col = cell % cols;
+        let row = cell / cols;
+        for attempt in 0..8u64 {
+            let jitter_x = random_unit(seed, cell as u64 * 8 + attempt, RIPPLE_STREAM_JITTER_X);
+            let jitter_y = random_unit(seed, cell as u64 * 8 + attempt, RIPPLE_STREAM_JITTER_Y);
+            let x = (col as f32 + 0.15 + 0.7 * jitter_x) * width / cols as f32;
+            let y = (row as f32 + 0.15 + 0.7 * jitter_y) * height / rows as f32;
+            if !blocked(x, y) {
+                centres.push((x, y));
+                break;
+            }
+        }
+    }
+    let mut attempt = 0u64;
+    while centres.len() < count && attempt < (count as u64).saturating_mul(200) {
+        let x = (0.04 + 0.92 * random_unit(seed, attempt, RIPPLE_STREAM_FALLBACK_X)) * width;
+        let y = (0.04 + 0.92 * random_unit(seed, attempt, RIPPLE_STREAM_FALLBACK_Y)) * height;
+        if !blocked(x, y) {
+            centres.push((x, y));
+        }
+        attempt += 1;
+    }
+    centres
+}
+
+fn ripple_sources(motion: &ResolvedMotion, width: usize, height: usize) -> Vec<RippleSource> {
+    let count = ripple_source_count(motion);
+    let shorter = width.min(height) as f32;
+    let clear_centre = anchor_centre(motion, width, height);
+    let clear_radius = motion.clear_radius * shorter;
+    let centres = ripple_centres(
+        count,
+        width as f32,
+        height as f32,
+        clear_centre,
+        clear_radius,
+        motion.seed,
+    );
+    let source_count = centres.len();
+    if source_count == 0 {
+        return Vec::new();
+    }
+    let slots = shuffled_indices(source_count, motion.seed, RIPPLE_STREAM_ORDER);
+    let period = if motion.speed > 0.0 {
+        1.0 / motion.speed
+    } else {
+        0.0
+    };
+    centres
+        .into_iter()
+        .enumerate()
+        .map(|(index, centre)| {
+            let phase =
+                std::f32::consts::TAU * random_unit(motion.seed, index as u64, RIPPLE_STREAM_PHASE);
+            let slot = slots[index];
+            let start = if period > 0.0 {
+                (slot as f64 + 0.5) / source_count as f64 * period
+            } else {
+                0.0
+            };
+            let active = if period > 0.0 {
+                period
+                    * (0.55
+                        + 0.25
+                            * random_unit(motion.seed, index as u64, RIPPLE_STREAM_ACTIVE) as f64)
+            } else {
+                0.0
+            };
+            RippleSource {
+                centre,
+                phase,
+                start,
+                active,
+            }
+        })
+        .collect()
+}
+
+fn multi_ripple_image(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option<RgbaImage> {
+    let width = base.width() as usize;
+    let height = base.height() as usize;
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let shorter = width.min(height) as f32;
+    let amplitude = motion.amplitude * motion.strength * shorter;
+    if amplitude.abs() < 0.01 {
+        return None;
+    }
+    let wavelength = (motion.wavelength * shorter).max(1.0);
+    let wave_number = std::f32::consts::TAU / wavelength;
+    let reach = (motion.radius * shorter).max(1.0);
+    let reach_squared = reach * reach;
+    let (clear_x, clear_y) = anchor_centre(motion, width, height);
+    let clear_radius = motion.clear_radius * shorter;
+    let feather = (clear_radius * 0.25).max(1.0);
+    let period = if motion.speed > 0.0 {
+        1.0 / motion.speed
+    } else {
+        0.0
+    };
+    let active: Vec<(RippleSource, f32)> = ripple_sources(motion, width, height)
+        .into_iter()
+        .filter_map(|source| {
+            let envelope = source.envelope(t, period);
+            (envelope > 0.0).then_some((source, envelope))
+        })
+        .collect();
+    if active.is_empty() {
+        return None;
+    }
+    let phase_time = (t * motion.speed * TAU) as f32;
+    let highlight =
+        (motion.strength * 60.0).clamp(0.0, 180.0) / (active.len() as f32).sqrt().max(1.0);
+    let raw = base.as_raw();
+    let mut output = RgbaImage::new(width as u32, height as u32);
+
+    output
+        .as_mut()
+        .par_chunks_exact_mut(width * 4)
+        .enumerate()
+        .for_each(|(y, row)| {
+            let py = y as f32 + 0.5;
+            for x in 0..width {
+                let px = x as f32 + 0.5;
+                let offset = (y * width + x) * 4;
+                let attenuation =
+                    clear_attenuation(px, py, (clear_x, clear_y), clear_radius, feather);
+                if attenuation <= 0.0 {
+                    row[x * 4..x * 4 + 4].copy_from_slice(&raw[offset..offset + 4]);
+                    continue;
+                }
+                let mut shift_x = 0.0f32;
+                let mut shift_y = 0.0f32;
+                let mut gleam = 0.0f32;
+                let mut touched = false;
+                for (source, envelope) in &active {
+                    let dx = px - source.centre.0;
+                    let dy = py - source.centre.1;
+                    let distance_squared = dx * dx + dy * dy;
+                    if distance_squared >= reach_squared {
+                        continue;
+                    }
+                    let distance = distance_squared.sqrt();
+                    let falloff = 1.0 - distance / reach;
+                    let spatial = falloff * falloff * envelope;
+                    let wave_phase = distance * wave_number - phase_time + source.phase;
+                    let shift = wave_phase.sin() * amplitude * spatial;
+                    let (ux, uy) = if distance > 0.001 {
+                        (dx / distance, dy / distance)
+                    } else {
+                        (0.0, 0.0)
+                    };
+                    shift_x += ux * shift;
+                    shift_y += uy * shift;
+                    gleam += wave_phase.cos() * spatial * highlight;
+                    touched = true;
+                }
+                if !touched {
+                    row[x * 4..x * 4 + 4].copy_from_slice(&raw[offset..offset + 4]);
+                    continue;
+                }
+                let shift_x = shift_x * attenuation;
+                let shift_y = shift_y * attenuation;
+                let gleam = gleam * attenuation;
+                let sample = sample_bilinear(raw, width, height, px - shift_x, py - shift_y);
                 let mut pixel = [0u8; 4];
                 for channel in 0..3 {
                     pixel[channel] =
@@ -643,6 +931,130 @@ mod tests {
         top_center.position = WatermarkPosition::TopCenter;
         assert_eq!(x_only, apply_pixels(&base, &top_center, 0.0).unwrap());
         assert_ne!(x_only, centered);
+    }
+
+    #[test]
+    fn multi_ripple_count_supports_fixed_and_seeded_random_ranges() {
+        let mut fixed = motion(MotionKind::Ripple);
+        fixed.ripple_multi = true;
+        fixed.ripple_count_min = 5;
+        fixed.ripple_count_max = 5;
+        assert_eq!(ripple_source_count(&fixed), 5);
+
+        let mut ranged = motion(MotionKind::Ripple);
+        ranged.ripple_multi = true;
+        ranged.ripple_count_min = 2;
+        ranged.ripple_count_max = 5;
+        let mut seen = std::collections::BTreeSet::new();
+        for seed in 0..32u64 {
+            ranged.seed = seed;
+            let count = ripple_source_count(&ranged);
+            assert!((2..=5).contains(&count));
+            assert_eq!(count, ripple_source_count(&ranged));
+            seen.insert(count);
+        }
+        assert!(seen.len() > 1, "range should produce random counts");
+        assert_eq!(ripple_source_count(&motion(MotionKind::Ripple)), 1);
+    }
+
+    #[test]
+    fn multi_ripple_spreads_centres_and_avoids_the_clear_area() {
+        let width = 80.0f32;
+        let height = 60.0f32;
+        let clear_centre = (40.0, 30.0);
+        let clear_radius = 15.0;
+        let centres = ripple_centres(6, width, height, clear_centre, clear_radius, 42);
+        assert_eq!(centres.len(), 6);
+        assert_eq!(
+            centres,
+            ripple_centres(6, width, height, clear_centre, clear_radius, 42)
+        );
+        assert_ne!(
+            centres,
+            ripple_centres(6, width, height, clear_centre, clear_radius, 43)
+        );
+        for &(x, y) in &centres {
+            let distance = (x - clear_centre.0).hypot(y - clear_centre.1);
+            assert!(
+                distance > clear_radius,
+                "source at ({x}, {y}) in clear area"
+            );
+        }
+        let min_x = centres.iter().map(|c| c.0).fold(f32::INFINITY, f32::min);
+        let max_x = centres
+            .iter()
+            .map(|c| c.0)
+            .fold(f32::NEG_INFINITY, f32::max);
+        let min_y = centres.iter().map(|c| c.1).fold(f32::INFINITY, f32::min);
+        let max_y = centres
+            .iter()
+            .map(|c| c.1)
+            .fold(f32::NEG_INFINITY, f32::max);
+        assert!(max_x - min_x > width * 0.5, "sources should span the width");
+        assert!(
+            max_y - min_y > height * 0.5,
+            "sources should span the height"
+        );
+
+        let mut multi = motion(MotionKind::Ripple);
+        multi.ripple_multi = true;
+        multi.ripple_count_min = 5;
+        multi.ripple_count_max = 5;
+        let sources = ripple_sources(&multi, 80, 60);
+        assert_eq!(sources.len(), 5);
+        let mut order: Vec<(usize, f64)> = sources
+            .iter()
+            .enumerate()
+            .map(|(index, source)| (index, source.start))
+            .collect();
+        order.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+        let order: Vec<usize> = order.into_iter().map(|(index, _)| index).collect();
+        assert_ne!(order, (0..5).collect::<Vec<_>>());
+        assert!(sources.iter().any(|source| source.start > 0.0));
+    }
+
+    #[test]
+    fn multi_ripple_animates_spread_sources_but_leaves_clear_area_untouched() {
+        let base = patterned(96, 72);
+        let mut multi = motion(MotionKind::Ripple);
+        multi.ripple_multi = true;
+        multi.ripple_count_min = 4;
+        multi.ripple_count_max = 4;
+        multi.clear_radius = 0.25;
+        multi.amplitude = 0.08;
+        multi.speed = 0.5;
+        multi.radius = 0.8;
+        multi.seed = 11;
+        let first = apply_pixels(&base, &multi, 0.6).unwrap();
+        let later = apply_pixels(&base, &multi, 0.9).unwrap();
+        assert_eq!(first.dimensions(), base.dimensions());
+        assert_eq!(first, apply_pixels(&base, &multi, 0.6).unwrap());
+        assert_ne!(first, later);
+        let mut changed_outside = false;
+        let clear_radius = multi.clear_radius * 72.0;
+        for (x, y, pixel) in first.enumerate_pixels() {
+            let distance = (x as f32 + 0.5 - 48.0).hypot(y as f32 + 0.5 - 36.0);
+            if distance <= clear_radius {
+                assert_eq!(
+                    pixel,
+                    base.get_pixel(x, y),
+                    "multi-ripple pixel ({x}, {y}) inside clear radius moved"
+                );
+            } else if *pixel != *base.get_pixel(x, y) {
+                changed_outside = true;
+            }
+        }
+        assert!(
+            changed_outside,
+            "multi-ripple should animate outside clear area"
+        );
+        let mut single = multi;
+        single.ripple_multi = false;
+        assert_ne!(first, apply_pixels(&base, &single, 0.6).unwrap());
+
+        let mut other_seed = multi;
+        other_seed.seed = 99;
+        assert_ne!(first, apply_pixels(&base, &other_seed, 0.6).unwrap());
     }
 
     #[test]

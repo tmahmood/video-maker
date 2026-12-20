@@ -786,6 +786,14 @@
           ],
           "format": "float"
         },
+        "clear_radius": {
+          "description": "`ripple`: radius of the untouched clear area as a fraction of the image's\nshorter side (`0.0` disables it). Its centre uses `position`/`x`/`y`\nwhen multiple ripples are active.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
         "degrees": {
           "description": "`float`: rotation sway in degrees (default: `2.0`); `wave` and `shimmer`\nuse this as the travel angle in degrees (defaults `0` and `-30`).",
           "type": [
@@ -839,6 +847,24 @@
             "null"
           ],
           "format": "float"
+        },
+        "ripple_count": {
+          "description": "`ripple`: number of ripple sources as a fixed count or an inclusive\n`[min, max]` range chosen deterministically from `seed` (1–12). Defaults\nto a random count in `2..=6` when `ripple_multi` is enabled, otherwise\none centred ripple.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RippleCount"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ripple_multi": {
+          "description": "`ripple`: enable multiple ripple sources spread across the image\n(default: `false` unless `ripple_count` selects more than one ripple).",
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "scale": {
           "description": "`float`: scale breathing amplitude, added to `1.0` (default: `0.03`).",
@@ -1009,6 +1035,26 @@
           "minimum": 0
         }
       }
+    },
+    "RippleCount": {
+      "description": "Number of ripple sources for the `ripple` motion: either a fixed count or\nan inclusive `[min, max]` range.",
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "maxItems": 2,
+          "minItems": 2
+        }
+      ]
     },
     "SubAnimationConfig": {
       "description": "One additional animation inside an image section, timed from that image's\nstart.",
