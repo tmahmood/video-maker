@@ -105,8 +105,9 @@ session templates, and each session gets its own directory for uploaded images,
   effects and sub-animations, including the circular-sweep options (random
   start/radius, sideways growth, vary pace, wedges and seed), the break-away
   options (columns, rows, distance, rotation and seed), the liquid-streaks and
-  liquid-drops options (stream/droplet counts, flow angle, drop size and seeds)
-  and the pixel options (block width and height);
+  liquid-drops options (stream/droplet counts, flow angle, drop size and seeds),
+  the pixel options (block width and height) and the curtain options (blur and
+  edge softness);
 - toggle an inline looping GIF preview at the top of any entry, exit or
   sub-animation section using the current settings, including unsaved edits;
   visible previews refresh automatically when settings change;
@@ -183,8 +184,8 @@ duration = 3.0              # seconds
 fit = "contain"             # contain | cover | stretch
 
 [images.entry]
-type = "slide"              # none | fade | slide | zoom-in | zoom-out | rotate | circular-sweep | break-away | liquid-streaks | liquid-drops | pixel
-direction = "left"          # left | right | up | down (slide only)
+type = "slide"              # none | fade | slide | zoom-in | zoom-out | rotate | circular-sweep | break-away | liquid-streaks | liquid-drops | pixel | curtain
+direction = "left"          # left | right | up | down (slide and curtain)
 duration = 0.8
 easing = "ease-out-cubic"
 
@@ -243,10 +244,10 @@ path = "photos/02.jpg"
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `type` | `none`, `fade`, `slide`, `zoom-in`, `zoom-out`, `rotate`, `circular-sweep`, `break-away`, `liquid-streaks`, `liquid-drops`, `pixel` | app config |
+| `type` | `none`, `fade`, `slide`, `zoom-in`, `zoom-out`, `rotate`, `circular-sweep`, `break-away`, `liquid-streaks`, `liquid-drops`, `pixel`, `curtain` | app config |
 | `duration` | Animation length in seconds | app config |
 | `easing` | Easing name (see below) | app config |
-| `direction` | `left`, `right`, `up`, `down` for `slide` | `left` |
+| `direction` | `left`, `right`, `up`, `down` for `slide` and `curtain` | `left` |
 | `scale` | Alternate scale for `zoom-in`/`zoom-out` | `0.75` / `1.35` |
 | `degrees` | Rotation amount for `rotate` | `12` |
 | `distance` | Slide distance as a fraction of fully off-screen | `1.0` |
@@ -269,6 +270,8 @@ path = "photos/02.jpg"
 | `drop_seed` | Seed for reproducible liquid-drop patterns | derived from image and animation position |
 | `pixel_width` | Pixel block width for `pixel` in image pixels (positive integer; `width` accepted as an alias) | `16` |
 | `pixel_height` | Pixel block height for `pixel` in image pixels (positive integer; `height` accepted as an alias) | `16` |
+| `curtain_blur` | Maximum Gaussian blur sigma in pixels for the incoming image during `curtain` (0–100; `blur` accepted as an alias) | `16` |
+| `curtain_softness` | Curtain edge softness as a fraction of the image width/height (0–0.5) | `0.08` |
 
 Animation behaviour:
 
@@ -300,6 +303,12 @@ Animation behaviour:
   `pixel_width` and `pixel_height` (aliases `width` and `height`). Blocks pop
   in one at a time in a deterministic scattered order; an exit reverses the
   reveal.
+- `curtain` — sweeps a soft-edged curtain across the image from the given
+  `direction` to the opposite side. On exit the outgoing image is masked away
+  from that side, revealing the next image behind it; the incoming image starts
+  blurred by `curtain_blur` and sharpens progressively as the curtain exposes
+  more of it. On entry the animated image itself is revealed and sharpened the
+  same way.
 - `none` — no animation. Its duration is forced to zero.
 
 For a sweep with a reproducible random pattern:
@@ -391,6 +400,21 @@ pixel_height = 12  # alias: height
 
 Blocks are measured in pixels of the fitted image; smaller values produce
 finer pixels. `pixel` works for entries, exits and sub-animations too.
+
+A curtain transition can tune its blur and edge:
+
+```toml
+[images.exit]
+type = "curtain"
+direction = "left"   # reveal the next image from left to right
+duration = 1.0
+curtain_blur = 20    # alias: blur
+curtain_softness = 0.1
+```
+
+The blur amount is largest at the start of the reveal and decreases to zero as
+the curtain moves across. `curtain` works for entries, exits and
+sub-animations too.
 
 Entry and exit animations are combined if they overlap. A warning is logged
 when the sum of their durations exceeds the image duration; each animation is
@@ -770,8 +794,9 @@ no temporary frame files are created.
    the exit's own timing or duration. During a crossfade, both adjacent slots
    are rendered and their canvases are blended.
 4. Apply motion, scale/rotation/translation/opacity, animated masks
-   (circular-sweep, liquid-streaks, liquid-drops and pixel) and alpha-composite the
-   image over the next image (fitted with `cover`) while its exit animation
+   (circular-sweep, liquid-streaks, liquid-drops, pixel and curtain) and
+   alpha-composite the image over the next image (fitted with `cover` and
+   optionally blurred for a curtain transition) while its exit animation
    runs, or over the configured background during entry and hold (and for the
    last image), then write the raw RGBA frame to ffmpeg.
 5. ffmpeg encodes the stream to the chosen container.
@@ -799,6 +824,7 @@ cleanly otherwise.
   continuous motion is configured separately with `[motion]` / `[images.motion]`.
 - The web UI edits the common usrcfg fields. It exposes entry, exit and
   sub-animation types including the circular-sweep, break-away, liquid-streaks,
-  liquid-drops and pixel options and all motion kinds, but not raw TOML editing or the
+  liquid-drops, pixel and curtain options and all motion kinds, but not raw TOML
+  editing or the
   `zoom-in`/`zoom-out` scale, `rotate` degrees and `slide` distance options;
   download the generated `usrcfg.toml` for those.

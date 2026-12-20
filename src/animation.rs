@@ -52,6 +52,16 @@ pub struct AnimationState {
     pub pixel: f64,
     pub pixel_width: u32,
     pub pixel_height: u32,
+    /// Fraction of the image visible through the curtain mask (1 = all).
+    pub curtain: f64,
+    pub curtain_direction: Direction,
+    pub curtain_softness: f64,
+    /// Blur sigma applied to the animated (incoming) image.
+    pub curtain_image_blur: f64,
+    /// Blur sigma applied to the backdrop (incoming next image) behind an
+    /// exiting image.
+    pub curtain_backdrop_blur: f64,
+    pub curtain_exit: bool,
 }
 
 impl Default for AnimationState {
@@ -87,6 +97,12 @@ impl Default for AnimationState {
             pixel: 1.0,
             pixel_width: 16,
             pixel_height: 16,
+            curtain: 1.0,
+            curtain_direction: Direction::Left,
+            curtain_softness: 0.08,
+            curtain_image_blur: 0.0,
+            curtain_backdrop_blur: 0.0,
+            curtain_exit: false,
         }
     }
 }
@@ -124,6 +140,12 @@ impl AnimationState {
             pixel: self.pixel.clamp(0.0, 1.0),
             pixel_width: self.pixel_width.max(1),
             pixel_height: self.pixel_height.max(1),
+            curtain: self.curtain.clamp(0.0, 1.0),
+            curtain_direction: self.curtain_direction,
+            curtain_softness: self.curtain_softness.clamp(0.0, 0.5),
+            curtain_image_blur: self.curtain_image_blur.max(0.0),
+            curtain_backdrop_blur: self.curtain_backdrop_blur.max(0.0),
+            curtain_exit: self.curtain_exit,
         }
     }
 }
@@ -293,6 +315,19 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
                 state.pixel_height = animation.pixel_height;
             }
         }
+        AnimationKind::Curtain => {
+            let visible = (if entry { eased } else { 1.0 - eased }).clamp(0.0, 1.0);
+            if visible < state.curtain {
+                state.curtain = visible;
+                state.curtain_direction = animation.direction;
+                state.curtain_softness = animation.curtain_softness as f64;
+                let reveal = if entry { visible } else { 1.0 - visible };
+                let blur = animation.curtain_blur as f64 * (1.0 - reveal) * (1.0 - reveal);
+                state.curtain_image_blur = if entry { blur } else { 0.0 };
+                state.curtain_backdrop_blur = if entry { 0.0 } else { blur };
+                state.curtain_exit = !entry;
+            }
+        }
     }
 }
 
@@ -343,6 +378,8 @@ mod tests {
             drop_seed: 0,
             pixel_width: 16,
             pixel_height: 16,
+            curtain_blur: 16.0,
+            curtain_softness: 0.08,
         }
     }
 
@@ -619,6 +656,60 @@ mod tests {
                     (state.pixel - expected).abs() < 1e-9,
                     "{mode:?} at {t}: expected {expected}, got {}",
                     state.pixel
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn curtain_entry_exit_and_progressive_blur() {
+        let none = animation(AnimationKind::None, 0.0);
+        let mut curtain = animation(AnimationKind::Curtain, 2.0);
+        curtain.direction = Direction::Right;
+        curtain.curtain_blur = 12.0;
+        curtain.curtain_softness = 0.2;
+
+        for (t, expected) in [(0.0, 0.0), (0.5, 0.25), (1.0, 0.5), (2.0, 1.0), (3.0, 1.0)] {
+            let state = evaluate(&curtain, &none, &[], t, 4.0);
+            assert!((state.curtain - expected).abs() < 1e-9);
+            if t < 2.0 {
+                let blur = 12.0 * (1.0 - expected) * (1.0 - expected);
+                assert!((state.curtain_image_blur - blur).abs() < 1e-9);
+                assert_eq!(state.curtain_direction, Direction::Right);
+                assert!((state.curtain_softness - 0.2).abs() < 1e-6);
+                assert!(!state.curtain_exit);
+            }
+            assert!(state.curtain_backdrop_blur.abs() < 1e-9);
+        }
+        for (t, expected) in [(2.0, 1.0), (2.5, 0.75), (3.0, 0.5), (4.0, 0.0)] {
+            let state = evaluate(&none, &curtain, &[], t, 4.0);
+            assert!((state.curtain - expected).abs() < 1e-9);
+            let blur = 12.0 * expected * expected;
+            if t > 2.0 {
+                assert!((state.curtain_backdrop_blur - blur).abs() < 1e-9);
+                assert_eq!(state.curtain_direction, Direction::Right);
+                assert!((state.curtain_softness - 0.2).abs() < 1e-6);
+                assert!(state.curtain_exit);
+            }
+            assert!(state.curtain_image_blur.abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn curtain_sub_animation_modes() {
+        let none = animation(AnimationKind::None, 0.0);
+        for (mode, expected) in [
+            (SubAnimationMode::In, [1.0, 0.0, 0.5, 1.0, 1.0]),
+            (SubAnimationMode::Out, [1.0, 1.0, 0.5, 0.0, 0.0]),
+            (SubAnimationMode::Pulse, [1.0, 1.0, 0.0, 1.0, 1.0]),
+        ] {
+            let sub = [sub_animation(AnimationKind::Curtain, 1.0, mode)];
+            for (t, expected) in [0.5, 1.0, 1.5, 2.0, 2.5].into_iter().zip(expected) {
+                let state = evaluate(&none, &none, &sub, t, 3.0);
+                assert!(
+                    (state.curtain - expected).abs() < 1e-9,
+                    "{mode:?} at {t}: expected {expected}, got {}",
+                    state.curtain
                 );
             }
         }

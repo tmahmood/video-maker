@@ -79,6 +79,14 @@
       "description": "An entry or exit animation section.",
       "type": "object",
       "properties": {
+        "blur": {
+          "description": "Maximum Gaussian blur sigma in pixels applied to the incoming image\nduring a `curtain` transition (default: 16). The blur decreases to zero\nas the curtain reveals the image. `blur` is accepted as an alias.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
         "break_columns": {
           "description": "Number of columns the image splits into for `break-away` (default: 4).",
           "type": [
@@ -122,6 +130,22 @@
           "format": "uint64",
           "minimum": 0
         },
+        "curtain_blur": {
+          "description": "Maximum Gaussian blur sigma in pixels applied to the incoming image\nduring a `curtain` transition (default: 16). The blur decreases to zero\nas the curtain reveals the image. `blur` is accepted as an alias.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "curtain_softness": {
+          "description": "Softness of the curtain edge as a fraction of the image width or\nheight (default: 0.08).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
         "degrees": {
           "description": "Rotation amount in degrees for `rotate`. The default is `12`.",
           "type": [
@@ -131,7 +155,7 @@
           "format": "float"
         },
         "direction": {
-          "description": "Direction for `slide`.",
+          "description": "Direction for `slide` and the side a `curtain` starts from.",
           "anyOf": [
             {
               "$ref": "#/$defs/Direction"
@@ -338,6 +362,14 @@
               "height"
             ]
           }
+        },
+        {
+          "not": {
+            "required": [
+              "curtain_blur",
+              "blur"
+            ]
+          }
         }
       ]
     },
@@ -398,6 +430,11 @@
           "description": "Reveal or hide the image in a grid of rectangular pixel blocks.",
           "type": "string",
           "const": "pixel"
+        },
+        {
+          "description": "Sweep a soft-edged curtain from one side to the other to reveal the\nnext image, blurring the incoming image and sharpening it as the\ncurtain moves.",
+          "type": "string",
+          "const": "curtain"
         }
       ]
     },
@@ -414,7 +451,7 @@
       ]
     },
     "Direction": {
-      "description": "Direction used by the `slide` animation. For an entry it is the side the\nimage comes from; for an exit it is the side the image leaves towards.",
+      "description": "Direction used by `slide` and `curtain`. For `slide`, an entry comes from\nthe side and an exit leaves towards it. For `curtain`, it is the side the\nreveal starts from and the curtain then moves away from that side.",
       "type": "string",
       "enum": [
         "left",
@@ -1060,6 +1097,14 @@
       "description": "One additional animation inside an image section, timed from that image's\nstart.",
       "type": "object",
       "properties": {
+        "blur": {
+          "description": "Maximum Gaussian blur sigma in pixels applied to the incoming image\nduring a `curtain` transition (default: 16). The blur decreases to zero\nas the curtain reveals the image. `blur` is accepted as an alias.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
         "break_columns": {
           "description": "Number of columns the image splits into for `break-away` (default: 4).",
           "type": [
@@ -1103,6 +1148,22 @@
           "format": "uint64",
           "minimum": 0
         },
+        "curtain_blur": {
+          "description": "Maximum Gaussian blur sigma in pixels applied to the incoming image\nduring a `curtain` transition (default: 16). The blur decreases to zero\nas the curtain reveals the image. `blur` is accepted as an alias.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "curtain_softness": {
+          "description": "Softness of the curtain edge as a fraction of the image width or\nheight (default: 0.08).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
         "degrees": {
           "description": "Rotation amount in degrees for `rotate`. The default is `12`.",
           "type": [
@@ -1112,7 +1173,7 @@
           "format": "float"
         },
         "direction": {
-          "description": "Direction for `slide`.",
+          "description": "Direction for `slide` and the side a `curtain` starts from.",
           "anyOf": [
             {
               "$ref": "#/$defs/Direction"
@@ -1333,6 +1394,14 @@
         {
           "not": {
             "required": [
+              "curtain_blur",
+              "blur"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
               "pixel_width",
               "width"
             ]
@@ -1343,6 +1412,14 @@
             "required": [
               "pixel_height",
               "height"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "curtain_blur",
+              "blur"
             ]
           }
         }

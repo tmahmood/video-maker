@@ -261,6 +261,7 @@ fn image_config_alias_schema(schema: &mut schemars::Schema) {
 fn animation_config_alias_schema(schema: &mut schemars::Schema) {
     add_schema_alias(schema, "pixel_width", "width");
     add_schema_alias(schema, "pixel_height", "height");
+    add_schema_alias(schema, "curtain_blur", "blur");
 }
 
 /// An entry or exit animation section.
@@ -277,7 +278,7 @@ pub struct AnimationConfig {
     /// Easing function. Defaults to the application config.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub easing: Option<Easing>,
-    /// Direction for `slide`.
+    /// Direction for `slide` and the side a `curtain` starts from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction: Option<Direction>,
     /// Alternate scale used by `zoom-in` and `zoom-out`. The default is `0.75`
@@ -352,6 +353,15 @@ pub struct AnimationConfig {
     /// `height` is accepted as an alias.
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "height")]
     pub pixel_height: Option<u32>,
+    /// Maximum Gaussian blur sigma in pixels applied to the incoming image
+    /// during a `curtain` transition (default: 16). The blur decreases to zero
+    /// as the curtain reveals the image. `blur` is accepted as an alias.
+    #[serde(default, skip_serializing_if = "Option::is_none", alias = "blur")]
+    pub curtain_blur: Option<f32>,
+    /// Softness of the curtain edge as a fraction of the image width or
+    /// height (default: 0.08).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub curtain_softness: Option<f32>,
 }
 
 /// One additional animation inside an image section, timed from that image's
@@ -553,10 +563,15 @@ pub enum AnimationKind {
     /// Reveal or hide the image in a grid of rectangular pixel blocks.
     #[serde(alias = "pixels", alias = "pixelate")]
     Pixel,
+    /// Sweep a soft-edged curtain from one side to the other to reveal the
+    /// next image, blurring the incoming image and sharpening it as the
+    /// curtain moves.
+    Curtain,
 }
 
-/// Direction used by the `slide` animation. For an entry it is the side the
-/// image comes from; for an exit it is the side the image leaves towards.
+/// Direction used by `slide` and `curtain`. For `slide`, an entry comes from
+/// the side and an exit leaves towards it. For `curtain`, it is the side the
+/// reveal starts from and the curtain then moves away from that side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum Direction {
@@ -724,6 +739,8 @@ pub struct ResolvedAnimation {
     pub drop_seed: u64,
     pub pixel_width: u32,
     pub pixel_height: u32,
+    pub curtain_blur: f32,
+    pub curtain_softness: f32,
 }
 
 impl ResolvedAnimation {
@@ -1313,10 +1330,10 @@ impl UserConfig {
 #
 # Optional animation sections (one per image):
 #   [images.entry] / [images.exit]
-#   type      = \"none\" | \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"pixel\"
+#   type      = \"none\" | \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"pixel\" | \"curtain\"
 #   duration  = seconds
 #   easing    = \"linear\" | \"ease-in-out-cubic\" | \"ease-out-back\" | ...
-#   direction = \"left\" | \"right\" | \"up\" | \"down\"   (slide only)
+#   direction = \"left\" | \"right\" | \"up\" | \"down\"   (slide, curtain)
 #   scale     = 0.75                                  (zoom only)
 #   degrees   = 12                                    (rotate only)
 #   distance  = 1.0                                   (slide only)
@@ -1339,18 +1356,22 @@ impl UserConfig {
 #   drop_seed = 42                                    (optional reproducible seed)
 #   pixel_width = 16                                  (pixel block width in pixels)
 #   pixel_height = 16                                 (pixel block height in pixels)
+#   curtain_blur = 16                                 (curtain incoming-image blur sigma; alias blur)
+#   curtain_softness = 0.08                           (curtain edge softness fraction)
 #
 # Optional sub-animations (repeatable, start is relative to this image):
 #   [[images.sub_animations]]
-#   type      = \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"pixel\"
+#   type      = \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"pixel\" | \"curtain\"
 #   start     = 0.0        # seconds from the start of this image
 #   duration  = 0.5
 #   mode      = \"pulse\"    # pulse | in | out
 #   easing    = \"ease-in-out-cubic\"
-#   direction = \"left\"     (slide only)
+#   direction = \"left\"     (slide, curtain)
 #   scale     = 0.75       (zoom only)
 #   degrees   = 12         (rotate only)
 #   distance  = 1.0        (slide only)
+#   curtain_blur = 16      (curtain only)
+#   curtain_softness = 0.08 (curtain only)
 #
 # Optional effects sections:
 #   [effects]              # applied to ALL images, after each image's effects
@@ -1586,6 +1607,14 @@ fn resolve_animation(
     if pixel_height == 0 {
         bail!("{label}: pixel_height must be greater than zero");
     }
+    let curtain_blur = config.and_then(|c| c.curtain_blur).unwrap_or(16.0);
+    if !curtain_blur.is_finite() || !(0.0..=100.0).contains(&curtain_blur) {
+        bail!("{label}: curtain_blur must be between 0 and 100 pixels");
+    }
+    let curtain_softness = config.and_then(|c| c.curtain_softness).unwrap_or(0.08);
+    if !curtain_softness.is_finite() || !(0.0..=0.5).contains(&curtain_softness) {
+        bail!("{label}: curtain_softness must be between 0 and 0.5");
+    }
 
     Ok(ResolvedAnimation {
         kind,
@@ -1622,6 +1651,8 @@ fn resolve_animation(
             .unwrap_or_else(|| derived_seed(label)),
         pixel_width,
         pixel_height,
+        curtain_blur,
+        curtain_softness,
     })
 }
 
@@ -1658,7 +1689,7 @@ fn resolve_sub_animations(
         }
         if config.animation.kind.is_none() {
             bail!(
-                "{item}: type is required (none, fade, slide, zoom-in, zoom-out, rotate, circular-sweep, break-away, liquid-streaks, liquid-drops, pixel)"
+                "{item}: type is required (none, fade, slide, zoom-in, zoom-out, rotate, circular-sweep, break-away, liquid-streaks, liquid-drops, pixel, curtain)"
             );
         }
 
@@ -2676,6 +2707,69 @@ mod tests {
             ),
             (4, 8)
         );
+    }
+
+    #[test]
+    fn curtain_transition_defaults_overrides_and_validation() {
+        let resolve = |text| {
+            let config: AnimationConfig = parse_toml(text).unwrap();
+            resolve_animation(Some(&config), AnimationKind::Curtain, &app(), 2.0, "entry")
+        };
+        let defaults = resolve("").unwrap();
+        assert_eq!(defaults.kind, AnimationKind::Curtain);
+        assert_eq!(
+            (defaults.curtain_blur, defaults.curtain_softness),
+            (16.0, 0.08)
+        );
+        assert_eq!(defaults.direction, Direction::Left);
+
+        let configured =
+            resolve("curtain_blur = 24\ncurtain_softness = 0.2\ndirection = \"up\"").unwrap();
+        assert_eq!(
+            (
+                configured.curtain_blur,
+                configured.curtain_softness,
+                configured.direction
+            ),
+            (24.0, 0.2, Direction::Up)
+        );
+        let aliases = resolve("blur = 8").unwrap();
+        assert_eq!(aliases.curtain_blur, 8.0);
+
+        for invalid in [
+            "curtain_blur = -1",
+            "curtain_blur = 101",
+            "curtain_softness = -0.1",
+            "curtain_softness = 0.6",
+        ] {
+            let config: AnimationConfig = parse_toml(invalid).unwrap();
+            let error =
+                resolve_animation(Some(&config), AnimationKind::Curtain, &app(), 2.0, "entry")
+                    .unwrap_err()
+                    .to_string();
+            assert!(
+                error.contains("curtain_blur") || error.contains("curtain_softness"),
+                "{invalid}: {error}"
+            );
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.png"), b"x").unwrap();
+        let config: UserConfig = parse_toml(
+            "[[images]]\npath = \"a.png\"\nduration = 3.0\n\
+             [images.entry]\ntype = \"curtain\"\ncurtain_blur = 4\n\
+             [images.exit]\ntype = \"curtain\"\ndirection = \"down\"\n\
+             [[images.sub_animations]]\ntype = \"curtain\"\nstart = 0.5\nblur = 9\n",
+        )
+        .unwrap();
+        let resolved = config
+            .resolve(&app(), dir.path().join("usrcfg.toml"))
+            .unwrap();
+        let image = &resolved.images[0];
+        assert_eq!(image.entry.kind, AnimationKind::Curtain);
+        assert_eq!(image.entry.curtain_blur, 4.0);
+        assert_eq!(image.exit.direction, Direction::Down);
+        assert_eq!(image.sub_animations[0].animation.curtain_blur, 9.0);
     }
 
     #[test]

@@ -33,6 +33,7 @@ fn schema_covers_nested_config_and_animation_types() {
     assert!(kinds.contains("liquid-streaks"));
     assert!(kinds.contains("liquid-drops"));
     assert!(kinds.contains("pixel"));
+    assert!(kinds.contains("curtain"));
     for property in [
         "streak_count",
         "streak_angle",
@@ -42,6 +43,8 @@ fn schema_covers_nested_config_and_animation_types() {
         "drop_seed",
         "pixel_width",
         "pixel_height",
+        "curtain_blur",
+        "curtain_softness",
     ] {
         assert!(
             schema["$defs"]["AnimationConfig"]["properties"][property].is_object(),
@@ -111,6 +114,12 @@ fn schema_describes_serde_aliases() {
             &schema["$defs"]["SubAnimationConfig"],
             "pixel_height",
             "height",
+        ),
+        (&schema["$defs"]["AnimationConfig"], "curtain_blur", "blur"),
+        (
+            &schema["$defs"]["SubAnimationConfig"],
+            "curtain_blur",
+            "blur",
         ),
     ] {
         assert!(object["properties"][alias].is_object());

@@ -766,6 +766,175 @@ fn renders_a_crossfade_between_image_slots() {
 }
 
 #[test]
+fn curtain_transition_reveals_next_image_and_sharpens_progressively() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 80, 60, [220, 30, 30]);
+    let striped = RgbaImage::from_fn(80, 60, |x, _| {
+        if (x / 4) % 2 == 0 {
+            Rgba([0, 0, 0, 255])
+        } else {
+            Rgba([255, 255, 255, 255])
+        }
+    });
+    striped.save(dir.path().join("b.png")).unwrap();
+
+    let path = dir.path().join("usrcfg.toml");
+    std::fs::write(
+        &path,
+        r##"
+            [output]
+            width = 80
+            height = 60
+            background = "#000000"
+            [[images]]
+            path = "a.png"
+            duration = 2.0
+            fit = "stretch"
+            [images.entry]
+            type = "none"
+            [images.exit]
+            type = "curtain"
+            direction = "left"
+            duration = 1.0
+            easing = "linear"
+            curtain_blur = 16.0
+            [[images]]
+            path = "b.png"
+            duration = 2.0
+            fit = "stretch"
+            [images.entry]
+            type = "none"
+        "##,
+    )
+    .unwrap();
+    let config = animation_builder::UserConfig::load(&path).unwrap();
+    let engine = Engine::with_defaults();
+    let frame = |t| engine.preview_frame(&config, &path, 0, t).unwrap();
+
+    // Before the exit starts the red image fills the frame.
+    assert!(frame(1.0)
+        .pixels()
+        .all(|pixel| pixel.0 == [220, 30, 30, 255]));
+
+    // Mid-transition: the next image is revealed from the left while its
+    // blurred patch is soft, and the current image still covers the right.
+    let early = frame(1.25);
+    assert!(early.get_pixel(2, 30).0[0] < 220);
+    assert_eq!(early.get_pixel(79, 30).0, [220, 30, 30, 255]);
+    let sharpness = |image: &RgbaImage| -> u32 {
+        (1..12)
+            .map(|x| {
+                (i32::from(image.get_pixel(x, 30).0[0])
+                    - i32::from(image.get_pixel(x - 1, 30).0[0]))
+                .unsigned_abs()
+            })
+            .sum()
+    };
+    let early_sharpness = sharpness(&early);
+
+    // Later the same revealed patch is much sharper and the right side has
+    // started revealing the next image too.
+    let late = frame(1.8);
+    let late_sharpness = sharpness(&late);
+    assert!(
+        late_sharpness > early_sharpness * 2,
+        "expected progressive sharpening: early={early_sharpness}, late={late_sharpness}"
+    );
+    assert!(late.get_pixel(70, 30).0[0] < 220);
+    assert_eq!(late.get_pixel(79, 30).0, [220, 30, 30, 255]);
+
+    // At the end the next image is fully revealed and crisp.
+    let complete = frame(2.0);
+    assert_eq!(complete.get_pixel(0, 0).0, [0, 0, 0, 255]);
+    assert_eq!(complete.get_pixel(4, 0).0, [255, 255, 255, 255]);
+}
+
+#[test]
+fn curtain_direction_controls_reveal_side_for_exit_and_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 40, 30, [255, 0, 0]);
+    make_sized_image(&dir.path().join("b.png"), 40, 30, [0, 255, 0]);
+    let path = dir.path().join("usrcfg.toml");
+    let render = |exit_direction: &str, t: f64| {
+        std::fs::write(
+            &path,
+            format!(
+                r##"
+                    [output]
+                    width = 40
+                    height = 30
+                    background = "#000000"
+                    [[images]]
+                    path = "a.png"
+                    duration = 2.0
+                    fit = "stretch"
+                    [images.entry]
+                    type = "none"
+                    [images.exit]
+                    type = "curtain"
+                    direction = "{exit_direction}"
+                    duration = 1.0
+                    easing = "linear"
+                    curtain_softness = 0.0
+                    [[images]]
+                    path = "b.png"
+                    duration = 2.0
+                    fit = "stretch"
+                    [images.entry]
+                    type = "none"
+                "##
+            ),
+        )
+        .unwrap();
+        let config = animation_builder::UserConfig::load(&path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, t)
+            .unwrap()
+    };
+
+    // Exiting from the right leaves the left side red and reveals green from
+    // the right edge.
+    let right = render("right", 1.5);
+    assert_eq!(right.get_pixel(2, 15).0, [255, 0, 0, 255]);
+    assert_eq!(right.get_pixel(37, 15).0, [0, 255, 0, 255]);
+    let left = render("left", 1.5);
+    assert_eq!(left.get_pixel(2, 15).0, [0, 255, 0, 255]);
+    assert_eq!(left.get_pixel(37, 15).0, [255, 0, 0, 255]);
+
+    // Entry reveals the incoming image from the configured side over the
+    // background.
+    let entry_path = dir.path().join("entry.toml");
+    std::fs::write(
+        &entry_path,
+        r##"
+            [output]
+            width = 40
+            height = 30
+            background = "#000000"
+            [[images]]
+            path = "b.png"
+            duration = 2.0
+            fit = "stretch"
+            [images.entry]
+            type = "curtain"
+            direction = "down"
+            duration = 1.0
+            easing = "linear"
+            curtain_softness = 0.0
+            [images.exit]
+            type = "none"
+        "##,
+    )
+    .unwrap();
+    let entry_config = animation_builder::UserConfig::load(&entry_path).unwrap();
+    let entry = Engine::with_defaults()
+        .preview_frame(&entry_config, &entry_path, 0, 0.5)
+        .unwrap();
+    assert_eq!(entry.get_pixel(20, 2).0, [0, 0, 0, 255]);
+    assert_eq!(entry.get_pixel(20, 27).0, [0, 255, 0, 255]);
+}
+
+#[test]
 fn next_image_is_only_a_backdrop_during_the_exit_animation() {
     let dir = tempfile::tempdir().unwrap();
     make_sized_image(&dir.path().join("a.png"), 30, 90, [255, 0, 0]);

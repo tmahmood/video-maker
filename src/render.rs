@@ -14,8 +14,8 @@ use rayon::prelude::*;
 use crate::animation::AnimationState;
 use crate::app_config::AppConfig;
 use crate::config::{
-    easing_function, Fit, ResolvedConfig, ResolvedEffects, ResolvedImage, ResolvedMotion,
-    ResolvedOutput,
+    easing_function, Direction, Fit, ResolvedConfig, ResolvedEffects, ResolvedImage,
+    ResolvedMotion, ResolvedOutput,
 };
 use crate::effects;
 use crate::ffmpeg::{self, VideoEncoder};
@@ -547,7 +547,15 @@ fn render_frame_with_motion(
         .for_each(|pixel| *pixel = output.background);
 
     if let Some(backdrop) = backdrop {
-        composite(canvas, backdrop, 0, 0, 1.0, &AnimationState::default());
+        let blurred = blur_image(backdrop, state.curtain_backdrop_blur);
+        composite(
+            canvas,
+            blurred.as_ref().unwrap_or(backdrop),
+            0,
+            0,
+            1.0,
+            &AnimationState::default(),
+        );
     }
 
     if state.opacity <= 0.0
@@ -555,6 +563,7 @@ fn render_frame_with_motion(
         || state.liquid_streaks <= 0.0
         || state.liquid_drops <= 0.0
         || state.pixel <= 0.0
+        || state.curtain <= 0.0
     {
         return;
     }
@@ -563,6 +572,8 @@ fn render_frame_with_motion(
     let motion_pixels =
         sampled_motion.and_then(|(motion, t, _)| motion::apply_pixels(base, &motion, t));
     let base = motion_pixels.as_ref().unwrap_or(base);
+    let blurred = blur_image(base, state.curtain_image_blur);
+    let base = blurred.as_ref().unwrap_or(base);
     let motion_transform = sampled_motion
         .map(|(motion, t, duration)| {
             motion::transform(&motion, canvas.width(), canvas.height(), t, duration)
@@ -617,6 +628,13 @@ fn render_frame_with_motion(
     } else {
         composite(canvas, transformed, x, y, state.opacity as f32, state);
     }
+}
+
+/// Blur an image with the fast approximate Gaussian filter when `sigma` is
+/// meaningful. Returns `None` for negligible blur so callers can reuse the
+/// original buffer.
+fn blur_image(image: &RgbaImage, sigma: f64) -> Option<RgbaImage> {
+    (sigma > 0.05).then(|| image::imageops::fast_blur(image, sigma as f32))
 }
 
 /// Composite an image that has shattered into a grid of pieces.
@@ -719,12 +737,14 @@ fn composite(
     let liquid_streaks = state.liquid_streaks.clamp(0.0, 1.0);
     let liquid_drops = state.liquid_drops.clamp(0.0, 1.0);
     let pixel = state.pixel.clamp(0.0, 1.0);
+    let curtain = state.curtain.clamp(0.0, 1.0);
     let opacity = opacity.clamp(0.0, 1.0);
     if opacity <= 0.0
         || sweep <= 0.0
         || liquid_streaks <= 0.0
         || liquid_drops <= 0.0
         || pixel <= 0.0
+        || curtain <= 0.0
         || image.width() == 0
         || image.height() == 0
     {
@@ -822,6 +842,19 @@ fn composite(
                         continue;
                     }
                 }
+                let mut curtain_coverage = 1.0f64;
+                if curtain < 1.0 {
+                    curtain_coverage = curtain_coverage_at(
+                        state,
+                        (source_x + column) as f64,
+                        source_y as f64,
+                        image_width as f64,
+                        image_height as f64,
+                    );
+                    if curtain_coverage <= 0.0 {
+                        continue;
+                    }
+                }
                 if let Some(pixels) = &pixels {
                     if !pixels.visible((source_x + column) as u32, source_y as u32, pixel) {
                         continue;
@@ -854,7 +887,10 @@ fn composite(
                         }
                     }
                 }
-                let source_alpha = shaded_pixel[3] as f32 / 255.0 * opacity * liquid_coverage;
+                let source_alpha = shaded_pixel[3] as f32 / 255.0
+                    * opacity
+                    * liquid_coverage
+                    * curtain_coverage as f32;
                 if source_alpha <= 0.0 {
                     continue;
                 }
@@ -889,6 +925,45 @@ fn composite(
                 destination_pixel[3] = (output_alpha * 255.0).round().clamp(0.0, 255.0) as u8;
             }
         });
+}
+
+/// Coverage of a pixel by the soft-edged curtain mask.
+///
+/// The curtain edge travels across the image in the configured direction,
+/// starting at one side (`direction`) and moving away from it. `entry` reveals
+/// the animated image behind the edge; `exit` hides it behind the same moving
+/// edge, revealing the backdrop instead.
+fn curtain_coverage_at(state: &AnimationState, x: f64, y: f64, width: f64, height: f64) -> f64 {
+    let visible = state.curtain.clamp(0.0, 1.0);
+    let softness = state.curtain_softness.clamp(0.0, 0.5);
+    let horizontal = matches!(state.curtain_direction, Direction::Left | Direction::Right);
+    let (coordinate, length) = if horizontal { (x, width) } else { (y, height) };
+    if length <= 0.0 {
+        return 0.0;
+    }
+    let position = coordinate / length;
+    let low_side_visible =
+        matches!(state.curtain_direction, Direction::Left | Direction::Up) != state.curtain_exit;
+    let span = 1.0 + 2.0 * softness;
+    let boundary = if low_side_visible {
+        -softness + visible * span
+    } else {
+        1.0 + softness - visible * span
+    };
+    let half = softness / 2.0;
+    if low_side_visible {
+        1.0 - smoothstep(boundary - half, boundary + half, position)
+    } else {
+        smoothstep(boundary - half, boundary + half, position)
+    }
+}
+
+fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
+    if edge1 <= edge0 {
+        return if x < edge1 { 0.0 } else { 1.0 };
+    }
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
 /// Geometry for the parallel streams of the `liquid-streaks` transition.

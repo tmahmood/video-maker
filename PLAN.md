@@ -953,6 +953,53 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   area exclusion, shuffled activation order, untouched clear pixels, clear-area
   position/coordinates, config validation and schema generation.
 
+### CR-041 — Curtain transition with progressive blur
+
+- **Status:** done on `feature/curtain-transition`; merge pending authorization.
+- **Request:** add a curtain transition that sweeps from one side to another to
+  reveal the next image, with the incoming next image blurred and progressively
+  sharpened as more of it is revealed.
+- **Design:**
+  - New `curtain` animation kind for entry, exit and sub-animations, using
+    `direction` (`left`/`right`/`up`/`down`) as the side the reveal starts from;
+    the soft-edged curtain then travels toward the opposite side.
+  - On exit the outgoing image is masked away from that side, exposing the next
+    image backdrop. The backdrop starts blurred by `curtain_blur` (alias
+    `blur`, default `16`) and the blur decreases to zero as more is revealed.
+  - On entry the animated incoming image itself is revealed and sharpened the
+    same way.
+  - `curtain_softness` controls the edge ramp as a fraction of the image
+    width/height (default `0.08`, range `0..=0.5`).
+- **Implementation:**
+  - `src/config.rs`: `AnimationKind::Curtain`, `curtain_blur` (alias `blur`),
+    `curtain_softness`, resolved fields, defaults, validation, schema aliases
+    and `init` hints.
+  - `src/animation.rs`: curtain state (`curtain`, direction, softness, image
+    and backdrop blur, exit flag) with a quadratic blur ramp that is maximal at
+    the reveal start and reaches zero at completion.
+  - `src/render.rs`: soft-edged travelling curtain mask for horizontal and
+    vertical directions, plus fast Gaussian blur of the incoming animated image
+    (entry) or the next-image backdrop (exit).
+  - `src/web/index.html`, `README.md` and generated `usrcfg.schema.json`
+    updated.
+- **Tasks:**
+  - [x] Add config fields, resolution, validation, schema alias and defaults.
+  - [x] Add animation evaluation state and recurring blur ramp.
+  - [x] Add curtain masking and progressive image/backdrop blur in render.
+  - [x] Expose curtain and its options in the web UI.
+  - [x] Update `init` hints, README and crate docs.
+  - [x] Add unit, integration and schema tests.
+  - [x] Regenerate `usrcfg.schema.json` and verify with a real CLI render.
+  - [x] Run fmt, clippy, tests, rustdoc and JS syntax check.
+- **Verification:** 118 unit tests, 25 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`) and
+  web JS syntax checks pass. A 160x120 40-frame CLI render with an exit
+  `curtain` (left, blur 16) produced a 4.00s video; extracted frame patch
+  sharpness increased from 74 at 1.25s to 601 at 1.80s as the next image
+  sharpened. Tests cover entry/exit timing, direction sides, edge softness,
+  progressive blur, sub-animation modes, aliases, validation and schema
+  generation.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

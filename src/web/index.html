@@ -337,8 +337,8 @@
 </main>
 
 <script>
-const ANIMATION_TYPES = ['fade', 'none', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'pixel'];
-const SUB_TYPES = ['fade', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'pixel'];
+const ANIMATION_TYPES = ['fade', 'none', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'pixel', 'curtain'];
+const SUB_TYPES = ['fade', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'pixel', 'curtain'];
 const EASINGS = [
   'linear', 'ease-in-sine', 'ease-out-sine', 'ease-in-out-sine',
   'ease-in-quad', 'ease-out-quad', 'ease-in-out-quad',
@@ -570,6 +570,30 @@ function pixelOptionsEditor(getAnimation) {
 
   const sync = () => {
     box.hidden = (getAnimation()?.type ?? '') !== 'pixel';
+  };
+  sync();
+  return { box, sync };
+}
+
+function curtainOptionsEditor(getAnimation) {
+  const current = () => getAnimation() || {};
+  const set = (key, value) => {
+    const animation = getAnimation();
+    if (!animation) return;
+    if (value === null || value === undefined || value === '') delete animation[key];
+    else animation[key] = value;
+  };
+
+  const box = h('div', { class: 'sweep-box' },
+    h('h4', { text: 'Curtain' }),
+    h('div', { class: 'grid' },
+      field('Blur (px)', numberControl(current().curtain_blur, (value) => set('curtain_blur', value), { min: '0', max: '100', step: '1', placeholder: '16' })),
+      field('Edge softness', numberControl(current().curtain_softness, (value) => set('curtain_softness', value), { min: '0', max: '0.5', step: '0.01', placeholder: '0.08' }))
+    )
+  );
+
+  const sync = () => {
+    box.hidden = (getAnimation()?.type ?? '') !== 'curtain';
   };
   sync();
   return { box, sync };
@@ -1290,6 +1314,7 @@ function animationEditor(image, imageIndex, key, title) {
   const liquidStreaks = liquidStreaksOptionsEditor(() => image[key]);
   const liquidDrops = liquidDropsOptionsEditor(() => image[key]);
   const pixel = pixelOptionsEditor(() => image[key]);
+  const curtain = curtainOptionsEditor(() => image[key]);
 
   const typeSelect = selectControl(
     [{ value: '', label: 'Default' }, ...ANIMATION_TYPES],
@@ -1305,6 +1330,7 @@ function animationEditor(image, imageIndex, key, title) {
       liquidStreaks.sync();
       liquidDrops.sync();
       pixel.sync();
+      curtain.sync();
     }
   );
 
@@ -1320,6 +1346,7 @@ function animationEditor(image, imageIndex, key, title) {
   box.append(liquidStreaks.box);
   box.append(liquidDrops.box);
   box.append(pixel.box);
+  box.append(curtain.box);
   return box;
 }
 
@@ -1341,6 +1368,7 @@ function subAnimationEditor(image, imageIndex) {
     const liquidStreaks = liquidStreaksOptionsEditor(() => sub);
     const liquidDrops = liquidDropsOptionsEditor(() => sub);
     const pixel = pixelOptionsEditor(() => sub);
+    const curtain = curtainOptionsEditor(() => sub);
     const typeSelect = selectControl(SUB_TYPES, sub.type, (value) => {
       if (value) sub.type = value;
       sweep.sync();
@@ -1348,6 +1376,7 @@ function subAnimationEditor(image, imageIndex) {
       liquidStreaks.sync();
       liquidDrops.sync();
       pixel.sync();
+      curtain.sync();
     });
     container.append(animationPreview(imageIndex, { kind: 'sub_animation', index }));
     container.append(h('div', { class: 'sub-row' },
@@ -1364,6 +1393,7 @@ function subAnimationEditor(image, imageIndex) {
     container.append(liquidStreaks.box);
     container.append(liquidDrops.box);
     container.append(pixel.box);
+    container.append(curtain.box);
   });
   container.append(h('button', {
     class: 'ghost small',
