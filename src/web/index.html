@@ -288,7 +288,7 @@
 
     <details class="card">
       <summary><strong>Global motion</strong></summary>
-      <p class="muted" style="margin:8px 0 0">A continuous animation applied to every image while it is displayed, such as drifting, a moving lens, or a travelling wave.</p>
+      <p class="muted" style="margin:8px 0 0">A continuous animation applied to every image while it is displayed, such as drifting, a moving lens, a travelling wave, or expanding water ripples.</p>
       <div id="global-motion" style="margin-top:12px"></div>
     </details>
 
@@ -353,7 +353,7 @@ const EASINGS = [
 ];
 const FITS = ['contain', 'cover', 'stretch'];
 const DIRECTIONS = ['left', 'right', 'up', 'down'];
-const MOTION_KINDS = ['ken-burns', 'float', 'wave', 'lens', 'shimmer'];
+const MOTION_KINDS = ['ken-burns', 'float', 'wave', 'ripple', 'lens', 'shimmer'];
 const MODES = ['pulse', 'in', 'out'];
 const WATERMARK_POSITIONS = [
   'top-left', 'top-center', 'top-right',
@@ -1093,6 +1093,14 @@ function motionEditor(getMotion, setMotion, allowInherit) {
       field('Clear position', selectControl([{ value: '', label: 'Default (center)' }, ...WATERMARK_POSITIONS], current().position ?? null, (value) => set('position', value))),
       field('Clear X', numberControl(current().x, (value) => set('x', value), { min: '0', max: '10000', step: '1', placeholder: 'Auto' })),
       field('Clear Y', numberControl(current().y, (value) => set('y', value), { min: '0', max: '10000', step: '1', placeholder: 'Auto' }))
+    ),
+    ripple: motionBox('ripple', 'Ripple',
+      field('Amplitude', numberControl(current().amplitude, (value) => set('amplitude', value), { min: '0', max: '0.25', step: '0.005', placeholder: '0.02' })),
+      field('Wavelength', numberControl(current().wavelength, (value) => set('wavelength', value), { min: '0.01', max: '4', step: '0.01', placeholder: '0.25' })),
+      field('Reach radius', numberControl(current().radius, (value) => set('radius', value), { min: '0.01', max: '2', step: '0.01', placeholder: '1' })),
+      field('Center position', selectControl([{ value: '', label: 'Default (center)' }, ...WATERMARK_POSITIONS], current().position ?? null, (value) => set('position', value))),
+      field('Center X', numberControl(current().x, (value) => set('x', value), { min: '0', max: '10000', step: '1', placeholder: 'Auto' })),
+      field('Center Y', numberControl(current().y, (value) => set('y', value), { min: '0', max: '10000', step: '1', placeholder: 'Auto' }))
     ),
     lens: motionBox('lens', 'Lens',
       field('Radius', numberControl(current().radius, (value) => set('radius', value), { min: '0.01', max: '0.5', step: '0.01', placeholder: '0.22' })),

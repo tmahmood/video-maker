@@ -60,6 +60,7 @@ fn schema_covers_nested_config_and_animation_types() {
     assert!(motion_kinds.contains("ken-burns"));
     assert!(motion_kinds.contains("lens"));
     assert!(motion_kinds.contains("shimmer"));
+    assert!(motion_kinds.contains("ripple"));
     assert!(schema["$defs"]["WatermarkConfig"]["properties"]["letter_spacing"].is_object());
     assert!(schema["$defs"]["WatermarkConfig"]["properties"]["x"].is_object());
     assert!(schema["$defs"]["WatermarkConfig"]["properties"]["y"].is_object());

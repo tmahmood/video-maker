@@ -779,7 +779,7 @@
       "type": "object",
       "properties": {
         "amplitude": {
-          "description": "`wave`: displacement amplitude as a fraction of the image's shorter\nside (default: `0.02`).",
+          "description": "`wave` / `ripple`: displacement amplitude as a fraction of the image's\nshorter side (default: `0.02`).",
           "type": [
             "number",
             "null"
@@ -822,7 +822,7 @@
           "format": "float"
         },
         "position": {
-          "description": "`wave`: anchor for the clear-center circle, one of the nine positions\n(default: `center`).",
+          "description": "`wave`: anchor for the clear-center circle; `ripple`: anchor for the\nripple centre. One of the nine positions (default: `center`).",
           "anyOf": [
             {
               "$ref": "#/$defs/WatermarkPosition"
@@ -833,7 +833,7 @@
           ]
         },
         "radius": {
-          "description": "`lens`: lens radius as a fraction of the image's shorter side\n(default: `0.22`).\n`wave`: clear-center radius as a fraction of the image's shorter side;\nthe wave only applies outside this circle (default: `0.0`, disabled).",
+          "description": "`lens`: lens radius as a fraction of the image's shorter side\n(default: `0.22`).\n`wave`: clear-center radius as a fraction of the image's shorter side;\nthe wave only applies outside this circle (default: `0.0`, disabled).\n`ripple`: reach of the rings as a fraction of the image's shorter side;\nthe ripple fades out towards this distance (default: `1.0`).",
           "type": [
             "number",
             "null"
@@ -874,7 +874,7 @@
           "format": "float"
         },
         "type": {
-          "description": "Motion type: `none`, `ken-burns`, `float`, `wave`, `lens` or `shimmer`.",
+          "description": "Motion type: `none`, `ken-burns`, `float`, `wave`, `ripple`, `lens` or\n`shimmer`.",
           "anyOf": [
             {
               "$ref": "#/$defs/MotionKind"
@@ -885,7 +885,7 @@
           ]
         },
         "wavelength": {
-          "description": "`wave`: wavelength as a fraction of the image's shorter side\n(default: `0.25`).",
+          "description": "`wave` / `ripple`: wavelength as a fraction of the image's shorter side\n(default: `0.25`).",
           "type": [
             "number",
             "null"
@@ -901,7 +901,7 @@
           "format": "float"
         },
         "x": {
-          "description": "`wave`: horizontal coordinate of the clear-area center in pixels from\nthe image's left edge (`0..=10000`). Overrides the anchor's X axis.",
+          "description": "`wave`: horizontal coordinate of the clear-area center in pixels from\nthe image's left edge (`0..=10000`). Overrides the anchor's X axis.\n`ripple`: horizontal coordinate of the ripple centre.",
           "type": [
             "number",
             "null"
@@ -909,7 +909,7 @@
           "format": "float"
         },
         "y": {
-          "description": "`wave`: vertical coordinate of the clear-area center in pixels from\nthe image's top edge (`0..=10000`). Overrides the anchor's Y axis.",
+          "description": "`wave`: vertical coordinate of the clear-area center in pixels from\nthe image's top edge (`0..=10000`). Overrides the anchor's Y axis.\n`ripple`: vertical coordinate of the ripple centre.",
           "type": [
             "number",
             "null"
@@ -948,6 +948,11 @@
           "description": "A travelling sinusoidal wave ripples through the image.",
           "type": "string",
           "const": "wave"
+        },
+        {
+          "description": "Concentric water rings expand outward from a centre point.",
+          "type": "string",
+          "const": "ripple"
         },
         {
           "description": "A moving circular magnifying lens sweeps across the image.",

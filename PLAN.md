@@ -872,6 +872,41 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   - `README.md` updated.
 - **Verification:** web JS syntax check passes; full Rust suite unaffected.
 
+### CR-039 — Water ripple motion
+
+- **Status:** done on `feature/ripple-motion`; merge pending authorization.
+- **Request:** add a water-ripple-like animation as a continuous motion effect.
+- **Design:**
+  - New `ripple` motion kind: concentric rings expand outward from a centre point,
+    refracting the image radially with a soft specular highlight along the rings.
+  - Ring amplitude decays toward a configurable reach so the ripple fades out
+    smoothly instead of covering the image uniformly.
+  - Reuses the shared motion keys: `amplitude` (displacement as a fraction of
+    the shorter side), `wavelength`, `speed`, `strength`, `seed`, plus
+    `radius` (reach as a fraction of the shorter side, default `1.0`,
+    `0.01..=2.0`), `position`, `x` and `y` for the ripple centre.
+  - Works with the existing exit freeze, previews, crossfade and web UI.
+- **Implementation:**
+  - `MotionKind::Ripple` in `src/config.rs` with kind-specific `radius` default
+    and range; `MotionConfig` docs, `init` hints and schema updated.
+  - `src/motion.rs` adds `ripple_image` and shared `anchor_centre`, selected in
+    `apply_pixels`.
+  - `src/web/index.html` adds the `ripple` kind and a Ripple editor (amplitude,
+    wavelength, reach radius, centre position and coordinates).
+- **Tasks:**
+  - [x] Add the motion kind, defaults and validation.
+  - [x] Implement the radial ripple pixel effect.
+  - [x] Expose it in the web UI.
+  - [x] Update `init` hints, README, crate docs and schema.
+  - [x] Add unit, integration and schema tests.
+  - [x] Run fmt, clippy, tests and rustdoc.
+- **Verification:** 112 unit tests, 22 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`) and
+  web JS syntax checks pass. A 160x120 30-frame CLI render with ripple motion
+  produced distinct early and late frames. Tests cover time evolution, seeds,
+  alpha preservation, reach clipping, anchor/coordinate centres, defaults,
+  validation, preview rendering and exit-state freeze.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

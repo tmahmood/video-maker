@@ -3,8 +3,8 @@
 //! Unlike entry/exit animations, motion runs for the whole image slot and is
 //! independent of the image's reveal transforms. Geometric motions (`ken-burns`
 //! and `float`) produce a transform that is composed with the animation state,
-//! while pixel motions (`wave`, `lens` and `shimmer`) resample or shade the
-//! fitted image once per frame.
+//! while pixel motions (`wave`, `ripple`, `lens` and `shimmer`) resample or
+//! shade the fitted image once per frame.
 
 use std::f64::consts::TAU;
 
@@ -96,10 +96,29 @@ pub fn apply_pixels(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option
     }
     match motion.kind {
         MotionKind::Wave => wave_image(base, motion, t),
+        MotionKind::Ripple => ripple_image(base, motion, t),
         MotionKind::Lens => lens_image(base, motion, t),
         MotionKind::Shimmer => shimmer_image(base, motion, t),
         _ => None,
     }
+}
+
+fn anchor_centre(motion: &ResolvedMotion, width: usize, height: usize) -> (f32, f32) {
+    let (anchor_x, anchor_y) = match motion.position {
+        WatermarkPosition::TopLeft => (0.0, 0.0),
+        WatermarkPosition::TopCenter => (0.5, 0.0),
+        WatermarkPosition::TopRight => (1.0, 0.0),
+        WatermarkPosition::CenterLeft => (0.0, 0.5),
+        WatermarkPosition::Center => (0.5, 0.5),
+        WatermarkPosition::CenterRight => (1.0, 0.5),
+        WatermarkPosition::BottomLeft => (0.0, 1.0),
+        WatermarkPosition::BottomCenter => (0.5, 1.0),
+        WatermarkPosition::BottomRight => (1.0, 1.0),
+    };
+    (
+        motion.x.unwrap_or(width as f32 * anchor_x),
+        motion.y.unwrap_or(height as f32 * anchor_y),
+    )
 }
 
 fn wave_image(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option<RgbaImage> {
@@ -120,19 +139,7 @@ fn wave_image(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option<RgbaI
     let wave_number = std::f32::consts::TAU / wavelength;
     let clear_radius = motion.radius * shorter;
     let feather = (clear_radius * 0.25).max(1.0);
-    let (anchor_x, anchor_y) = match motion.position {
-        WatermarkPosition::TopLeft => (0.0, 0.0),
-        WatermarkPosition::TopCenter => (0.5, 0.0),
-        WatermarkPosition::TopRight => (1.0, 0.0),
-        WatermarkPosition::CenterLeft => (0.0, 0.5),
-        WatermarkPosition::Center => (0.5, 0.5),
-        WatermarkPosition::CenterRight => (1.0, 0.5),
-        WatermarkPosition::BottomLeft => (0.0, 1.0),
-        WatermarkPosition::BottomCenter => (0.5, 1.0),
-        WatermarkPosition::BottomRight => (1.0, 1.0),
-    };
-    let centre_x = motion.x.unwrap_or(width as f32 * anchor_x);
-    let centre_y = motion.y.unwrap_or(height as f32 * anchor_y);
+    let (centre_x, centre_y) = anchor_centre(motion, width, height);
     let raw = base.as_raw();
     let mut output = RgbaImage::new(width as u32, height as u32);
 
@@ -163,6 +170,68 @@ fn wave_image(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option<RgbaI
                 let sample =
                     sample_bilinear(raw, width, height, px + dir_x * shift, py + dir_y * shift);
                 row[x * 4..x * 4 + 4].copy_from_slice(&sample);
+            }
+        });
+
+    Some(output)
+}
+
+fn ripple_image(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option<RgbaImage> {
+    let width = base.width() as usize;
+    let height = base.height() as usize;
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let shorter = width.min(height) as f32;
+    let amplitude = motion.amplitude * motion.strength * shorter;
+    if amplitude.abs() < 0.01 {
+        return None;
+    }
+    let wavelength = (motion.wavelength * shorter).max(1.0);
+    let wave_number = std::f32::consts::TAU / wavelength;
+    let phase = (t * motion.speed * TAU + seed_phase(motion.seed) as f64).rem_euclid(TAU) as f32;
+    let reach = (motion.radius * shorter).max(1.0);
+    let (centre_x, centre_y) = anchor_centre(motion, width, height);
+    let highlight = (motion.strength * 60.0).clamp(0.0, 180.0);
+    let raw = base.as_raw();
+    let mut output = RgbaImage::new(width as u32, height as u32);
+
+    output
+        .as_mut()
+        .par_chunks_exact_mut(width * 4)
+        .enumerate()
+        .for_each(|(y, row)| {
+            let py = y as f32 + 0.5;
+            for x in 0..width {
+                let px = x as f32 + 0.5;
+                let dx = px - centre_x;
+                let dy = py - centre_y;
+                let distance = (dx * dx + dy * dy).sqrt();
+                if distance >= reach {
+                    let offset = (y * width + x) * 4;
+                    row[x * 4..x * 4 + 4].copy_from_slice(&raw[offset..offset + 4]);
+                    continue;
+                }
+                let falloff = 1.0 - distance / reach;
+                let envelope = falloff * falloff;
+                let wave_phase = distance * wave_number - phase;
+                let shift = wave_phase.sin() * amplitude * envelope;
+                let (ux, uy) = if distance > 0.001 {
+                    (dx / distance, dy / distance)
+                } else {
+                    (0.0, 0.0)
+                };
+                let sample = sample_bilinear(raw, width, height, px - ux * shift, py - uy * shift);
+                // A soft bright/dark gleam on the ring crests reads as a water
+                // surface without changing the image's alpha.
+                let gleam = wave_phase.cos() * envelope * highlight;
+                let mut pixel = [0u8; 4];
+                for channel in 0..3 {
+                    pixel[channel] =
+                        (sample[channel] as f32 + gleam).clamp(0.0, 255.0).round() as u8;
+                }
+                pixel[3] = sample[3];
+                row[x * 4..x * 4 + 4].copy_from_slice(&pixel);
             }
         });
 
@@ -482,6 +551,94 @@ mod tests {
         wave.y = None;
         let x_only = apply_pixels(&base, &wave, 0.0).unwrap();
         let mut top_center = motion(MotionKind::Wave);
+        top_center.radius = 0.4;
+        top_center.position = WatermarkPosition::TopCenter;
+        assert_eq!(x_only, apply_pixels(&base, &top_center, 0.0).unwrap());
+        assert_ne!(x_only, centered);
+    }
+
+    #[test]
+    fn ripple_is_seeded_animates_over_time_and_preserves_alpha() {
+        let base = RgbaImage::from_fn(96, 72, |x, y| {
+            Rgba([
+                (x * 7 % 256) as u8,
+                (y * 5 % 256) as u8,
+                ((x + y) * 3 % 256) as u8,
+                180,
+            ])
+        });
+        let ripple = motion(MotionKind::Ripple);
+        let first = apply_pixels(&base, &ripple, 0.0).unwrap();
+        let second = apply_pixels(&base, &ripple, 0.25).unwrap();
+        assert_eq!(first.dimensions(), base.dimensions());
+        assert_eq!(first, apply_pixels(&base, &ripple, 0.0).unwrap());
+        assert_ne!(first, second);
+        assert_ne!(first, base);
+        assert!(first.pixels().all(|pixel| pixel[3] == 180));
+        let mut other = ripple;
+        other.seed = 99;
+        assert_ne!(first, apply_pixels(&base, &other, 0.0).unwrap());
+        other.amplitude = 0.0;
+        assert!(apply_pixels(&base, &other, 0.0).is_none());
+    }
+
+    #[test]
+    fn ripple_reach_clips_the_rings_and_centre_follows_anchor_and_coordinates() {
+        let base = patterned(80, 60);
+        let mut ripple = motion(MotionKind::Ripple);
+        ripple.radius = 0.4;
+        let centered = apply_pixels(&base, &ripple, 0.0).unwrap();
+        assert_eq!(centered.dimensions(), base.dimensions());
+
+        let reach = ripple.radius * 60.0;
+        let mut moved_inside = false;
+        for (x, y, pixel) in centered.enumerate_pixels() {
+            let distance = (x as f32 + 0.5 - 40.0).hypot(y as f32 + 0.5 - 30.0);
+            if distance >= reach {
+                assert_eq!(
+                    pixel,
+                    base.get_pixel(x, y),
+                    "pixel ({x}, {y}) beyond ripple reach moved"
+                );
+            } else if *pixel != *base.get_pixel(x, y) {
+                moved_inside = true;
+            }
+        }
+        assert!(
+            moved_inside,
+            "ripple should animate pixels inside its reach"
+        );
+
+        let mut wider = ripple;
+        wider.radius = 0.9;
+        assert_ne!(centered, apply_pixels(&base, &wider, 0.0).unwrap());
+
+        ripple.position = WatermarkPosition::TopLeft;
+        let corner = apply_pixels(&base, &ripple, 0.0).unwrap();
+        let mut moved_corner = false;
+        for (x, y, pixel) in corner.enumerate_pixels() {
+            let distance = (x as f32 + 0.5).hypot(y as f32 + 0.5);
+            if distance >= reach {
+                assert_eq!(
+                    pixel,
+                    base.get_pixel(x, y),
+                    "pixel ({x}, {y}) beyond top-left ripple reach moved"
+                );
+            } else if *pixel != *base.get_pixel(x, y) {
+                moved_corner = true;
+            }
+        }
+        assert!(moved_corner);
+        assert_ne!(corner, centered);
+
+        ripple.position = WatermarkPosition::TopLeft;
+        ripple.x = Some(40.0);
+        ripple.y = Some(30.0);
+        assert_eq!(apply_pixels(&base, &ripple, 0.0).unwrap(), centered);
+
+        ripple.y = None;
+        let x_only = apply_pixels(&base, &ripple, 0.0).unwrap();
+        let mut top_center = motion(MotionKind::Ripple);
         top_center.radius = 0.4;
         top_center.position = WatermarkPosition::TopCenter;
         assert_eq!(x_only, apply_pixels(&base, &top_center, 0.0).unwrap());

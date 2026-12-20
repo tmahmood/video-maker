@@ -441,7 +441,7 @@ unspecified keys), and `type = "none"` disables inherited global motion.
 
 ```toml
 [motion]
-type = "ken-burns"      # none | ken-burns | float | wave | lens | shimmer
+type = "ken-burns"      # none | ken-burns | float | wave | ripple | lens | shimmer
 speed = 0.25            # cycles per second for periodic motions
 strength = 1.0          # overall multiplier (0.0 ..= 3.0)
 
@@ -464,6 +464,11 @@ The motion kinds are:
   it, with a soft falloff at the edge; `position` anchors that clear area to
   any of the nine positions (default `center`). Optional `x`/`y` coordinates
   in pixels from the image's top-left override the anchor on each axis;
+- `ripple` — concentric water rings expand outward from a centre point,
+  refracting the image radially with a soft gleam on the ring crests. The rings
+  fade out towards `radius` (a reach in fractions of the shorter side, default
+  `1.0`); `position`, `x` and `y` place the centre just like the `wave` clear
+  area;
 - `lens` — a circular magnifying glass with a soft glass rim sweeps around the
   image;
 - `shimmer` — a soft diagonal highlight band periodically sweeps across the
@@ -480,11 +485,11 @@ The motion kinds are:
 | `direction` | `ken-burns` pan direction (`left`, `right`, `up`, `down`) | `right` |
 | `degrees` | `float` rotation sway, or `wave` / `shimmer` travel angle in degrees (`-360 ..= 360`) | `2` / `0` / `-30` |
 | `scale` | `float` breathing scale amplitude (`0.0 ..= 0.5`) | `0.03` |
-| `amplitude` | `wave` displacement as a fraction of the shorter image side (`0.0 ..= 0.25`) | `0.02` |
-| `wavelength` | `wave` wavelength as a fraction of the shorter image side (`0.01 ..= 4.0`) | `0.25` |
-| `radius` | `lens` radius / `wave` clear-area radius as fractions of the shorter image side (`0.01 ..= 0.5` for `lens`, `0.0 ..= 1.0` for `wave`; `wave` only animates outside this circle, `0` disables the clear area) | `0.22` / `0` |
-| `position` | `wave` clear-area anchor (`top-left`, `top-center`, `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`, `bottom-right`) | `center` |
-| `x`, `y` | `wave` clear-area center coordinates in pixels from the image's top-left edge (`0 ..= 10000`); each overrides its anchor axis | anchor from `position` |
+| `amplitude` | `wave` / `ripple` displacement as a fraction of the shorter image side (`0.0 ..= 0.25`) | `0.02` |
+| `wavelength` | `wave` / `ripple` wavelength as a fraction of the shorter image side (`0.01 ..= 4.0`) | `0.25` |
+| `radius` | `lens` radius / `wave` clear-area radius / `ripple` reach as fractions of the shorter image side (`0.01 ..= 0.5` for `lens`, `0.0 ..= 1.0` for `wave`, `0.01 ..= 2.0` for `ripple`; `wave` only animates outside its clear circle, `ripple` fades out towards its reach) | `0.22` / `0` / `1.0` |
+| `position` | `wave` clear-area / `ripple` centre anchor (`top-left`, `top-center`, `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`, `bottom-right`) | `center` |
+| `x`, `y` | `wave` clear-area / `ripple` centre coordinates in pixels from the image's top-left edge (`0 ..= 10000`); each overrides its anchor axis | anchor from `position` |
 | `magnification` | `lens` magnification strength (`0.0 ..= 2.0`) | `0.35` |
 | `width` | `shimmer` band width as a fraction of the image diagonal (`0.01 ..= 2.0`) | `0.2` |
 
@@ -750,7 +755,8 @@ no temporary frame files are created.
 3. For every output frame, evaluate the entry/exit and sub-animations with a
    [`simple-easing`](https://crates.io/crates/simple-easing) function, and
    evaluate the continuous motion (resampling or shading the image for `wave`,
-   `lens` and `shimmer`, or adding a transform for `ken-burns` and `float`).
+   `ripple`, `lens` and `shimmer`, or adding a transform for `ken-burns` and
+   `float`).
    When an exit animation starts, the current motion state is frozen and used
    as the exit image, with the exit animation applied on top, without changing
    the exit's own timing or duration. During a crossfade, both adjacent slots

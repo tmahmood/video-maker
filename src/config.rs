@@ -408,7 +408,8 @@ pub struct EffectsConfig {
 /// `[images.motion]` (overrides the global section for that image).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct MotionConfig {
-    /// Motion type: `none`, `ken-burns`, `float`, `wave`, `lens` or `shimmer`.
+    /// Motion type: `none`, `ken-burns`, `float`, `wave`, `ripple`, `lens` or
+    /// `shimmer`.
     #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<MotionKind>,
     /// Overall effect strength multiplier (default: `1.0`).
@@ -439,11 +440,11 @@ pub struct MotionConfig {
     /// `float`: scale breathing amplitude, added to `1.0` (default: `0.03`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scale: Option<f32>,
-    /// `wave`: displacement amplitude as a fraction of the image's shorter
-    /// side (default: `0.02`).
+    /// `wave` / `ripple`: displacement amplitude as a fraction of the image's
+    /// shorter side (default: `0.02`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amplitude: Option<f32>,
-    /// `wave`: wavelength as a fraction of the image's shorter side
+    /// `wave` / `ripple`: wavelength as a fraction of the image's shorter side
     /// (default: `0.25`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wavelength: Option<f32>,
@@ -451,18 +452,22 @@ pub struct MotionConfig {
     /// (default: `0.22`).
     /// `wave`: clear-center radius as a fraction of the image's shorter side;
     /// the wave only applies outside this circle (default: `0.0`, disabled).
+    /// `ripple`: reach of the rings as a fraction of the image's shorter side;
+    /// the ripple fades out towards this distance (default: `1.0`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub radius: Option<f32>,
-    /// `wave`: anchor for the clear-center circle, one of the nine positions
-    /// (default: `center`).
+    /// `wave`: anchor for the clear-center circle; `ripple`: anchor for the
+    /// ripple centre. One of the nine positions (default: `center`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<WatermarkPosition>,
     /// `wave`: horizontal coordinate of the clear-area center in pixels from
     /// the image's left edge (`0..=10000`). Overrides the anchor's X axis.
+    /// `ripple`: horizontal coordinate of the ripple centre.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x: Option<f32>,
     /// `wave`: vertical coordinate of the clear-area center in pixels from
     /// the image's top edge (`0..=10000`). Overrides the anchor's Y axis.
+    /// `ripple`: vertical coordinate of the ripple centre.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub y: Option<f32>,
     /// `lens`: magnification strength (default: `0.35`).
@@ -487,6 +492,8 @@ pub enum MotionKind {
     Float,
     /// A travelling sinusoidal wave ripples through the image.
     Wave,
+    /// Concentric water rings expand outward from a centre point.
+    Ripple,
     /// A moving circular magnifying lens sweeps across the image.
     Lens,
     /// A soft diagonal highlight sweeps over the image periodically.
@@ -1328,21 +1335,21 @@ impl UserConfig {
 #
 # Optional continuous motion while each image is displayed (not entry/exit):
 #   [motion]              # applied to every image; [images.motion] overrides it
-#   type = \"none\"         # none | ken-burns | float | wave | lens | shimmer
+#   type = \"none\"         # none | ken-burns | float | wave | ripple | lens | shimmer
 #   strength = 1.0
-#   speed = 0.25          # cycles per second for float/wave/lens/shimmer
+#   speed = 0.25          # cycles per second for float/wave/ripple/lens/shimmer
 #   seed = 42             # optional reproducible phase/pattern seed
 #   zoom = 0.12           # ken-burns extra zoom
 #   distance = 0.04       # ken-burns pan / float drift (fraction of frame)
 #   direction = \"right\"   # ken-burns direction
 #   scale = 0.03          # float breathing amplitude
 #   degrees = 2           # float rotation / wave and shimmer angle
-#   amplitude = 0.02      # wave displacement (fraction of shorter side)
-#   wavelength = 0.25     # wave length (fraction of shorter side)
-#   radius = 0.22         # lens radius / wave clear-center radius (fraction of shorter side)
-#   position = \"top-left\" # wave clear-center anchor (default: center)
-#   x = 40                # optional wave clear-area X coordinate in pixels
-#   y = 30                # optional wave clear-area Y coordinate in pixels
+#   amplitude = 0.02      # wave/ripple displacement (fraction of shorter side)
+#   wavelength = 0.25     # wave/ripple length (fraction of shorter side)
+#   radius = 0.22         # lens radius / wave clear radius / ripple reach (fraction of shorter side)
+#   position = \"top-left\" # wave clear-center / ripple center anchor (default: center)
+#   x = 40                # optional wave clear-area / ripple X coordinate in pixels
+#   y = 30                # optional wave clear-area / ripple Y coordinate in pixels
 #   magnification = 0.35  # lens magnification
 #   width = 0.2           # shimmer band width (fraction of diagonal)
 #
@@ -1777,13 +1784,14 @@ fn resolve_motion(config: Option<&MotionConfig>, label: &str) -> Result<Resolved
     }
     let default_radius = match kind {
         MotionKind::Wave => 0.0,
+        MotionKind::Ripple => 1.0,
         _ => defaults.radius,
     };
     let radius = config.and_then(|c| c.radius).unwrap_or(default_radius);
-    let radius_range = if kind == MotionKind::Wave {
-        0.0..=1.0
-    } else {
-        0.01..=0.5
+    let radius_range = match kind {
+        MotionKind::Wave => 0.0..=1.0,
+        MotionKind::Ripple => 0.01..=2.0,
+        _ => 0.01..=0.5,
     };
     if !radius.is_finite() || !radius_range.contains(&radius) {
         bail!(
@@ -2986,6 +2994,23 @@ mod tests {
         );
         let coordinates = resolve("type = 'wave'\nx = 40\ny = 30").unwrap();
         assert_eq!((coordinates.x, coordinates.y), (Some(40.0), Some(30.0)));
+        let ripple = resolve("type = 'ripple'").unwrap();
+        assert_eq!(ripple.amplitude, 0.02);
+        assert_eq!(ripple.wavelength, 0.25);
+        assert_eq!(ripple.radius, 1.0);
+        assert_eq!(ripple.position, WatermarkPosition::Center);
+        assert_eq!((ripple.x, ripple.y), (None, None));
+        assert_eq!(
+            resolve("type = 'ripple'\nradius = 1.5").unwrap().radius,
+            1.5
+        );
+        let ripple_position =
+            resolve("type = 'ripple'\nposition = 'bottom-right'\nx = 12\ny = 34").unwrap();
+        assert_eq!(ripple_position.position, WatermarkPosition::BottomRight);
+        assert_eq!(
+            (ripple_position.x, ripple_position.y),
+            (Some(12.0), Some(34.0))
+        );
         let lens = resolve("type = 'lens'").unwrap();
         assert_eq!(lens.radius, 0.22);
         assert_eq!(lens.magnification, 0.35);
@@ -3002,6 +3027,10 @@ mod tests {
             "type = 'wave'\nwavelength = 0.0",
             "type = 'wave'\nradius = -0.1",
             "type = 'wave'\nradius = 1.1",
+            "type = 'ripple'\nradius = 0.0",
+            "type = 'ripple'\nradius = 2.1",
+            "type = 'ripple'\nx = -1",
+            "type = 'ripple'\ny = 10001",
             "type = 'wave'\nx = -1",
             "type = 'wave'\nx = 10001",
             "type = 'wave'\ny = -1",
