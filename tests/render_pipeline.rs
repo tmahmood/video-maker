@@ -1227,6 +1227,116 @@ fn continuous_motion_animates_displayed_images_independently_of_entry_exit() {
 }
 
 #[test]
+fn shimmer_motion_blurs_instead_of_brightening_and_can_disable() {
+    let dir = tempfile::tempdir().unwrap();
+    let pattern = RgbaImage::from_fn(80, 60, |x, y| {
+        let colour = if ((x / 2) + (y / 2)) % 2 == 0 {
+            [20, 40, 60]
+        } else {
+            [200, 180, 160]
+        };
+        Rgba([colour[0], colour[1], colour[2], 255])
+    });
+    pattern.save(dir.path().join("pattern.png")).unwrap();
+    let flat = RgbaImage::from_pixel(80, 60, Rgba([50, 60, 70, 255]));
+    flat.save(dir.path().join("flat.png")).unwrap();
+    let usrcfg_path = dir.path().join("usrcfg.toml");
+    let make_config = |image: &str, motion: &str| {
+        std::fs::write(
+            &usrcfg_path,
+            format!(
+                r##"
+                [output]
+                path = "out.mp4"
+                width = 80
+                height = 60
+                background = "#000000"
+                [motion]
+                {motion}
+                [[images]]
+                path = "{image}"
+                duration = 2.0
+                fit = "stretch"
+                [images.entry]
+                type = "none"
+                [images.exit]
+                type = "none"
+            "##
+            ),
+        )
+        .unwrap();
+        animation_builder::UserConfig::load(&usrcfg_path).unwrap()
+    };
+    let engine = Engine::with_defaults();
+    let frame = |config: &animation_builder::UserConfig, t: f64| {
+        engine.preview_frame(config, &usrcfg_path, 0, t).unwrap()
+    };
+    let contrast = |image: &RgbaImage| -> u64 {
+        let luma = |x: u32, y: u32| -> i32 {
+            let pixel = image.get_pixel(x, y).0;
+            i32::from(pixel[0]) + i32::from(pixel[1]) + i32::from(pixel[2])
+        };
+        let mut sum = 0u64;
+        for y in 0..image.height() {
+            for x in 0..image.width() {
+                if x + 1 < image.width() {
+                    sum += (luma(x, y) - luma(x + 1, y)).unsigned_abs() as u64;
+                }
+                if y + 1 < image.height() {
+                    sum += (luma(x, y) - luma(x, y + 1)).unsigned_abs() as u64;
+                }
+            }
+        }
+        sum
+    };
+
+    // A flat image cannot change when blurred: no colour highlight is added.
+    let flat_still = make_config("flat.png", "type = \"none\"");
+    let flat_shimmer = make_config("flat.png", "type = \"shimmer\"\nseed = 5\nspeed = 1.0");
+    assert_eq!(frame(&flat_shimmer, 0.5), frame(&flat_still, 0.5));
+
+    let still = make_config("pattern.png", "type = \"none\"");
+    let motion = make_config(
+        "pattern.png",
+        "type = \"shimmer\"\nseed = 5\nspeed = 1.0\nwidth = 0.35\nshimmer_blur = 12",
+    );
+    let still_frame = frame(&still, 0.5);
+    let base_contrast = contrast(&still_frame);
+    let frames: Vec<_> = (0..20)
+        .map(|step| frame(&motion, f64::from(step) * 0.05))
+        .collect();
+    let blurred = frames.iter().min_by_key(|image| contrast(image)).unwrap();
+    assert!(
+        contrast(blurred) < base_contrast,
+        "shimmer band should blur the image"
+    );
+    assert_ne!(blurred, &still_frame);
+    assert_eq!(
+        frame(&motion, 0.35),
+        frame(&motion, 0.35),
+        "shimmer should be deterministic"
+    );
+    assert!(blurred
+        .pixels()
+        .zip(still_frame.pixels())
+        .any(|(pixel, source)| pixel == source));
+    for image in &frames {
+        for pixel in image.pixels() {
+            assert_eq!(pixel[3], 255);
+            assert!((20..=200).contains(&pixel[0]));
+            assert!((40..=180).contains(&pixel[1]));
+            assert!((60..=160).contains(&pixel[2]));
+        }
+    }
+
+    let disabled = make_config(
+        "pattern.png",
+        "type = \"shimmer\"\nseed = 5\nspeed = 1.0\nshimmer_blur = 0",
+    );
+    assert_eq!(frame(&disabled, 0.5), still_frame);
+}
+
+#[test]
 fn continuous_motion_freezes_current_state_when_exit_starts() {
     let dir = tempfile::tempdir().unwrap();
     let pattern = RgbaImage::from_fn(80, 60, |x, y| {

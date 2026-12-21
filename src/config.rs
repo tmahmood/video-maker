@@ -264,6 +264,10 @@ fn animation_config_alias_schema(schema: &mut schemars::Schema) {
     add_schema_alias(schema, "curtain_blur", "blur");
 }
 
+fn motion_config_alias_schema(schema: &mut schemars::Schema) {
+    add_schema_alias(schema, "shimmer_blur", "blur");
+}
+
 /// An entry or exit animation section.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = animation_config_alias_schema)]
@@ -417,6 +421,7 @@ pub struct EffectsConfig {
 /// top-level `[motion]` section (applied to every image) and in
 /// `[images.motion]` (overrides the global section for that image).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[schemars(transform = motion_config_alias_schema)]
 pub struct MotionConfig {
     /// Motion type: `none`, `ken-burns`, `float`, `wave`, `ripple`, `lens` or
     /// `shimmer`.
@@ -483,10 +488,15 @@ pub struct MotionConfig {
     /// `lens`: magnification strength (default: `0.35`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub magnification: Option<f32>,
-    /// `shimmer`: light-band width as a fraction of the image diagonal
+    /// `shimmer`: blur-band width as a fraction of the image diagonal
     /// (default: `0.2`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub width: Option<f32>,
+    /// `shimmer`: maximum Gaussian blur sigma in pixels applied within the
+    /// sweeping band (default: `16`). Scales with `strength`; `blur` is
+    /// accepted as an alias.
+    #[serde(default, skip_serializing_if = "Option::is_none", alias = "blur")]
+    pub shimmer_blur: Option<f32>,
     /// `ripple`: enable multiple ripple sources spread across the image
     /// (default: `false` unless `ripple_count` selects more than one ripple).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -530,7 +540,7 @@ pub enum MotionKind {
     Ripple,
     /// A moving circular magnifying lens sweeps across the image.
     Lens,
-    /// A soft diagonal highlight sweeps over the image periodically.
+    /// A soft diagonal blurred band sweeps over the image periodically.
     Shimmer,
 }
 
@@ -808,6 +818,7 @@ pub struct ResolvedMotion {
     pub y: Option<f32>,
     pub magnification: f32,
     pub width: f32,
+    pub shimmer_blur: f32,
     pub ripple_multi: bool,
     pub ripple_count_min: u32,
     pub ripple_count_max: u32,
@@ -834,6 +845,7 @@ impl Default for ResolvedMotion {
             y: None,
             magnification: 0.35,
             width: 0.2,
+            shimmer_blur: 16.0,
             ripple_multi: false,
             ripple_count_min: 1,
             ripple_count_max: 1,
@@ -1404,7 +1416,8 @@ impl UserConfig {
 #   x = 40                # optional wave clear-area / ripple X coordinate in pixels
 #   y = 30                # optional wave clear-area / ripple Y coordinate in pixels
 #   magnification = 0.35  # lens magnification
-#   width = 0.2           # shimmer band width (fraction of diagonal)
+#   width = 0.2           # shimmer blur-band width (fraction of diagonal)
+#   shimmer_blur = 16     # shimmer blur sigma in pixels (alias blur)
 #   ripple_multi = true   # ripple: many sources spread across the image
 #   ripple_count = [2, 6] # ripple: fixed count or [min, max] random range (1..12)
 #   clear_radius = 0.2    # ripple: untouched clear-area radius (fraction of shorter side)
@@ -1886,6 +1899,10 @@ fn resolve_motion(config: Option<&MotionConfig>, label: &str) -> Result<Resolved
     if !width.is_finite() || !(0.01..=2.0).contains(&width) {
         bail!("{label}: width must be between 0.01 and 2");
     }
+    let shimmer_blur = config.and_then(|c| c.shimmer_blur).unwrap_or(16.0);
+    if !shimmer_blur.is_finite() || !(0.0..=100.0).contains(&shimmer_blur) {
+        bail!("{label}: shimmer_blur must be between 0 and 100 pixels");
+    }
     let ripple_count = config.and_then(|c| c.ripple_count);
     let count_values = match ripple_count {
         None => None,
@@ -1941,6 +1958,7 @@ fn resolve_motion(config: Option<&MotionConfig>, label: &str) -> Result<Resolved
         y,
         magnification,
         width,
+        shimmer_blur,
         ripple_multi,
         ripple_count_min,
         ripple_count_max,
@@ -3216,6 +3234,11 @@ mod tests {
         let shimmer = resolve("type = 'shimmer'").unwrap();
         assert_eq!(shimmer.degrees, -30.0);
         assert_eq!(shimmer.width, 0.2);
+        assert_eq!(shimmer.shimmer_blur, 16.0);
+        let shimmer_custom = resolve("type = 'shimmer'\nshimmer_blur = 24").unwrap();
+        assert_eq!(shimmer_custom.shimmer_blur, 24.0);
+        let shimmer_alias = resolve("type = 'shimmer'\nblur = 8").unwrap();
+        assert_eq!(shimmer_alias.shimmer_blur, 8.0);
 
         for invalid in [
             "type = 'wave'\nstrength = 3.5",
@@ -3244,6 +3267,8 @@ mod tests {
             "type = 'lens'\nradius = 0.7",
             "type = 'lens'\nmagnification = -0.1",
             "type = 'shimmer'\nwidth = 0.0",
+            "type = 'shimmer'\nshimmer_blur = -1",
+            "type = 'shimmer'\nshimmer_blur = 101",
             "type = 'wave'\ndegrees = 400",
         ] {
             assert!(resolve(invalid).is_err(), "expected error for {invalid:?}");

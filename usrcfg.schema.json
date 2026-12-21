@@ -823,6 +823,14 @@
           ],
           "format": "float"
         },
+        "blur": {
+          "description": "`shimmer`: maximum Gaussian blur sigma in pixels applied within the\nsweeping band (default: `16`). Scales with `strength`; `blur` is\naccepted as an alias.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
         "clear_radius": {
           "description": "`ripple`: radius of the untouched clear area as a fraction of the image's\nshorter side (`0.0` disables it). Its centre uses `position`/`x`/`y`\nwhen multiple ripples are active.",
           "type": [
@@ -920,6 +928,14 @@
           "format": "uint64",
           "minimum": 0
         },
+        "shimmer_blur": {
+          "description": "`shimmer`: maximum Gaussian blur sigma in pixels applied within the\nsweeping band (default: `16`). Scales with `strength`; `blur` is\naccepted as an alias.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
         "speed": {
           "description": "Cycles per second for periodic motions (default: `0.25`). Ignored by\n`ken-burns`, which spans the whole image slot.",
           "type": [
@@ -956,7 +972,7 @@
           "format": "float"
         },
         "width": {
-          "description": "`shimmer`: light-band width as a fraction of the image diagonal\n(default: `0.2`).",
+          "description": "`shimmer`: blur-band width as a fraction of the image diagonal\n(default: `0.2`).",
           "type": [
             "number",
             "null"
@@ -987,7 +1003,17 @@
           ],
           "format": "float"
         }
-      }
+      },
+      "allOf": [
+        {
+          "not": {
+            "required": [
+              "shimmer_blur",
+              "blur"
+            ]
+          }
+        }
+      ]
     },
     "MotionKind": {
       "description": "Continuous motion style applied while an image is displayed.",
@@ -1023,7 +1049,7 @@
           "const": "lens"
         },
         {
-          "description": "A soft diagonal highlight sweeps over the image periodically.",
+          "description": "A soft diagonal blurred band sweeps over the image periodically.",
           "type": "string",
           "const": "shimmer"
         }

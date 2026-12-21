@@ -106,8 +106,8 @@ session templates, and each session gets its own directory for uploaded images,
   start/radius, sideways growth, vary pace, wedges and seed), the break-away
   options (columns, rows, distance, rotation and seed), the liquid-streaks and
   liquid-drops options (stream/droplet counts, flow angle, drop size and seeds),
-  the pixel options (block width and height) and the curtain options (blur and
-  edge softness);
+  the pixel options (block width and height), the curtain options (blur and
+  edge softness) and the shimmer options (band width, blur sigma and angle);
 - toggle an inline looping GIF preview at the top of any entry, exit or
   sub-animation section using the current settings, including unsaved edits;
   visible previews refresh automatically when settings change;
@@ -500,8 +500,11 @@ The motion kinds are:
   (no source is placed inside it, with a soft falloff outside);
 - `lens` — a circular magnifying glass with a soft glass rim sweeps around the
   image;
-- `shimmer` — a soft diagonal highlight band periodically sweeps across the
-  image.
+- `shimmer` — a soft diagonal band periodically sweeps across the image,
+  blurring the portion inside the band while the pixels outside it stay sharp.
+  `shimmer_blur` (alias `blur`) sets the maximum Gaussian blur sigma and
+  scales with `strength`; `width` sets the band width and `degrees` its travel
+  angle.
 
 | Key | Meaning | Default |
 | --- | --- | --- |
@@ -523,7 +526,8 @@ The motion kinds are:
 | `ripple_count` | `ripple`: fixed source count or inclusive `[min, max]` range chosen from `seed` (`1 ..= 12`) | `1` (single) / random `2..=6` when multi is enabled |
 | `clear_radius` | `ripple`: radius of the untouched clear area as a fraction of the shorter image side (`0.0` disables) | `0.0` |
 | `magnification` | `lens` magnification strength (`0.0 ..= 2.0`) | `0.35` |
-| `width` | `shimmer` band width as a fraction of the image diagonal (`0.01 ..= 2.0`) | `0.2` |
+| `width` | `shimmer` blur-band width as a fraction of the image diagonal (`0.01 ..= 2.0`) | `0.2` |
+| `shimmer_blur` | `shimmer` maximum Gaussian blur sigma in pixels (`0.0 ..= 100.0`, scaled by `strength`; `blur` accepted as an alias) | `16` |
 
 Static effects (`[images.effects]`, `[effects]`) still run once when the image
 is prepared; continuous motion is applied after them, every frame. Geometric
@@ -787,8 +791,8 @@ no temporary frame files are created.
 3. For every output frame, evaluate the entry/exit and sub-animations with a
    [`simple-easing`](https://crates.io/crates/simple-easing) function, and
    evaluate the continuous motion (resampling or shading the image for `wave`,
-   `ripple` (single or multi-source), `lens` and `shimmer`, or adding a
-   transform for `ken-burns` and `float`).
+   `ripple` (single or multi-source) and `lens`, blurring the sweeping band for
+   `shimmer`, or adding a transform for `ken-burns` and `float`).
    When an exit animation starts, the current motion state is frozen and used
    as the exit image, with the exit animation applied on top, without changing
    the exit's own timing or duration. During a crossfade, both adjacent slots

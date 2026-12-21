@@ -58,6 +58,7 @@ fn schema_covers_nested_config_and_animation_types() {
     assert!(schema["$defs"]["MotionConfig"]["properties"]["position"].is_object());
     assert!(schema["$defs"]["MotionConfig"]["properties"]["x"].is_object());
     assert!(schema["$defs"]["MotionConfig"]["properties"]["y"].is_object());
+    assert!(schema["$defs"]["MotionConfig"]["properties"]["shimmer_blur"].is_object());
     assert!(schema["$defs"]["MotionConfig"]["properties"]["ripple_multi"].is_object());
     assert!(schema["$defs"]["MotionConfig"]["properties"]["ripple_count"].is_object());
     assert!(schema["$defs"]["MotionConfig"]["properties"]["clear_radius"].is_object());
@@ -121,6 +122,7 @@ fn schema_describes_serde_aliases() {
             "curtain_blur",
             "blur",
         ),
+        (&schema["$defs"]["MotionConfig"], "shimmer_blur", "blur"),
     ] {
         assert!(object["properties"][alias].is_object());
         assert_eq!(object["properties"][alias], object["properties"][canonical]);
@@ -138,4 +140,11 @@ fn schema_describes_serde_aliases() {
         "[[images]]\npath = 'a.png'\nsub_animations = []\nanimations = []\n"
     )
     .is_err());
+    assert!(toml::from_str::<UserConfig>(
+        "[motion]\nshimmer_blur = 4\nblur = 4\n[[images]]\npath = 'a.png'\n"
+    )
+    .is_err());
+    assert!(
+        toml::from_str::<UserConfig>("[motion]\nblur = 4\n[[images]]\npath = 'a.png'\n").is_ok()
+    );
 }

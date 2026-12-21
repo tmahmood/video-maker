@@ -3,8 +3,8 @@
 //! Unlike entry/exit animations, motion runs for the whole image slot and is
 //! independent of the image's reveal transforms. Geometric motions (`ken-burns`
 //! and `float`) produce a transform that is composed with the animation state,
-//! while pixel motions (`wave`, `ripple`, `lens` and `shimmer`) resample or
-//! shade the fitted image once per frame.
+//! while pixel motions (`wave`, `ripple`, `lens` and `shimmer`) resample,
+//! shade or blur the fitted image once per frame.
 
 use std::f64::consts::TAU;
 
@@ -603,6 +603,10 @@ fn shimmer_image(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option<Rg
     if width == 0 || height == 0 {
         return None;
     }
+    let sigma = motion.shimmer_blur * motion.strength;
+    if sigma <= 0.05 {
+        return None;
+    }
     let angle = motion.degrees.to_radians();
     let (dir_x, dir_y) = (angle.cos(), angle.sin());
     let corners = [
@@ -623,12 +627,10 @@ fn shimmer_image(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option<Rg
     let offset = random_fraction(motion.seed);
     let cycle = (t * motion.speed + offset).rem_euclid(1.0) as f32;
     let centre = min_projection - band_width + cycle * (extent + 2.0 * band_width);
-    let opacity = (0.65 * motion.strength).clamp(0.0, 1.0);
+    let amount_scale = motion.strength.clamp(0.0, 1.0);
+    let blurred = image::imageops::fast_blur(base, sigma);
     let raw = base.as_raw();
-
-    if opacity <= 0.0 {
-        return None;
-    }
+    let blurred_raw = blurred.as_raw();
 
     let mut output = RgbaImage::new(width as u32, height as u32);
     output
@@ -643,17 +645,18 @@ fn shimmer_image(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option<Rg
                 let px = x as f32 + 0.5;
                 let projection = px * dir_x + py * dir_y;
                 let distance = (projection - centre).abs();
-                if distance >= band_width {
+                if distance >= band_width || amount_scale <= 0.0 {
                     row[x * 4..x * 4 + 4].copy_from_slice(source);
                     continue;
                 }
                 let edge = 1.0 - distance / band_width;
                 let shape = edge * edge * (3.0 - 2.0 * edge);
-                let amount = (shape * opacity).clamp(0.0, 1.0);
+                let amount = (shape * amount_scale).clamp(0.0, 1.0);
                 for channel in 0..3 {
-                    let value = source[channel] as f32;
+                    let sharp = f32::from(source[channel]);
+                    let soft = f32::from(blurred_raw[source_offset + channel]);
                     row[x * 4 + channel] =
-                        (value + (255.0 - value) * amount).round().clamp(0.0, 255.0) as u8;
+                        (sharp + (soft - sharp) * amount).round().clamp(0.0, 255.0) as u8;
                 }
                 row[x * 4 + 3] = source[3];
             }
@@ -1082,26 +1085,111 @@ mod tests {
     }
 
     #[test]
-    fn shimmer_passes_a_bright_band_and_preserves_alpha() {
-        let base = RgbaImage::from_pixel(40, 40, Rgba([50, 60, 70, 180]));
-        let shimmer = motion(MotionKind::Shimmer);
-        let brightest = (0..30)
-            .map(|step| apply_pixels(&base, &shimmer, step as f64 * 0.05).unwrap())
-            .max_by_key(|frame| frame.pixels().map(|pixel| pixel[0]).max().unwrap())
-            .unwrap();
-        assert!(brightest.pixels().any(|pixel| pixel[0] > 50));
-        assert!(brightest.pixels().all(|pixel| pixel[3] == 180));
-        let frames: Vec<_> = (0..6)
-            .map(|step| apply_pixels(&base, &shimmer, step as f64 * 0.3).unwrap())
+    fn shimmer_blurs_the_band_instead_of_adding_colour_and_preserves_alpha() {
+        // A flat image cannot change when blurred, so shimmer must no longer
+        // brighten it with a colour highlight.
+        let flat = RgbaImage::from_pixel(40, 40, Rgba([50, 60, 70, 180]));
+        let mut shimmer = motion(MotionKind::Shimmer);
+        shimmer.width = 0.35;
+        shimmer.speed = 0.5;
+        shimmer.shimmer_blur = 12.0;
+        let flat_frame = apply_pixels(&flat, &shimmer, 0.5).unwrap();
+        assert_eq!(flat_frame, flat);
+
+        let base = RgbaImage::from_fn(48, 48, |x, y| {
+            let colour = if ((x / 2) + (y / 2)) % 2 == 0 {
+                [20, 40, 60]
+            } else {
+                [200, 180, 160]
+            };
+            let alpha = if (x + y) % 2 == 0 { 120 } else { 220 };
+            Rgba([colour[0], colour[1], colour[2], alpha])
+        });
+        let channel_bounds = |channel: usize| {
+            base.pixels().fold((u8::MAX, u8::MIN), |(min, max), pixel| {
+                (min.min(pixel.0[channel]), max.max(pixel.0[channel]))
+            })
+        };
+        let bounds: Vec<_> = (0..3).map(channel_bounds).collect();
+        let contrast = |image: &RgbaImage| -> u64 {
+            let luma = |x: u32, y: u32| -> i32 {
+                let pixel = image.get_pixel(x, y).0;
+                i32::from(pixel[0]) + i32::from(pixel[1]) + i32::from(pixel[2])
+            };
+            let mut sum = 0u64;
+            for y in 0..image.height() {
+                for x in 0..image.width() {
+                    if x + 1 < image.width() {
+                        sum += (luma(x, y) - luma(x + 1, y)).unsigned_abs() as u64;
+                    }
+                    if y + 1 < image.height() {
+                        sum += (luma(x, y) - luma(x, y + 1)).unsigned_abs() as u64;
+                    }
+                }
+            }
+            sum
+        };
+        let base_contrast = contrast(&base);
+
+        let frames: Vec<_> = (0..30)
+            .map(|step| apply_pixels(&base, &shimmer, step as f64 * 0.1).unwrap())
             .collect();
+        assert!(frames.iter().any(|frame| frame != &base));
         assert!(frames.windows(2).any(|pair| pair[0] != pair[1]));
-        let mut other = shimmer;
-        other.speed = 0.0;
-        let still_a = apply_pixels(&base, &other, 0.0).unwrap();
-        let still_b = apply_pixels(&base, &other, 5.0).unwrap();
-        assert_eq!(still_a, still_b);
-        other.strength = 0.0;
-        assert!(apply_pixels(&base, &other, 0.0).is_none());
+        let most_blurred = frames.iter().min_by_key(|frame| contrast(frame)).unwrap();
+        assert!(
+            contrast(most_blurred) < base_contrast,
+            "blur should reduce local contrast"
+        );
+        for frame in &frames {
+            assert_eq!(frame.dimensions(), base.dimensions());
+            for (pixel, source) in frame.pixels().zip(base.pixels()) {
+                assert_eq!(pixel[3], source[3], "shimmer must preserve alpha");
+                for channel in 0..3 {
+                    let (min, max) = bounds[channel];
+                    assert!(
+                        (min..=max).contains(&pixel[channel]),
+                        "shimmer must blur, not add colour: {} outside {min}..={max}",
+                        pixel[channel]
+                    );
+                }
+            }
+        }
+        // The band never covers the whole image, so sharp pixels remain.
+        assert!(most_blurred
+            .pixels()
+            .zip(base.pixels())
+            .any(|(pixel, source)| pixel == source));
+        assert!(most_blurred
+            .pixels()
+            .zip(base.pixels())
+            .any(|(pixel, source)| pixel != source));
+
+        assert_eq!(
+            apply_pixels(&base, &shimmer, 0.5).unwrap(),
+            apply_pixels(&base, &shimmer, 0.5).unwrap(),
+            "shimmer must be deterministic"
+        );
+        let mut other_seed = shimmer;
+        other_seed.seed = 99;
+        assert_ne!(
+            apply_pixels(&base, &shimmer, 0.5).unwrap(),
+            apply_pixels(&base, &other_seed, 0.5).unwrap()
+        );
+
+        let mut still = shimmer;
+        still.speed = 0.0;
+        assert_eq!(
+            apply_pixels(&base, &still, 0.0).unwrap(),
+            apply_pixels(&base, &still, 5.0).unwrap()
+        );
+
+        let mut disabled = shimmer;
+        disabled.shimmer_blur = 0.0;
+        assert!(apply_pixels(&base, &disabled, 0.5).is_none());
+        disabled = shimmer;
+        disabled.strength = 0.0;
+        assert!(apply_pixels(&base, &disabled, 0.5).is_none());
     }
 
     #[test]

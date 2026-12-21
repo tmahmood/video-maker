@@ -1000,6 +1000,43 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   progressive blur, sub-animation modes, aliases, validation and schema
   generation.
 
+### CR-042 — Shimmer motion blur instead of color
+
+- **Status:** done on `feature/shimmer-blur`; merge pending authorization.
+- **Request:** update the shimmer transition/motion to use blur instead of a colour highlight.
+- **Design:**
+  - The moving soft diagonal `shimmer` band now blurs the image inside the band
+    instead of brightening/tinting its pixels; outside the band the image stays
+    sharp and unchanged.
+  - `shimmer_blur` (alias `blur`) sets the maximum Gaussian blur sigma in pixels
+    (default `16`, range `0..=100`) and scales with `strength`.
+  - Existing `width`, `degrees`, `speed` and `seed` control the band width,
+    travel angle, cycle speed and phase.
+- **Implementation:**
+  - `src/config.rs`: `MotionConfig.shimmer_blur` (alias `blur`), resolved
+    `ResolvedMotion.shimmer_blur` default `16`, validation, motion schema alias
+    transform, docs and `init` hints.
+  - `src/motion.rs`: `shimmer_image` now computes a Gaussian-blurred copy of
+    the image once per frame and blends it under the soft sweeping band shape,
+    preserving source alpha and leaving pixels outside the band untouched.
+  - `src/web/index.html`: adds a Blur sigma control to the Shimmer editor.
+  - `README.md` and regenerated `usrcfg.schema.json` updated.
+  - Tests cover flat-image no-brightening, reduced local contrast, alpha
+    preservation, channel bounds, band sweep/seeding/determinism, disabling via
+    `shimmer_blur = 0` or `strength = 0`, config defaults/aliases/validation,
+    schema alias conflict and preview integration.
+- **Tasks:**
+  - [x] Add `shimmer_blur` config field, resolution, validation, docs, schema alias and UI field.
+  - [x] Replace the shimmer colour highlight with soft band blur in `src/motion.rs`.
+  - [x] Update tests, README, `init` hints and `usrcfg.schema.json`.
+  - [x] Run fmt, tests, clippy, rustdoc, JS syntax and CLI render verification.
+- **Verification:** 118 unit tests, 26 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`) and
+  web JS syntax checks pass. A 160x120 20-frame (1.00s) CLI render with
+  `shimmer` (width 0.35, degrees -20, speed 1.0, blur 12) reduced frame local
+  contrast from the 1,864,800 static baseline to 1,081,360 at t=0.15s while
+  the band swept across the image.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
