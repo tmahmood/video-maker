@@ -463,7 +463,8 @@ function sweepOptionsEditor(getAnimation) {
       field('Sideways growth', booleanControl(current().sweep_sideways, (value) => set('sweep_sideways', value))),
       field('Vary pace', booleanControl(current().sweep_vary_pace, (value) => set('sweep_vary_pace', value))),
       field('Wedges', integerControl(current().sweep_wedges, (value) => set('sweep_wedges', value), { min: 1, placeholder: '8' })),
-      field('Seed', integerControl(current().sweep_seed, (value) => set('sweep_seed', value), { min: 0, placeholder: 'Random' }))
+      field('Seed', integerControl(current().sweep_seed, (value) => set('sweep_seed', value), { min: 0, placeholder: 'Random' })),
+      field('Blur (px)', numberControl(current().sweep_blur, (value) => set('sweep_blur', value), { min: '0', max: '100', step: '1', placeholder: '16' }))
     )
   );
 

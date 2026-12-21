@@ -43,6 +43,7 @@ fn schema_covers_nested_config_and_animation_types() {
         "drop_seed",
         "pixel_width",
         "pixel_height",
+        "sweep_blur",
         "curtain_blur",
         "curtain_softness",
     ] {

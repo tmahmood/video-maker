@@ -1037,6 +1037,45 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   contrast from the 1,864,800 static baseline to 1,081,360 at t=0.15s while
   the band swept across the image.
 
+### CR-043 — Progressive blur for circular sweep transition
+
+- **Status:** done on `feature/circular-sweep-blur`; merge pending authorization.
+- **Request:** add blur to the circular-sweep transition, blurring the next
+  image during the transition, progressively reducing the blur as the image is
+  revealed, and removing it completely at the end.
+- **Design:**
+  - During a `circular-sweep` exit, the next image revealed behind the sweep is
+    blurred at the start and sharpens quadratically as the sweep exposes it;
+    at completion the blur is zero.
+  - During a `circular-sweep` entry, the incoming image itself follows the same
+    progressive sharpening.
+  - `sweep_blur` sets the maximum Gaussian blur sigma in pixels (default `16`,
+    range `0..=100`); `sweep_blur = 0` disables the blur.
+  - Works for entry, exit and sub-animations; overlapping sweeps use the
+    winning (least visible) animation's blur settings.
+- **Implementation:**
+  - `src/config.rs`: `AnimationConfig.sweep_blur`, resolved
+    `ResolvedAnimation.sweep_blur`, resolution/validation, docs and `init`
+    hints.
+  - `src/animation.rs`: `AnimationState.sweep_image_blur` and
+    `sweep_backdrop_blur` with the quadratic blur ramp for entry and exit.
+  - `src/render.rs`: applies the sweep blur to the animated image (entry) and
+    the next-image backdrop (exit), alongside the curtain blur paths.
+  - `src/web/index.html`: adds a Blur (px) control to the Circular sweep editor.
+  - `README.md` and regenerated `usrcfg.schema.json` updated.
+- **Tasks:**
+  - [x] Add `sweep_blur` config, resolution, validation, docs and init hints.
+  - [x] Add progressive sweep blur state and rendering for image/backdrop.
+  - [x] Expose sweep blur in the web editor and update README/schema.
+  - [x] Add unit, integration and schema tests.
+  - [x] Run fmt, clippy, tests, rustdoc, JS syntax check and CLI render.
+- **Verification:** 120 unit tests, 28 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`) and
+  web JS syntax checks pass. A 160x120 20-fps CLI render with a deterministic
+  `circular-sweep` exit (blur 16) produced a 4.00s / 80-frame video. Tests cover
+  default/override/validation, progressive entry and exit blur, disabled blur,
+  sharpening measurement and schema exposure.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

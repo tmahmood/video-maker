@@ -314,6 +314,11 @@ pub struct AnimationConfig {
     /// Seed for reproducible circular sweep variations.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sweep_seed: Option<u64>,
+    /// Maximum Gaussian blur sigma in pixels applied to the incoming image
+    /// during a `circular-sweep` transition (default: 16). The blur decreases
+    /// to zero as the sweep reveals the image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sweep_blur: Option<f32>,
     /// Number of columns the image splits into for `break-away` (default: 4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub break_columns: Option<u32>,
@@ -736,6 +741,7 @@ pub struct ResolvedAnimation {
     pub sweep_vary_pace: bool,
     pub sweep_wedges: u32,
     pub sweep_seed: u64,
+    pub sweep_blur: f32,
     pub break_columns: u32,
     pub break_rows: u32,
     pub break_distance: f32,
@@ -1355,6 +1361,7 @@ impl UserConfig {
 #   sweep_vary_pace = true                            (circular-sweep only)
 #   sweep_wedges = 8                                  (positive integer)
 #   sweep_seed = 42                                   (optional reproducible seed)
+#   sweep_blur = 16                                   (circular-sweep incoming-image blur sigma)
 #   break_columns = 4                                 (break-away only)
 #   break_rows = 4                                    (break-away only)
 #   break_distance = 0.6                              (break-away only)
@@ -1382,6 +1389,7 @@ impl UserConfig {
 #   scale     = 0.75       (zoom only)
 #   degrees   = 12         (rotate only)
 #   distance  = 1.0        (slide only)
+#   sweep_blur = 16        (circular-sweep only)
 #   curtain_blur = 16      (curtain only)
 #   curtain_softness = 0.08 (curtain only)
 #
@@ -1575,6 +1583,10 @@ fn resolve_animation(
     if sweep_wedges == 0 {
         bail!("{label}: sweep_wedges must be greater than zero");
     }
+    let sweep_blur = config.and_then(|c| c.sweep_blur).unwrap_or(16.0);
+    if !sweep_blur.is_finite() || !(0.0..=100.0).contains(&sweep_blur) {
+        bail!("{label}: sweep_blur must be between 0 and 100 pixels");
+    }
 
     let break_columns = config.and_then(|c| c.break_columns).unwrap_or(4);
     if !(1..=16).contains(&break_columns) {
@@ -1645,6 +1657,7 @@ fn resolve_animation(
         sweep_seed: config
             .and_then(|c| c.sweep_seed)
             .unwrap_or_else(|| derived_seed(label)),
+        sweep_blur,
         break_columns,
         break_rows,
         break_distance,
@@ -2812,6 +2825,57 @@ mod tests {
             .to_string()
             .contains("sweep_wedges"));
         assert!(parse_toml::<AnimationConfig>("sweep_wedges = -1").is_err());
+    }
+
+    #[test]
+    fn sweep_blur_defaults_overrides_and_validation() {
+        let resolve = |text| {
+            let config: AnimationConfig = parse_toml(text).unwrap();
+            resolve_animation(
+                Some(&config),
+                AnimationKind::CircularSweep,
+                &app(),
+                2.0,
+                "entry",
+            )
+        };
+        assert_eq!(resolve("").unwrap().sweep_blur, 16.0);
+        assert_eq!(resolve("sweep_blur = 24").unwrap().sweep_blur, 24.0);
+        assert_eq!(resolve("sweep_blur = 0").unwrap().sweep_blur, 0.0);
+
+        for invalid in ["sweep_blur = -1", "sweep_blur = 101"] {
+            let config: AnimationConfig = parse_toml(invalid).unwrap();
+            let error = resolve_animation(
+                Some(&config),
+                AnimationKind::CircularSweep,
+                &app(),
+                2.0,
+                "entry",
+            )
+            .unwrap_err()
+            .to_string();
+            assert!(
+                error.contains("sweep_blur"),
+                "{invalid}: unexpected error {error}"
+            );
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.png"), b"x").unwrap();
+        let config: UserConfig = parse_toml(
+            "[[images]]\npath = \"a.png\"\nduration = 3.0\n\
+             [images.entry]\ntype = \"circular-sweep\"\nsweep_blur = 4\n\
+             [images.exit]\ntype = \"circular-sweep\"\nsweep_blur = 20\n\
+             [[images.sub_animations]]\ntype = \"circular-sweep\"\nstart = 0.5\nsweep_blur = 9\n",
+        )
+        .unwrap();
+        let resolved = config
+            .resolve(&app(), dir.path().join("usrcfg.toml"))
+            .unwrap();
+        let image = &resolved.images[0];
+        assert_eq!(image.entry.sweep_blur, 4.0);
+        assert_eq!(image.exit.sweep_blur, 20.0);
+        assert_eq!(image.sub_animations[0].animation.sweep_blur, 9.0);
     }
 
     #[test]

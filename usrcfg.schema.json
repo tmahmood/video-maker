@@ -279,6 +279,14 @@
           "format": "uint64",
           "minimum": 0
         },
+        "sweep_blur": {
+          "description": "Maximum Gaussian blur sigma in pixels applied to the incoming image\nduring a `circular-sweep` transition (default: 16). The blur decreases\nto zero as the sweep reveals the image.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
         "sweep_random_radius": {
           "description": "Give a circular sweep a jagged, growing radial edge (default: true).",
           "type": [
@@ -1332,6 +1340,14 @@
           ],
           "format": "uint64",
           "minimum": 0
+        },
+        "sweep_blur": {
+          "description": "Maximum Gaussian blur sigma in pixels applied to the incoming image\nduring a `circular-sweep` transition (default: 16). The blur decreases\nto zero as the sweep reveals the image.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
         },
         "sweep_random_radius": {
           "description": "Give a circular sweep a jagged, growing radial edge (default: true).",

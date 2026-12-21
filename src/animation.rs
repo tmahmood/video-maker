@@ -31,6 +31,10 @@ pub struct AnimationState {
     pub sweep_wedges: u32,
     pub sweep_seed: u64,
     pub sweep_exit: bool,
+    /// Blur sigma applied to the animated (incoming) image during a sweep.
+    pub sweep_image_blur: f64,
+    /// Blur sigma applied to the backdrop (next image) behind an exiting image.
+    pub sweep_backdrop_blur: f64,
     /// How far the image has shattered apart: 0 is intact, 1 is fully away.
     pub break_away: f64,
     pub break_columns: u32,
@@ -80,6 +84,8 @@ impl Default for AnimationState {
             sweep_wedges: 8,
             sweep_seed: 0,
             sweep_exit: false,
+            sweep_image_blur: 0.0,
+            sweep_backdrop_blur: 0.0,
             break_away: 0.0,
             break_columns: 4,
             break_rows: 4,
@@ -123,6 +129,8 @@ impl AnimationState {
             sweep_wedges: self.sweep_wedges.max(1),
             sweep_seed: self.sweep_seed,
             sweep_exit: self.sweep_exit,
+            sweep_image_blur: self.sweep_image_blur.max(0.0),
+            sweep_backdrop_blur: self.sweep_backdrop_blur.max(0.0),
             break_away: self.break_away.clamp(0.0, 1.0),
             break_columns: self.break_columns.clamp(1, 16),
             break_rows: self.break_rows.clamp(1, 16),
@@ -231,6 +239,10 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
                 state.sweep_wedges = animation.sweep_wedges;
                 state.sweep_seed = animation.sweep_seed;
                 state.sweep_exit = !entry;
+                let reveal = if entry { visible } else { 1.0 - visible };
+                let blur = animation.sweep_blur as f64 * (1.0 - reveal) * (1.0 - reveal);
+                state.sweep_image_blur = if entry { blur } else { 0.0 };
+                state.sweep_backdrop_blur = if entry { 0.0 } else { blur };
             }
         }
         AnimationKind::Slide => {
@@ -365,6 +377,7 @@ mod tests {
             sweep_vary_pace: false,
             sweep_wedges: 8,
             sweep_seed: 0,
+            sweep_blur: 16.0,
             break_columns: 4,
             break_rows: 4,
             break_distance: 0.6,
@@ -436,6 +449,40 @@ mod tests {
     }
 
     #[test]
+    fn circular_sweep_entry_exit_and_progressive_blur() {
+        let none = animation(AnimationKind::None, 0.0);
+        let mut sweep = animation(AnimationKind::CircularSweep, 2.0);
+        sweep.sweep_blur = 12.0;
+
+        for (t, expected) in [(0.0, 0.0), (0.5, 0.25), (1.0, 0.5), (2.0, 1.0), (3.0, 1.0)] {
+            let state = evaluate(&sweep, &none, &[], t, 4.0);
+            assert!((state.circular_sweep - expected).abs() < 1e-9);
+            if t < 2.0 {
+                let blur = 12.0 * (1.0 - expected) * (1.0 - expected);
+                assert!((state.sweep_image_blur - blur).abs() < 1e-9);
+                assert!(!state.sweep_exit);
+            } else {
+                assert!(state.sweep_image_blur.abs() < 1e-9);
+            }
+            assert!(state.sweep_backdrop_blur.abs() < 1e-9);
+        }
+        for (t, expected) in [(2.0, 1.0), (2.5, 0.75), (3.0, 0.5), (4.0, 0.0)] {
+            let state = evaluate(&none, &sweep, &[], t, 4.0);
+            assert!((state.circular_sweep - expected).abs() < 1e-9);
+            if t > 2.0 {
+                let blur = 12.0 * expected * expected;
+                assert!((state.sweep_backdrop_blur - blur).abs() < 1e-9);
+                assert!(state.sweep_exit);
+            }
+            assert!(state.sweep_image_blur.abs() < 1e-9);
+        }
+        let mut disabled = sweep;
+        disabled.sweep_blur = 0.0;
+        let state = evaluate(&none, &disabled, &[], 2.5, 4.0);
+        assert!(state.sweep_backdrop_blur.abs() < 1e-9);
+    }
+
+    #[test]
     fn sweep_options_follow_the_most_restrictive_animation() {
         let mut entry = animation(AnimationKind::CircularSweep, 2.0);
         entry.sweep_random_start = true;
@@ -443,6 +490,7 @@ mod tests {
         entry.sweep_vary_pace = true;
         entry.sweep_wedges = 3;
         entry.sweep_seed = 17;
+        entry.sweep_blur = 10.0;
         let mut exit = entry.clone();
         exit.sweep_random_start = false;
         exit.sweep_random_radius = true;
@@ -450,6 +498,7 @@ mod tests {
         exit.sweep_vary_pace = false;
         exit.sweep_wedges = 12;
         exit.sweep_seed = 42;
+        exit.sweep_blur = 4.0;
         let state = evaluate(&entry, &exit, &[], 1.0, 3.0);
         assert!(state.sweep_sideways);
         assert!(state.sweep_vary_pace);
@@ -462,6 +511,8 @@ mod tests {
             ),
             (0.5, true, 17)
         );
+        assert!((state.sweep_image_blur - 2.5).abs() < 1e-9);
+        assert!(state.sweep_backdrop_blur.abs() < 1e-9);
         let state = evaluate(&entry, &exit, &[], 2.0, 3.0);
         assert!(!state.sweep_sideways);
         assert!(!state.sweep_vary_pace);
@@ -474,6 +525,8 @@ mod tests {
             ),
             (0.5, true, 42)
         );
+        assert!((state.sweep_backdrop_blur - 1.0).abs() < 1e-9);
+        assert!(state.sweep_image_blur.abs() < 1e-9);
         let sub = [ResolvedSubAnimation {
             start: 1.0,
             mode: SubAnimationMode::In,

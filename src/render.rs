@@ -547,7 +547,8 @@ fn render_frame_with_motion(
         .for_each(|pixel| *pixel = output.background);
 
     if let Some(backdrop) = backdrop {
-        let blurred = blur_image(backdrop, state.curtain_backdrop_blur);
+        let blur = state.curtain_backdrop_blur.max(state.sweep_backdrop_blur);
+        let blurred = blur_image(backdrop, blur);
         composite(
             canvas,
             blurred.as_ref().unwrap_or(backdrop),
@@ -572,7 +573,8 @@ fn render_frame_with_motion(
     let motion_pixels =
         sampled_motion.and_then(|(motion, t, _)| motion::apply_pixels(base, &motion, t));
     let base = motion_pixels.as_ref().unwrap_or(base);
-    let blurred = blur_image(base, state.curtain_image_blur);
+    let blur = state.curtain_image_blur.max(state.sweep_image_blur);
+    let blurred = blur_image(base, blur);
     let base = blurred.as_ref().unwrap_or(base);
     let motion_transform = sampled_motion
         .map(|(motion, t, duration)| {

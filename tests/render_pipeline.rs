@@ -935,6 +935,169 @@ fn curtain_direction_controls_reveal_side_for_exit_and_entry() {
 }
 
 #[test]
+fn circular_sweep_exit_blurs_next_image_progressively() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 80, 60, [220, 30, 30]);
+    let striped = RgbaImage::from_fn(80, 60, |x, _| {
+        if (x / 4) % 2 == 0 {
+            Rgba([0, 0, 0, 255])
+        } else {
+            Rgba([255, 255, 255, 255])
+        }
+    });
+    striped.save(dir.path().join("b.png")).unwrap();
+    let path = dir.path().join("usrcfg.toml");
+    let render = |blur: f64, t: f64| {
+        std::fs::write(
+            &path,
+            format!(
+                r##"
+                    [output]
+                    width = 80
+                    height = 60
+                    background = "#000000"
+                    [[images]]
+                    path = "a.png"
+                    duration = 2.0
+                    fit = "stretch"
+                    [images.entry]
+                    type = "none"
+                    [images.exit]
+                    type = "circular-sweep"
+                    duration = 1.0
+                    easing = "linear"
+                    sweep_random_start = false
+                    sweep_random_radius = false
+                    sweep_vary_pace = false
+                    sweep_blur = {blur}
+                    [[images]]
+                    path = "b.png"
+                    duration = 2.0
+                    fit = "stretch"
+                    [images.entry]
+                    type = "none"
+                "##
+            ),
+        )
+        .unwrap();
+        let config = animation_builder::UserConfig::load(&path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, t)
+            .unwrap()
+    };
+    let sharpness = |image: &RgbaImage| -> u32 {
+        (1..12)
+            .map(|x| {
+                (i32::from(image.get_pixel(x, 10).0[0])
+                    - i32::from(image.get_pixel(x - 1, 10).0[0]))
+                .unsigned_abs()
+            })
+            .sum()
+    };
+
+    // The top-left wedge is revealed early. The next image starts blurred and
+    // sharpens as the sweep advances, then is fully clear at the end.
+    let early = render(16.0, 1.25);
+    let late = render(16.0, 1.75);
+    let complete = render(16.0, 2.0);
+    let early_sharpness = sharpness(&early);
+    let late_sharpness = sharpness(&late);
+    assert!(
+        late_sharpness > early_sharpness * 2,
+        "expected progressive sharpening: early={early_sharpness}, late={late_sharpness}"
+    );
+    assert!(early.get_pixel(5, 10).0[0] < 220);
+    assert_ne!(early, render(8.0, 1.25));
+
+    // Disabling the blur reveals the same crisp next-image pixels immediately.
+    let sharp_early = render(0.0, 1.25);
+    for x in 1..12 {
+        assert_eq!(
+            sharp_early.get_pixel(x, 10),
+            complete.get_pixel(x, 10),
+            "pixel column {x} differs"
+        );
+    }
+}
+
+#[test]
+fn circular_sweep_entry_blurs_image_progressively() {
+    let dir = tempfile::tempdir().unwrap();
+    let striped = RgbaImage::from_fn(80, 60, |x, _| {
+        if (x / 4) % 2 == 0 {
+            Rgba([0, 0, 0, 255])
+        } else {
+            Rgba([255, 255, 255, 255])
+        }
+    });
+    striped.save(dir.path().join("a.png")).unwrap();
+    let path = dir.path().join("usrcfg.toml");
+    let render = |blur: f64, t: f64| {
+        std::fs::write(
+            &path,
+            format!(
+                r##"
+                    [output]
+                    width = 80
+                    height = 60
+                    background = "#000000"
+                    [[images]]
+                    path = "a.png"
+                    duration = 2.0
+                    fit = "stretch"
+                    [images.entry]
+                    type = "circular-sweep"
+                    duration = 1.0
+                    easing = "linear"
+                    sweep_random_start = false
+                    sweep_random_radius = false
+                    sweep_vary_pace = false
+                    sweep_blur = {blur}
+                    [images.exit]
+                    type = "none"
+                "##
+            ),
+        )
+        .unwrap();
+        let config = animation_builder::UserConfig::load(&path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, t)
+            .unwrap()
+    };
+    let sharpness = |image: &RgbaImage| -> u32 {
+        (51..62)
+            .map(|x| {
+                (i32::from(image.get_pixel(x, 20).0[0])
+                    - i32::from(image.get_pixel(x - 1, 20).0[0]))
+                .unsigned_abs()
+            })
+            .sum()
+    };
+
+    // The top-right quadrant is revealed first; it is blurred at the start of
+    // the sweep and clears as the image becomes fully visible.
+    let early = render(16.0, 0.25);
+    let late = render(16.0, 0.75);
+    let complete = render(16.0, 1.0);
+    let early_sharpness = sharpness(&early);
+    let late_sharpness = sharpness(&late);
+    assert!(
+        late_sharpness > early_sharpness * 2,
+        "expected progressive sharpening: early={early_sharpness}, late={late_sharpness}"
+    );
+    assert_ne!(early, render(8.0, 0.25));
+
+    let sharp_early = render(0.0, 0.25);
+    for x in 51..62 {
+        assert_eq!(
+            sharp_early.get_pixel(x, 20),
+            complete.get_pixel(x, 20),
+            "pixel column {x} differs"
+        );
+    }
+}
+
+#[test]
 fn next_image_is_only_a_backdrop_during_the_exit_animation() {
     let dir = tempfile::tempdir().unwrap();
     make_sized_image(&dir.path().join("a.png"), 30, 90, [255, 0, 0]);

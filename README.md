@@ -257,6 +257,7 @@ path = "photos/02.jpg"
 | `sweep_vary_pace` | Grow angular wedges outward at different seeded rates | `true` |
 | `sweep_wedges` | Number of sweep segments or sideways radial bands (positive integer) | `8` |
 | `sweep_seed` | Seed for reproducible sweep variations | derived from image and animation position |
+| `sweep_blur` | Maximum Gaussian blur sigma in pixels for the incoming image during `circular-sweep` (0–100) | `16` |
 | `break_columns` | Columns the image splits into for `break-away` (1–16) | `4` |
 | `break_rows` | Rows the image splits into for `break-away` (1–16) | `4` |
 | `break_distance` | Piece travel distance as a fraction of fully off-screen | `0.6` |
@@ -287,7 +288,10 @@ Animation behaviour:
   rotating to `+degrees` while fading out.
 - `circular-sweep` — reveals the image clockwise from a seeded random radius on
   entry; reverses the reveal on exit. The sweep reaches the corners, so the
-  entire rectangular image is visible when complete.
+  entire rectangular image is visible when complete. On exit the next image is
+  revealed behind the sweeping edge and starts blurred by `sweep_blur`,
+  sharpening progressively until it is fully clear when the sweep finishes. On
+  entry the animated image itself is revealed and sharpened the same way.
 - `break-away` — shatters the image into a grid of pieces. On entry the pieces
   fly in from outside and assemble; on exit they break apart, spin and fade
   out. Pieces travel away from the image centre with a seeded scatter.
@@ -331,6 +335,19 @@ settings determine the mask.
 Jagged sweeps use `sweep_wedges` radial segments. During a circular-sweep exit (including
 an `out` sub-animation), gaps grow between those angular wedges; the image is
 fully visible at the start and completely hidden at the end.
+
+Circular sweeps can also progressively sharpen the incoming image as the
+reveal advances:
+
+```toml
+[images.exit]
+type = "circular-sweep"
+duration = 1.0
+sweep_blur = 20
+```
+
+The blur is largest at the start of the reveal and decreases to zero as the
+sweep completes. `sweep_blur = 0` disables it.
 
 Set `sweep_sideways = true` on an entry, exit, or sub-animation for a single
 starting line with a jagged leading edge: radial bands grow sideways at
@@ -800,9 +817,9 @@ no temporary frame files are created.
 4. Apply motion, scale/rotation/translation/opacity, animated masks
    (circular-sweep, liquid-streaks, liquid-drops, pixel and curtain) and
    alpha-composite the image over the next image (fitted with `cover` and
-   optionally blurred for a curtain transition) while its exit animation
-   runs, or over the configured background during entry and hold (and for the
-   last image), then write the raw RGBA frame to ffmpeg.
+   optionally blurred for a circular-sweep or curtain transition) while its
+   exit animation runs, or over the configured background during entry and
+   hold (and for the last image), then write the raw RGBA frame to ffmpeg.
 5. ffmpeg encodes the stream to the chosen container.
 
 Rendering is deterministic: the frame count per image is
