@@ -354,6 +354,16 @@ pub struct AnimationConfig {
     /// Seed for reproducible `liquid-drops` patterns.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drop_seed: Option<u64>,
+    /// Number of spiralling liquid arms for `liquid-swirl` (1–64, default: 6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swirl_count: Option<u32>,
+    /// Number of spiral turns from the centre to the edge for `liquid-swirl`
+    /// (`-6.0..=6.0`, default: `1.5`). The sign reverses the swirl direction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swirl_twist: Option<f32>,
+    /// Seed for reproducible `liquid-swirl` patterns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swirl_seed: Option<u64>,
     /// Width of each pixel block for `pixel` in image pixels (default: 16).
     /// `width` is accepted as an alias.
     #[serde(default, skip_serializing_if = "Option::is_none", alias = "width")]
@@ -575,6 +585,8 @@ pub enum AnimationKind {
     LiquidStreaks,
     /// Reveal or hide the image with expanding and merging liquid droplets.
     LiquidDrops,
+    /// Reveal or hide the image with liquid arms spiralling out from the centre.
+    LiquidSwirl,
     /// Reveal or hide the image in a grid of rectangular pixel blocks.
     #[serde(alias = "pixels", alias = "pixelate")]
     Pixel,
@@ -753,6 +765,9 @@ pub struct ResolvedAnimation {
     pub drop_count: u32,
     pub drop_size: f32,
     pub drop_seed: u64,
+    pub swirl_count: u32,
+    pub swirl_twist: f32,
+    pub swirl_seed: u64,
     pub pixel_width: u32,
     pub pixel_height: u32,
     pub curtain_blur: f32,
@@ -1348,7 +1363,7 @@ impl UserConfig {
 #
 # Optional animation sections (one per image):
 #   [images.entry] / [images.exit]
-#   type      = \"none\" | \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"pixel\" | \"curtain\"
+#   type      = \"none\" | \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"liquid-swirl\" | \"pixel\" | \"curtain\"
 #   duration  = seconds
 #   easing    = \"linear\" | \"ease-in-out-cubic\" | \"ease-out-back\" | ...
 #   direction = \"left\" | \"right\" | \"up\" | \"down\"   (slide, curtain)
@@ -1373,6 +1388,9 @@ impl UserConfig {
 #   drop_count = 24                                   (liquid-drops only)
 #   drop_size = 0.18                                  (liquid-drops radius fraction)
 #   drop_seed = 42                                    (optional reproducible seed)
+#   swirl_count = 6                                   (liquid-swirl arm count)
+#   swirl_twist = 1.5                                 (liquid-swirl turns, sign reverses direction)
+#   swirl_seed = 42                                   (optional reproducible seed)
 #   pixel_width = 16                                  (pixel block width in pixels)
 #   pixel_height = 16                                 (pixel block height in pixels)
 #   curtain_blur = 16                                 (curtain incoming-image blur sigma; alias blur)
@@ -1380,7 +1398,7 @@ impl UserConfig {
 #
 # Optional sub-animations (repeatable, start is relative to this image):
 #   [[images.sub_animations]]
-#   type      = \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"pixel\" | \"curtain\"
+#   type      = \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"liquid-swirl\" | \"pixel\" | \"curtain\"
 #   start     = 0.0        # seconds from the start of this image
 #   duration  = 0.5
 #   mode      = \"pulse\"    # pulse | in | out
@@ -1624,6 +1642,14 @@ fn resolve_animation(
     if !drop_size.is_finite() || !(0.01..=2.0).contains(&drop_size) {
         bail!("{label}: drop_size must be between 0.01 and 2.0");
     }
+    let swirl_count = config.and_then(|c| c.swirl_count).unwrap_or(6);
+    if !(1..=64).contains(&swirl_count) {
+        bail!("{label}: swirl_count must be between 1 and 64");
+    }
+    let swirl_twist = config.and_then(|c| c.swirl_twist).unwrap_or(1.5);
+    if !swirl_twist.is_finite() || !(-6.0..=6.0).contains(&swirl_twist) {
+        bail!("{label}: swirl_twist must be between -6 and 6 turns");
+    }
     let pixel_width = config.and_then(|c| c.pixel_width).unwrap_or(16);
     if pixel_width == 0 {
         bail!("{label}: pixel_width must be greater than zero");
@@ -1675,6 +1701,11 @@ fn resolve_animation(
         drop_seed: config
             .and_then(|c| c.drop_seed)
             .unwrap_or_else(|| derived_seed(label)),
+        swirl_count,
+        swirl_twist,
+        swirl_seed: config
+            .and_then(|c| c.swirl_seed)
+            .unwrap_or_else(|| derived_seed(label)),
         pixel_width,
         pixel_height,
         curtain_blur,
@@ -1715,7 +1746,7 @@ fn resolve_sub_animations(
         }
         if config.animation.kind.is_none() {
             bail!(
-                "{item}: type is required (none, fade, slide, zoom-in, zoom-out, rotate, circular-sweep, break-away, liquid-streaks, liquid-drops, pixel, curtain)"
+                "{item}: type is required (none, fade, slide, zoom-in, zoom-out, rotate, circular-sweep, break-away, liquid-streaks, liquid-drops, liquid-swirl, pixel, curtain)"
             );
         }
 
@@ -2691,6 +2722,73 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn liquid_swirl_defaults_overrides_and_validation() {
+        let resolve = |text| {
+            let config: AnimationConfig = parse_toml(text).unwrap();
+            resolve_animation(
+                Some(&config),
+                AnimationKind::LiquidSwirl,
+                &app(),
+                2.0,
+                "entry",
+            )
+        };
+        let defaults = resolve("").unwrap();
+        assert_eq!(defaults.swirl_count, 6);
+        assert_eq!(defaults.swirl_twist, 1.5);
+        assert_ne!(defaults.swirl_seed, 0);
+
+        let configured = resolve("swirl_count = 12\nswirl_twist = -2.25\nswirl_seed = 42").unwrap();
+        assert_eq!(
+            (
+                configured.swirl_count,
+                configured.swirl_twist,
+                configured.swirl_seed
+            ),
+            (12, -2.25, 42)
+        );
+
+        for invalid in [
+            "swirl_count = 0",
+            "swirl_count = 65",
+            "swirl_count = -1",
+            "swirl_twist = 6.1",
+            "swirl_twist = -6.1",
+        ] {
+            if let Ok(config) = parse_toml::<AnimationConfig>(invalid) {
+                assert!(
+                    resolve_animation(
+                        Some(&config),
+                        AnimationKind::LiquidSwirl,
+                        &app(),
+                        2.0,
+                        "entry"
+                    )
+                    .is_err(),
+                    "{invalid} should fail"
+                );
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.png"), b"x").unwrap();
+        let config: UserConfig = parse_toml(
+            "[[images]]\npath = \"a.png\"\nduration = 3.0\n\
+             [images.entry]\ntype = \"liquid-swirl\"\nswirl_count = 4\n\
+             [images.exit]\ntype = \"liquid-swirl\"\nswirl_twist = -1\n\
+             [[images.sub_animations]]\ntype = \"liquid-swirl\"\nstart = 0.5\nswirl_seed = 9\n",
+        )
+        .unwrap();
+        let resolved = config
+            .resolve(&app(), dir.path().join("usrcfg.toml"))
+            .unwrap();
+        let image = &resolved.images[0];
+        assert_eq!(image.entry.swirl_count, 4);
+        assert_eq!(image.exit.swirl_twist, -1.0);
+        assert_eq!(image.sub_animations[0].animation.swirl_seed, 9);
     }
 
     #[test]

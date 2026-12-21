@@ -1076,6 +1076,46 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   default/override/validation, progressive entry and exit blur, disabled blur,
   sharpening measurement and schema exposure.
 
+### CR-044 — Swirling liquid transition
+
+- **Status:** done on `feature/liquid-swirl`; merge pending authorization.
+- **Request:** add a swirling liquid transition effect.
+- **Design:**
+  - New `liquid-swirl` animation kind for entries, exits and sub-animations.
+  - Liquid arms spiral outward from the image centre, starting together at the
+    centre and separating along seeded paths with rounded, gently pulsing
+    tongues and the shared soft liquid rim at the moving fronts.
+  - `swirl_count` sets the number of arms (1–64, default `6`); `swirl_twist`
+    sets turns from centre to edge (`-6.0..=6.0`, default `1.5`; negative
+    reverses direction); `swirl_seed` makes the pattern reproducible and
+    defaults from the image and animation position.
+  - Entry reveals from fully hidden to fully visible; exit reverses the same
+    deterministic mask, and pulses use the common sub-animation modes.
+- **Implementation:**
+  - `src/config.rs`: swirl config/resolved fields, `LiquidSwirl` kind,
+    validation, derived seed, alias/schema docs and `init` hints.
+  - `src/animation.rs`: `liquid_swirl` state plus swirl count, twist and seed
+    selection and clamping; applied for entry, exit and sub-animations.
+  - `src/render.rs`: `LiquidSwirlField` arrival mask wired into liquid
+    compositing and rim shading alongside streaks and drops.
+  - `src/web/index.html`: adds `liquid-swirl` to entry/exit/sub-animation type
+    selectors and a Liquid swirl options editor (arms, twist, seed).
+  - `README.md` and regenerated `usrcfg.schema.json` updated.
+  - Tests cover config defaults/overrides/validation, animation timing and
+    options, sub-animation modes, monotonic seeded rendering, centre-first
+    emergence and schema/integration exposure.
+- **Tasks:**
+  - [x] Add `liquid-swirl` config fields, kind, resolution, validation, docs and `init` hints.
+  - [x] Add animation state/evaluation for entry, exit and sub-animations.
+  - [x] Implement swirling liquid mask and rim rendering.
+  - [x] Expose swirl options in the web UI and update README/schema.
+  - [x] Add unit, integration and schema tests.
+  - [x] Run fmt, tests, Clippy, rustdoc, JS syntax check and CLI render smoke test.
+- **Verification:** 123 unit tests, 28 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`), web
+  JS syntax check and `git diff --check` pass. A 160x120 20-fps CLI render with
+  `liquid-swirl` entry and exit animations produced 40 frames / 2.00s.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

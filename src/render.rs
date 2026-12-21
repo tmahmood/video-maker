@@ -563,6 +563,7 @@ fn render_frame_with_motion(
         || state.circular_sweep <= 0.0
         || state.liquid_streaks <= 0.0
         || state.liquid_drops <= 0.0
+        || state.liquid_swirl <= 0.0
         || state.pixel <= 0.0
         || state.curtain <= 0.0
     {
@@ -738,6 +739,7 @@ fn composite(
     let sweep = state.circular_sweep;
     let liquid_streaks = state.liquid_streaks.clamp(0.0, 1.0);
     let liquid_drops = state.liquid_drops.clamp(0.0, 1.0);
+    let liquid_swirl = state.liquid_swirl.clamp(0.0, 1.0);
     let pixel = state.pixel.clamp(0.0, 1.0);
     let curtain = state.curtain.clamp(0.0, 1.0);
     let opacity = opacity.clamp(0.0, 1.0);
@@ -745,6 +747,7 @@ fn composite(
         || sweep <= 0.0
         || liquid_streaks <= 0.0
         || liquid_drops <= 0.0
+        || liquid_swirl <= 0.0
         || pixel <= 0.0
         || curtain <= 0.0
         || image.width() == 0
@@ -761,8 +764,10 @@ fn composite(
         .then(|| LiquidStreakField::new(state, image.width(), image.height()));
     let drops =
         (liquid_drops < 1.0).then(|| LiquidDropField::new(state, image.width(), image.height()));
+    let swirl =
+        (liquid_swirl < 1.0).then(|| LiquidSwirlField::new(state, image.width(), image.height()));
     let pixels = (pixel < 1.0).then(|| PixelField::new(state, image.width(), image.height()));
-    let liquid_active = streaks.is_some() || drops.is_some();
+    let liquid_active = streaks.is_some() || drops.is_some() || swirl.is_some();
 
     let start_x = x.max(0);
     let start_y = y.max(0);
@@ -873,6 +878,13 @@ fn composite(
                 if let Some(drops) = &drops {
                     let arrival = drops.arrival((source_x + column) as f64, source_y as f64);
                     liquid_coverage *= liquid_mask(liquid_drops, arrival);
+                    if liquid_coverage <= 0.0 {
+                        continue;
+                    }
+                }
+                if let Some(swirl) = &swirl {
+                    let arrival = swirl.arrival((source_x + column) as f64, source_y as f64);
+                    liquid_coverage *= liquid_mask(liquid_swirl, arrival);
                     if liquid_coverage <= 0.0 {
                         continue;
                     }
@@ -1117,6 +1129,82 @@ impl LiquidDropField {
         // droplets near the end of the transition.
         let wave = 0.5 + 0.5 * (px * 1.9 + py * 1.3 + self.fallback_phase).sin();
         drop_arrival.min(0.74 + 0.24 * wave)
+    }
+}
+
+/// Seeded parameters for one spiralling liquid arm.
+struct SwirlArm {
+    speed: f64,
+    delay: f64,
+    phase: f64,
+}
+
+/// Geometry for the `liquid-swirl` transition: seeded liquid arms spiral out
+/// from the image centre while a moving threshold reveals them.
+struct LiquidSwirlField {
+    width: f64,
+    height: f64,
+    max_radius: f64,
+    count: usize,
+    twist: f64,
+    wave_phase: f64,
+    arms: Vec<SwirlArm>,
+}
+
+impl LiquidSwirlField {
+    fn new(state: &AnimationState, image_width: u32, image_height: u32) -> Self {
+        let width = f64::from(image_width);
+        let height = f64::from(image_height);
+        let max_radius = (width / 2.0).hypot(height / 2.0).max(1e-6);
+        let count = state.swirl_count.max(1) as usize;
+        let twist = f64::from(state.swirl_twist);
+        let wave_phase =
+            random_fraction(state.swirl_seed ^ 0x517c_c1b7_2722_0a95) * std::f64::consts::TAU;
+        let arms = (0..count)
+            .map(|arm| {
+                let seed = state
+                    .swirl_seed
+                    .wrapping_add((arm as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15));
+                SwirlArm {
+                    speed: 0.75 + 0.5 * random_fraction(seed),
+                    delay: 0.3 * random_fraction(seed ^ 0x243f_6a88_85a3_08d3),
+                    phase: random_fraction(seed ^ 0x1319_8a2e_0370_7344) * std::f64::consts::TAU,
+                }
+            })
+            .collect();
+        Self {
+            width,
+            height,
+            max_radius,
+            count,
+            twist,
+            wave_phase,
+            arms,
+        }
+    }
+
+    /// Arrival threshold in `0..=1` for a source pixel: the pixel is revealed
+    /// once the transition progress passes this value.
+    fn arrival(&self, x: f64, y: f64) -> f64 {
+        let dx = x + 0.5 - self.width / 2.0;
+        let dy = y + 0.5 - self.height / 2.0;
+        let radius = (dx.hypot(dy) / self.max_radius).min(1.0);
+        let angle = dy.atan2(dx).rem_euclid(std::f64::consts::TAU);
+        let wave = 0.08 * (radius * std::f64::consts::TAU * 2.5 + self.wave_phase).sin();
+        let spiral = angle + self.twist * std::f64::consts::TAU * radius + wave;
+        let band_position = spiral / std::f64::consts::TAU * self.count as f64;
+        let floor = band_position.floor();
+        let arm_index = (floor.rem_euclid(self.count as f64) as usize).min(self.count - 1);
+        let within = band_position - floor;
+        let cross = within * 2.0 - 1.0;
+        // The centre of each liquid arm leads its edges, giving rounded tongues.
+        let tongue_delay = 0.14 * cross * cross;
+        let arm = &self.arms[arm_index];
+        let pulse = 0.05 * (radius * std::f64::consts::TAU * 2.0 + arm.phase).sin();
+        // Fade arm-specific variation into the centre so every arm emerges
+        // together from one point before separating along its own spiral.
+        let spread = smoothstep(0.0, 0.18, radius);
+        ((radius * arm.speed + (arm.delay + tongue_delay + pulse) * spread) / 1.8).clamp(0.0, 1.0)
     }
 }
 
@@ -1683,6 +1771,54 @@ mod tests {
                 .pixels()
                 .zip(next.pixels())
                 .all(|(a, b)| a.0[3] <= b.0[3]));
+            previous = next;
+        }
+    }
+
+    #[test]
+    fn liquid_swirl_reveals_monotonically_and_respects_options() {
+        let background = Rgba([0, 0, 0, 255]);
+        let source = image(80, 60, Rgba([255, 255, 255, 255]));
+        let render = |progress, seed, count, twist| {
+            let mut canvas = image(80, 60, background);
+            let state = AnimationState {
+                liquid_swirl: progress,
+                swirl_seed: seed,
+                swirl_count: count,
+                swirl_twist: twist,
+                ..AnimationState::default()
+            };
+            composite(&mut canvas, &source, 0, 0, 1.0, &state);
+            canvas
+        };
+
+        assert_eq!(render(0.0, 3, 6, 1.5), image(80, 60, background));
+        assert_eq!(render(1.0, 3, 6, 1.5), source);
+
+        let middle = render(0.4, 3, 6, 1.5);
+        assert!(middle.pixels().any(|pixel| *pixel == background));
+        assert!(middle.pixels().any(|pixel| pixel.0[3] == 255));
+        assert_eq!(middle, render(0.4, 3, 6, 1.5));
+        assert_ne!(middle, render(0.4, 4, 6, 1.5));
+        assert_ne!(middle, render(0.4, 3, 3, 1.5));
+        assert_ne!(middle, render(0.4, 3, 6, -1.5));
+        assert_ne!(middle, render(0.4, 3, 6, 0.0));
+
+        for seed in [1, 3, 42, 99] {
+            let early = render(0.05, seed, 6, 1.5);
+            assert_ne!(*early.get_pixel(40, 30), background);
+            assert_eq!(*early.get_pixel(0, 0), background);
+            assert_eq!(*early.get_pixel(79, 59), background);
+        }
+
+        let mut previous = render(0.0, 3, 6, 1.5);
+        for step in 1..=20 {
+            let next = render(step as f64 / 20.0, 3, 6, 1.5);
+            assert!(previous.pixels().zip(next.pixels()).all(|(a, b)| {
+                // Opaque white source on an opaque black background reveals
+                // monotonically without ever becoming darker.
+                a.0[0] <= b.0[0] && a.0[1] <= b.0[1] && a.0[2] <= b.0[2]
+            }));
             previous = next;
         }
     }

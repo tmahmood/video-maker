@@ -306,6 +306,11 @@ fn liquid_transitions_render_entry_exit_and_options() {
             "drop_count = 20\ndrop_size = 0.22\ndrop_seed = 7",
             "drop_count = 20\ndrop_size = 0.22\ndrop_seed = 8",
         ),
+        (
+            "liquid-swirl",
+            "swirl_count = 8\nswirl_twist = 1.5\nswirl_seed = 7",
+            "swirl_count = 8\nswirl_twist = 1.5\nswirl_seed = 8",
+        ),
     ] {
         assert!(black(&render(kind, options, "none", "", 0.0)));
         assert_eq!(

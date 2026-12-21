@@ -104,10 +104,11 @@ session templates, and each session gets its own directory for uploaded images,
 - edit per-image duration, fit, entry/exit animations, continuous motion,
   effects and sub-animations, including the circular-sweep options (random
   start/radius, sideways growth, vary pace, wedges and seed), the break-away
-  options (columns, rows, distance, rotation and seed), the liquid-streaks and
-  liquid-drops options (stream/droplet counts, flow angle, drop size and seeds),
-  the pixel options (block width and height), the curtain options (blur and
-  edge softness) and the shimmer options (band width, blur sigma and angle);
+  options (columns, rows, distance, rotation and seed), the liquid-streaks,
+  liquid-drops and liquid-swirl options (stream/droplet/arm counts, flow
+  angle, drop size, swirl twist and seeds), the pixel options (block width and
+  height), the curtain options (blur and edge softness) and the shimmer
+  options (band width, blur sigma and angle);
 - toggle an inline looping GIF preview at the top of any entry, exit or
   sub-animation section using the current settings, including unsaved edits;
   visible previews refresh automatically when settings change;
@@ -184,7 +185,7 @@ duration = 3.0              # seconds
 fit = "contain"             # contain | cover | stretch
 
 [images.entry]
-type = "slide"              # none | fade | slide | zoom-in | zoom-out | rotate | circular-sweep | break-away | liquid-streaks | liquid-drops | pixel | curtain
+type = "slide"              # none | fade | slide | zoom-in | zoom-out | rotate | circular-sweep | break-away | liquid-streaks | liquid-drops | liquid-swirl | pixel | curtain
 direction = "left"          # left | right | up | down (slide and curtain)
 duration = 0.8
 easing = "ease-out-cubic"
@@ -244,7 +245,7 @@ path = "photos/02.jpg"
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `type` | `none`, `fade`, `slide`, `zoom-in`, `zoom-out`, `rotate`, `circular-sweep`, `break-away`, `liquid-streaks`, `liquid-drops`, `pixel`, `curtain` | app config |
+| `type` | `none`, `fade`, `slide`, `zoom-in`, `zoom-out`, `rotate`, `circular-sweep`, `break-away`, `liquid-streaks`, `liquid-drops`, `liquid-swirl`, `pixel`, `curtain` | app config |
 | `duration` | Animation length in seconds | app config |
 | `easing` | Easing name (see below) | app config |
 | `direction` | `left`, `right`, `up`, `down` for `slide` and `curtain` | `left` |
@@ -269,6 +270,9 @@ path = "photos/02.jpg"
 | `drop_count` | Number of droplets for `liquid-drops` (1–128) | `24` |
 | `drop_size` | Droplet radius for `liquid-drops` as a fraction of the shorter image side (`0.01 ..= 2.0`) | `0.18` |
 | `drop_seed` | Seed for reproducible liquid-drop patterns | derived from image and animation position |
+| `swirl_count` | Number of spiralling liquid arms for `liquid-swirl` (1–64) | `6` |
+| `swirl_twist` | Spiral turns from centre to edge for `liquid-swirl` (`-6 ..= 6`; negative reverses direction) | `1.5` |
+| `swirl_seed` | Seed for reproducible liquid-swirl patterns | derived from image and animation position |
 | `pixel_width` | Pixel block width for `pixel` in image pixels (positive integer; `width` accepted as an alias) | `16` |
 | `pixel_height` | Pixel block height for `pixel` in image pixels (positive integer; `height` accepted as an alias) | `16` |
 | `curtain_blur` | Maximum Gaussian blur sigma in pixels for the incoming image during `curtain` (0–100; `blur` accepted as an alias) | `16` |
@@ -303,6 +307,11 @@ Animation behaviour:
   image and grow into round merging blobs driven by `drop_count` and
   `drop_size`. A soft liquid rim highlights the growing fronts; an exit runs
   the same organic mask in reverse.
+- `liquid-swirl` — seeded liquid arms spiral outward from the image centre with
+  rounded, gently pulsing tongues and a soft glossy leading edge. `swirl_count`
+  sets the number of arms and `swirl_twist` sets the number of turns from the
+  centre to the edge (its sign reverses the swirl direction). An exit runs the
+  same organic mask in reverse.
 - `pixel` — reveals the image as a grid of rectangular pixel blocks, sized by
   `pixel_width` and `pixel_height` (aliases `width` and `height`). Blocks pop
   in one at a time in a deterministic scattered order; an exit reverses the
@@ -403,6 +412,22 @@ direction. `liquid-drops` controls the number of droplets and their radius as
 a fraction of the shorter image side. Both masks are deterministic, monotonic
 from fully hidden to fully visible on entry (and the reverse on exit), and
 default their seeds from the image and animation position. They work for
+entries, exits and sub-animations.
+
+A swirling liquid reveal can be configured as well:
+
+```toml
+[images.entry]
+type = "liquid-swirl"
+duration = 1.0
+swirl_count = 8
+swirl_twist = 2.0  # negative turns the opposite way
+swirl_seed = 11    # optional; change for another swirl pattern
+```
+
+`liquid-swirl` spirals liquid arms out from the image centre, with each arm
+advancing at its own seeded pace and a soft liquid rim highlighting the moving
+fronts. It is deterministic and monotonic on entry and exit and works for
 entries, exits and sub-animations.
 
 A pixel reveal can be tuned by block size:
@@ -815,11 +840,12 @@ no temporary frame files are created.
    the exit's own timing or duration. During a crossfade, both adjacent slots
    are rendered and their canvases are blended.
 4. Apply motion, scale/rotation/translation/opacity, animated masks
-   (circular-sweep, liquid-streaks, liquid-drops, pixel and curtain) and
-   alpha-composite the image over the next image (fitted with `cover` and
-   optionally blurred for a circular-sweep or curtain transition) while its
-   exit animation runs, or over the configured background during entry and
-   hold (and for the last image), then write the raw RGBA frame to ffmpeg.
+   (circular-sweep, liquid-streaks, liquid-drops, liquid-swirl, pixel and
+   curtain) and alpha-composite the image over the next image (fitted with
+   `cover` and optionally blurred for a circular-sweep or curtain transition)
+   while its exit animation runs, or over the configured background during
+   entry and hold (and for the last image), then write the raw RGBA frame to
+   ffmpeg.
 5. ffmpeg encodes the stream to the chosen container.
 
 Rendering is deterministic: the frame count per image is
@@ -845,7 +871,7 @@ cleanly otherwise.
   continuous motion is configured separately with `[motion]` / `[images.motion]`.
 - The web UI edits the common usrcfg fields. It exposes entry, exit and
   sub-animation types including the circular-sweep, break-away, liquid-streaks,
-  liquid-drops, pixel and curtain options and all motion kinds, but not raw TOML
-  editing or the
+  liquid-drops, liquid-swirl, pixel and curtain options and all motion kinds,
+  but not raw TOML editing or the
   `zoom-in`/`zoom-out` scale, `rotate` degrees and `slide` distance options;
   download the generated `usrcfg.toml` for those.

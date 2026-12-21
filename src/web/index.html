@@ -337,8 +337,8 @@
 </main>
 
 <script>
-const ANIMATION_TYPES = ['fade', 'none', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'pixel', 'curtain'];
-const SUB_TYPES = ['fade', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'pixel', 'curtain'];
+const ANIMATION_TYPES = ['fade', 'none', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'liquid-swirl', 'pixel', 'curtain'];
+const SUB_TYPES = ['fade', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'liquid-swirl', 'pixel', 'curtain'];
 const EASINGS = [
   'linear', 'ease-in-sine', 'ease-out-sine', 'ease-in-out-sine',
   'ease-in-quad', 'ease-out-quad', 'ease-in-out-quad',
@@ -547,6 +547,31 @@ function liquidDropsOptionsEditor(getAnimation) {
 
   const sync = () => {
     box.hidden = (getAnimation()?.type ?? '') !== 'liquid-drops';
+  };
+  sync();
+  return { box, sync };
+}
+
+function liquidSwirlOptionsEditor(getAnimation) {
+  const current = () => getAnimation() || {};
+  const set = (key, value) => {
+    const animation = getAnimation();
+    if (!animation) return;
+    if (value === null || value === undefined || value === '') delete animation[key];
+    else animation[key] = value;
+  };
+
+  const box = h('div', { class: 'sweep-box' },
+    h('h4', { text: 'Liquid swirl' }),
+    h('div', { class: 'grid' },
+      field('Arms', integerControl(current().swirl_count, (value) => set('swirl_count', value), { min: 1, max: 64, placeholder: '6' })),
+      field('Twist (turns)', numberControl(current().swirl_twist, (value) => set('swirl_twist', value), { min: '-6', max: '6', step: '0.1', placeholder: '1.5' })),
+      field('Seed', integerControl(current().swirl_seed, (value) => set('swirl_seed', value), { min: 0, placeholder: 'Random' }))
+    )
+  );
+
+  const sync = () => {
+    box.hidden = (getAnimation()?.type ?? '') !== 'liquid-swirl';
   };
   sync();
   return { box, sync };
@@ -1315,6 +1340,7 @@ function animationEditor(image, imageIndex, key, title) {
   const breakAway = breakAwayOptionsEditor(() => image[key]);
   const liquidStreaks = liquidStreaksOptionsEditor(() => image[key]);
   const liquidDrops = liquidDropsOptionsEditor(() => image[key]);
+  const liquidSwirl = liquidSwirlOptionsEditor(() => image[key]);
   const pixel = pixelOptionsEditor(() => image[key]);
   const curtain = curtainOptionsEditor(() => image[key]);
 
@@ -1331,6 +1357,7 @@ function animationEditor(image, imageIndex, key, title) {
       breakAway.sync();
       liquidStreaks.sync();
       liquidDrops.sync();
+      liquidSwirl.sync();
       pixel.sync();
       curtain.sync();
     }
@@ -1347,6 +1374,7 @@ function animationEditor(image, imageIndex, key, title) {
   box.append(breakAway.box);
   box.append(liquidStreaks.box);
   box.append(liquidDrops.box);
+  box.append(liquidSwirl.box);
   box.append(pixel.box);
   box.append(curtain.box);
   return box;
@@ -1369,6 +1397,7 @@ function subAnimationEditor(image, imageIndex) {
     const breakAway = breakAwayOptionsEditor(() => sub);
     const liquidStreaks = liquidStreaksOptionsEditor(() => sub);
     const liquidDrops = liquidDropsOptionsEditor(() => sub);
+    const liquidSwirl = liquidSwirlOptionsEditor(() => sub);
     const pixel = pixelOptionsEditor(() => sub);
     const curtain = curtainOptionsEditor(() => sub);
     const typeSelect = selectControl(SUB_TYPES, sub.type, (value) => {
@@ -1377,6 +1406,7 @@ function subAnimationEditor(image, imageIndex) {
       breakAway.sync();
       liquidStreaks.sync();
       liquidDrops.sync();
+      liquidSwirl.sync();
       pixel.sync();
       curtain.sync();
     });
@@ -1394,6 +1424,7 @@ function subAnimationEditor(image, imageIndex) {
     container.append(breakAway.box);
     container.append(liquidStreaks.box);
     container.append(liquidDrops.box);
+    container.append(liquidSwirl.box);
     container.append(pixel.box);
     container.append(curtain.box);
   });

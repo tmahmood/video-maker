@@ -32,6 +32,7 @@ fn schema_covers_nested_config_and_animation_types() {
     assert!(kinds.contains("break-away"));
     assert!(kinds.contains("liquid-streaks"));
     assert!(kinds.contains("liquid-drops"));
+    assert!(kinds.contains("liquid-swirl"));
     assert!(kinds.contains("pixel"));
     assert!(kinds.contains("curtain"));
     for property in [
@@ -41,6 +42,9 @@ fn schema_covers_nested_config_and_animation_types() {
         "drop_count",
         "drop_size",
         "drop_seed",
+        "swirl_count",
+        "swirl_twist",
+        "swirl_seed",
         "pixel_width",
         "pixel_height",
         "sweep_blur",

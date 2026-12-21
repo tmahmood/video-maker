@@ -52,6 +52,11 @@ pub struct AnimationState {
     pub drop_count: u32,
     pub drop_size: f32,
     pub drop_seed: u64,
+    /// Fraction of the image revealed by the liquid-swirl mask (1 = all).
+    pub liquid_swirl: f64,
+    pub swirl_count: u32,
+    pub swirl_twist: f32,
+    pub swirl_seed: u64,
     /// Fraction of the image revealed by the pixel mask (1 = all).
     pub pixel: f64,
     pub pixel_width: u32,
@@ -100,6 +105,10 @@ impl Default for AnimationState {
             drop_count: 24,
             drop_size: 0.18,
             drop_seed: 0,
+            liquid_swirl: 1.0,
+            swirl_count: 6,
+            swirl_twist: 1.5,
+            swirl_seed: 0,
             pixel: 1.0,
             pixel_width: 16,
             pixel_height: 16,
@@ -145,6 +154,10 @@ impl AnimationState {
             drop_count: self.drop_count.clamp(1, 128),
             drop_size: self.drop_size.clamp(0.01, 2.0),
             drop_seed: self.drop_seed,
+            liquid_swirl: self.liquid_swirl.clamp(0.0, 1.0),
+            swirl_count: self.swirl_count.clamp(1, 64),
+            swirl_twist: self.swirl_twist.clamp(-6.0, 6.0),
+            swirl_seed: self.swirl_seed,
             pixel: self.pixel.clamp(0.0, 1.0),
             pixel_width: self.pixel_width.max(1),
             pixel_height: self.pixel_height.max(1),
@@ -319,6 +332,15 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
                 state.drop_seed = animation.drop_seed;
             }
         }
+        AnimationKind::LiquidSwirl => {
+            let visible = (if entry { eased } else { 1.0 - eased }).clamp(0.0, 1.0);
+            if visible < state.liquid_swirl {
+                state.liquid_swirl = visible;
+                state.swirl_count = animation.swirl_count;
+                state.swirl_twist = animation.swirl_twist;
+                state.swirl_seed = animation.swirl_seed;
+            }
+        }
         AnimationKind::Pixel => {
             let visible = (if entry { eased } else { 1.0 - eased }).clamp(0.0, 1.0);
             if visible < state.pixel {
@@ -389,6 +411,9 @@ mod tests {
             drop_count: 24,
             drop_size: 0.18,
             drop_seed: 0,
+            swirl_count: 6,
+            swirl_twist: 1.5,
+            swirl_seed: 0,
             pixel_width: 16,
             pixel_height: 16,
             curtain_blur: 16.0,
@@ -653,12 +678,50 @@ mod tests {
     }
 
     #[test]
+    fn liquid_swirl_transition_and_options() {
+        let none = animation(AnimationKind::None, 0.0);
+        let mut swirl = animation(AnimationKind::LiquidSwirl, 2.0);
+        swirl.swirl_count = 9;
+        swirl.swirl_twist = -2.5;
+        swirl.swirl_seed = 123;
+        for (t, expected) in [(0.0, 0.0), (0.5, 0.25), (1.0, 0.5), (2.0, 1.0), (3.0, 1.0)] {
+            let state = evaluate(&swirl, &none, &[], t, 4.0);
+            assert!((state.liquid_swirl - expected).abs() < 1e-9);
+            assert_eq!(state.liquid_streaks, 1.0);
+            assert_eq!(state.liquid_drops, 1.0);
+        }
+        let state = evaluate(&swirl, &none, &[], 1.0, 4.0);
+        assert_eq!(
+            (state.swirl_count, state.swirl_twist, state.swirl_seed),
+            (9, -2.5, 123)
+        );
+        for (t, expected) in [(0.0, 1.0), (2.0, 1.0), (3.0, 0.5), (4.0, 0.0)] {
+            let state = evaluate(&none, &swirl, &[], t, 4.0);
+            assert!((state.liquid_swirl - expected).abs() < 1e-9);
+        }
+        let exit_state = evaluate(&none, &swirl, &[], 3.0, 4.0);
+        assert_eq!(
+            (
+                exit_state.swirl_count,
+                exit_state.swirl_twist,
+                exit_state.swirl_seed
+            ),
+            (9, -2.5, 123)
+        );
+    }
+
+    #[test]
     fn liquid_transitions_support_sub_animation_modes() {
         let none = animation(AnimationKind::None, 0.0);
-        for kind in [AnimationKind::LiquidStreaks, AnimationKind::LiquidDrops] {
+        for kind in [
+            AnimationKind::LiquidStreaks,
+            AnimationKind::LiquidDrops,
+            AnimationKind::LiquidSwirl,
+        ] {
             let read = |state: &AnimationState| match kind {
                 AnimationKind::LiquidStreaks => state.liquid_streaks,
                 AnimationKind::LiquidDrops => state.liquid_drops,
+                AnimationKind::LiquidSwirl => state.liquid_swirl,
                 _ => unreachable!(),
             };
             for (mode, expected) in [

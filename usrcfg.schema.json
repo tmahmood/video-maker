@@ -333,6 +333,32 @@
           "format": "uint32",
           "minimum": 0
         },
+        "swirl_count": {
+          "description": "Number of spiralling liquid arms for `liquid-swirl` (1–64, default: 6).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "swirl_seed": {
+          "description": "Seed for reproducible `liquid-swirl` patterns.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "swirl_twist": {
+          "description": "Number of spiral turns from the centre to the edge for `liquid-swirl`\n(`-6.0..=6.0`, default: `1.5`). The sign reverses the swirl direction.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
         "type": {
           "description": "Animation type. Defaults to the matching value in the application\nconfig.",
           "anyOf": [
@@ -433,6 +459,11 @@
           "description": "Reveal or hide the image with expanding and merging liquid droplets.",
           "type": "string",
           "const": "liquid-drops"
+        },
+        {
+          "description": "Reveal or hide the image with liquid arms spiralling out from the centre.",
+          "type": "string",
+          "const": "liquid-swirl"
         },
         {
           "description": "Reveal or hide the image in a grid of rectangular pixel blocks.",
@@ -1394,6 +1425,32 @@
           ],
           "format": "uint32",
           "minimum": 0
+        },
+        "swirl_count": {
+          "description": "Number of spiralling liquid arms for `liquid-swirl` (1–64, default: 6).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "swirl_seed": {
+          "description": "Seed for reproducible `liquid-swirl` patterns.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "swirl_twist": {
+          "description": "Number of spiral turns from the centre to the edge for `liquid-swirl`\n(`-6.0..=6.0`, default: `1.5`). The sign reverses the swirl direction.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
         },
         "type": {
           "description": "Animation type. Defaults to the matching value in the application\nconfig.",
