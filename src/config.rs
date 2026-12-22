@@ -381,6 +381,27 @@ pub struct AnimationConfig {
     /// height (default: 0.08).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub curtain_softness: Option<f32>,
+    /// Number of columns of cards for `card-wipe` (1–32, default: 10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_columns: Option<u32>,
+    /// Number of rows of cards for `card-wipe` (1–32, default: 6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_rows: Option<u32>,
+    /// Depth distance for `card-wipe` cards at the start of the animation,
+    /// as a multiple of the image's shorter side (default: 1.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_depth: Option<f32>,
+    /// Maximum 3D tilt of each card for `card-wipe` in degrees
+    /// (default: 60.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_rotation: Option<f32>,
+    /// Lateral scatter distance for `card-wipe` cards, as a fraction of the
+    /// fully off-screen travel (default: 0.4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_distance: Option<f32>,
+    /// Seed for reproducible `card-wipe` scatter and wipe order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_seed: Option<u64>,
 }
 
 /// One additional animation inside an image section, timed from that image's
@@ -594,11 +615,15 @@ pub enum AnimationKind {
     /// next image, blurring the incoming image and sharpening it as the
     /// curtain moves.
     Curtain,
+    /// Collect the image from a grid of 3D cards that fly in, tilt and settle
+    /// into place; an exit lifts the cards away again.
+    CardWipe,
 }
 
-/// Direction used by `slide` and `curtain`. For `slide`, an entry comes from
-/// the side and an exit leaves towards it. For `curtain`, it is the side the
-/// reveal starts from and the curtain then moves away from that side.
+/// Direction used by `slide`, `curtain` and `card-wipe`. For `slide`, an entry
+/// comes from the side and an exit leaves towards it. For `curtain`, it is the
+/// side the reveal starts from and the curtain then moves away from that side.
+/// For `card-wipe`, it is the side the card-collection wave starts from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum Direction {
@@ -772,6 +797,12 @@ pub struct ResolvedAnimation {
     pub pixel_height: u32,
     pub curtain_blur: f32,
     pub curtain_softness: f32,
+    pub card_columns: u32,
+    pub card_rows: u32,
+    pub card_depth: f32,
+    pub card_rotation: f32,
+    pub card_distance: f32,
+    pub card_seed: u64,
 }
 
 impl ResolvedAnimation {
@@ -1363,10 +1394,10 @@ impl UserConfig {
 #
 # Optional animation sections (one per image):
 #   [images.entry] / [images.exit]
-#   type      = \"none\" | \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"liquid-swirl\" | \"pixel\" | \"curtain\"
+#   type      = \"none\" | \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"liquid-swirl\" | \"pixel\" | \"curtain\" | \"card-wipe\"
 #   duration  = seconds
 #   easing    = \"linear\" | \"ease-in-out-cubic\" | \"ease-out-back\" | ...
-#   direction = \"left\" | \"right\" | \"up\" | \"down\"   (slide, curtain)
+#   direction = \"left\" | \"right\" | \"up\" | \"down\"   (slide, curtain, card-wipe)
 #   scale     = 0.75                                  (zoom only)
 #   degrees   = 12                                    (rotate only)
 #   distance  = 1.0                                   (slide only)
@@ -1395,21 +1426,33 @@ impl UserConfig {
 #   pixel_height = 16                                 (pixel block height in pixels)
 #   curtain_blur = 16                                 (curtain incoming-image blur sigma; alias blur)
 #   curtain_softness = 0.08                           (curtain edge softness fraction)
+#   card_columns = 10                                 (card-wipe columns, 1..32)
+#   card_rows = 6                                     (card-wipe rows, 1..32)
+#   card_depth = 1.0                                  (card-wipe start depth, x shorter side)
+#   card_rotation = 60                                (card-wipe maximum 3D tilt in degrees)
+#   card_distance = 0.4                               (card-wipe lateral scatter fraction)
+#   card_seed = 42                                    (optional reproducible seed)
 #
 # Optional sub-animations (repeatable, start is relative to this image):
 #   [[images.sub_animations]]
-#   type      = \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"liquid-swirl\" | \"pixel\" | \"curtain\"
+#   type      = \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"liquid-swirl\" | \"pixel\" | \"curtain\" | \"card-wipe\"
 #   start     = 0.0        # seconds from the start of this image
 #   duration  = 0.5
 #   mode      = \"pulse\"    # pulse | in | out
 #   easing    = \"ease-in-out-cubic\"
-#   direction = \"left\"     (slide, curtain)
+#   direction = \"left\"     (slide, curtain, card-wipe)
 #   scale     = 0.75       (zoom only)
 #   degrees   = 12         (rotate only)
 #   distance  = 1.0        (slide only)
 #   sweep_blur = 16        (circular-sweep only)
 #   curtain_blur = 16      (curtain only)
 #   curtain_softness = 0.08 (curtain only)
+#   card_columns = 10      (card-wipe only)
+#   card_rows = 6          (card-wipe only)
+#   card_depth = 1.0       (card-wipe only)
+#   card_rotation = 60     (card-wipe only)
+#   card_distance = 0.4    (card-wipe only)
+#   card_seed = 42         (optional reproducible seed)
 #
 # Optional effects sections:
 #   [effects]              # applied to ALL images, after each image's effects
@@ -1666,6 +1709,26 @@ fn resolve_animation(
     if !curtain_softness.is_finite() || !(0.0..=0.5).contains(&curtain_softness) {
         bail!("{label}: curtain_softness must be between 0 and 0.5");
     }
+    let card_columns = config.and_then(|c| c.card_columns).unwrap_or(10);
+    if !(1..=32).contains(&card_columns) {
+        bail!("{label}: card_columns must be between 1 and 32");
+    }
+    let card_rows = config.and_then(|c| c.card_rows).unwrap_or(6);
+    if !(1..=32).contains(&card_rows) {
+        bail!("{label}: card_rows must be between 1 and 32");
+    }
+    let card_depth = config.and_then(|c| c.card_depth).unwrap_or(1.0);
+    if !card_depth.is_finite() || !(0.0..=5.0).contains(&card_depth) {
+        bail!("{label}: card_depth must be between 0 and 5");
+    }
+    let card_rotation = config.and_then(|c| c.card_rotation).unwrap_or(60.0);
+    if !card_rotation.is_finite() || !(0.0..=180.0).contains(&card_rotation) {
+        bail!("{label}: card_rotation must be between 0 and 180 degrees");
+    }
+    let card_distance = config.and_then(|c| c.card_distance).unwrap_or(0.4);
+    if !card_distance.is_finite() || !(0.0..=5.0).contains(&card_distance) {
+        bail!("{label}: card_distance must be between 0 and 5");
+    }
 
     Ok(ResolvedAnimation {
         kind,
@@ -1710,6 +1773,14 @@ fn resolve_animation(
         pixel_height,
         curtain_blur,
         curtain_softness,
+        card_columns,
+        card_rows,
+        card_depth,
+        card_rotation,
+        card_distance,
+        card_seed: config
+            .and_then(|c| c.card_seed)
+            .unwrap_or_else(|| derived_seed(label)),
     })
 }
 
@@ -1746,7 +1817,7 @@ fn resolve_sub_animations(
         }
         if config.animation.kind.is_none() {
             bail!(
-                "{item}: type is required (none, fade, slide, zoom-in, zoom-out, rotate, circular-sweep, break-away, liquid-streaks, liquid-drops, liquid-swirl, pixel, curtain)"
+                "{item}: type is required (none, fade, slide, zoom-in, zoom-out, rotate, circular-sweep, break-away, liquid-streaks, liquid-drops, liquid-swirl, pixel, curtain, card-wipe)"
             );
         }
 
@@ -2899,6 +2970,86 @@ mod tests {
         assert_eq!(image.entry.curtain_blur, 4.0);
         assert_eq!(image.exit.direction, Direction::Down);
         assert_eq!(image.sub_animations[0].animation.curtain_blur, 9.0);
+    }
+
+    #[test]
+    fn card_wipe_defaults_overrides_and_validation() {
+        let resolve = |text| {
+            let config: AnimationConfig = parse_toml(text).unwrap();
+            resolve_animation(Some(&config), AnimationKind::CardWipe, &app(), 2.0, "entry")
+        };
+        let defaults = resolve("").unwrap();
+        assert_eq!(defaults.kind, AnimationKind::CardWipe);
+        assert_eq!((defaults.card_columns, defaults.card_rows), (10, 6));
+        assert_eq!(
+            (
+                defaults.card_depth,
+                defaults.card_rotation,
+                defaults.card_distance
+            ),
+            (1.0, 60.0, 0.4)
+        );
+        assert_eq!(defaults.direction, Direction::Left);
+
+        let configured = resolve(
+            "card_columns = 12\ncard_rows = 8\ncard_depth = 1.5\n\
+             card_rotation = 75\ncard_distance = 0.7\ndirection = \"up\"\ncard_seed = 42",
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                configured.card_columns,
+                configured.card_rows,
+                configured.card_depth,
+                configured.card_rotation,
+                configured.card_distance,
+                configured.card_seed,
+                configured.direction
+            ),
+            (12, 8, 1.5, 75.0, 0.7, 42, Direction::Up)
+        );
+
+        for invalid in [
+            "card_columns = 0",
+            "card_columns = 33",
+            "card_rows = 0",
+            "card_rows = 33",
+            "card_depth = -0.1",
+            "card_depth = 5.1",
+            "card_rotation = -1",
+            "card_rotation = 181",
+            "card_distance = -0.1",
+            "card_distance = 5.1",
+        ] {
+            let config: AnimationConfig = parse_toml(invalid).unwrap();
+            let error =
+                resolve_animation(Some(&config), AnimationKind::CardWipe, &app(), 2.0, "entry")
+                    .unwrap_err()
+                    .to_string();
+            assert!(
+                error.contains("card_"),
+                "{invalid}: expected a card-wipe option error, got {error}"
+            );
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.png"), b"x").unwrap();
+        let config: UserConfig = parse_toml(
+            "[[images]]\npath = \"a.png\"\nduration = 3.0\n\
+             [images.entry]\ntype = \"card-wipe\"\ncard_columns = 4\n\
+             [images.exit]\ntype = \"card-wipe\"\ndirection = \"right\"\ncard_seed = 9\n\
+             [[images.sub_animations]]\ntype = \"card-wipe\"\nstart = 0.5\ncard_rows = 2\n",
+        )
+        .unwrap();
+        let resolved = config
+            .resolve(&app(), dir.path().join("usrcfg.toml"))
+            .unwrap();
+        let image = &resolved.images[0];
+        assert_eq!(image.entry.kind, AnimationKind::CardWipe);
+        assert_eq!(image.entry.card_columns, 4);
+        assert_eq!(image.exit.direction, Direction::Right);
+        assert_eq!(image.exit.card_seed, 9);
+        assert_eq!(image.sub_animations[0].animation.card_rows, 2);
     }
 
     #[test]

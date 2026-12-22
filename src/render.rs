@@ -566,6 +566,7 @@ fn render_frame_with_motion(
         || state.liquid_swirl <= 0.0
         || state.pixel <= 0.0
         || state.curtain <= 0.0
+        || state.card_wipe <= 0.0
     {
         return;
     }
@@ -628,6 +629,8 @@ fn render_frame_with_motion(
 
     if state.break_away > 1e-6 {
         composite_broken(canvas, transformed, x, y, state.opacity as f32, state);
+    } else if state.card_wipe < 1.0 - 1e-9 {
+        composite_card_wipe(canvas, transformed, x, y, state.opacity as f32, state);
     } else {
         composite(canvas, transformed, x, y, state.opacity as f32, state);
     }
@@ -721,6 +724,276 @@ fn composite_broken(
             let target_y = y + top as i64 + offset_y.round() as i64;
             composite(canvas, rotated_ref, target_x, target_y, opacity, &masked);
         }
+    }
+}
+
+/// One card of the `card-wipe` transition, positioned in canvas space.
+struct CardInstance {
+    left: u32,
+    top: u32,
+    width: u32,
+    height: u32,
+    /// Destination quad corners in canvas coordinates, ordered top-left,
+    /// top-right, bottom-right, bottom-left.
+    corners: [(f64, f64); 4],
+    /// Clipped canvas bounding box: left, top, width, height.
+    bbox: (i64, i64, u32, u32),
+    /// Depth sort key: larger values are farther from the viewer.
+    z: f64,
+    alpha: f32,
+    settled: bool,
+}
+
+/// Composite an image that is assembling from (or breaking into) a grid of
+/// 3D cards for the `card-wipe` transition.
+///
+/// The image is split into a grid of cards. Each card starts deeper in the
+/// scene, tilted around all three axes and scattered away from its home, then
+/// eases toward its exact flat position as its local progress reaches one. A
+/// seeded delay combined with the configured wipe direction makes the cards
+/// collect in a sweeping wave. `progress == 1` leaves every card settled, and
+/// the caller uses the normal compositor for the untouched image.
+fn composite_card_wipe(
+    canvas: &mut RgbaImage,
+    image: &RgbaImage,
+    x: i64,
+    y: i64,
+    opacity: f32,
+    state: &AnimationState,
+) {
+    let progress = state.card_wipe.clamp(0.0, 1.0);
+    let opacity = opacity.clamp(0.0, 1.0);
+    if progress <= 0.0 || progress >= 1.0 || opacity <= 0.0 {
+        return;
+    }
+    let image_width = image.width();
+    let image_height = image.height();
+    if image_width == 0 || image_height == 0 {
+        return;
+    }
+
+    let columns = state.card_columns.clamp(1, 32) as usize;
+    let rows = state.card_rows.clamp(1, 32) as usize;
+    let cell_width = image_width.div_ceil(columns as u32).max(1);
+    let cell_height = image_height.div_ceil(rows as u32).max(1);
+    let half_width = f64::from(image_width) / 2.0;
+    let half_height = f64::from(image_height) / 2.0;
+    let canvas_width = i64::from(canvas.width());
+    let canvas_height = i64::from(canvas.height());
+    let travel_x = (canvas_width as f64 + f64::from(image_width)) / 2.0;
+    let travel_y = (canvas_height as f64 + f64::from(image_height)) / 2.0;
+    let short_side = f64::from(image_width.min(image_height)).max(1.0);
+    let camera_distance = 1.25
+        * f64::from(image_width)
+            .hypot(f64::from(image_height))
+            .max(1.0);
+    let start_depth = state.card_depth.max(0.0) * short_side;
+    let max_rotation = state.card_rotation.max(0.0).to_radians();
+    let spread = state.card_distance.max(0.0);
+
+    // Cards are released in a directional wave with seeded jitter. Keeping the
+    // delay below one leaves every card time to settle before progress reaches
+    // one.
+    const MAX_DELAY: f64 = 0.45;
+    let local_span = 1.0 - MAX_DELAY;
+
+    let mut cards = Vec::with_capacity(columns * rows);
+    for row in 0..rows {
+        let top = (row as u32) * cell_height;
+        if top >= image_height {
+            break;
+        }
+        let height = cell_height.min(image_height - top);
+        for column in 0..columns {
+            let left = (column as u32) * cell_width;
+            if left >= image_width {
+                break;
+            }
+            let width = cell_width.min(image_width - left);
+            let index = (row * columns + column) as u64;
+            let seed = state
+                .card_seed
+                .wrapping_add(index.wrapping_mul(0x9e37_79b9_7f4a_7c15))
+                ^ 0x243f_6a88_85a3_08d3;
+
+            let centre_in_image_x = f64::from(left) + f64::from(width) / 2.0;
+            let centre_in_image_y = f64::from(top) + f64::from(height) / 2.0;
+            let u = centre_in_image_x / f64::from(image_width);
+            let v = centre_in_image_y / f64::from(image_height);
+            let (along, across) = match state.card_direction {
+                Direction::Left => (u, v),
+                Direction::Right => (1.0 - u, v),
+                Direction::Up => (v, u),
+                Direction::Down => (1.0 - v, u),
+            };
+            let wave = 0.78 * along + 0.22 * across;
+            let jitter = random_fraction(seed ^ 0x7f4a_7c15_9e37_79b9);
+            let delay = MAX_DELAY * (0.55 * wave + 0.45 * jitter);
+            let local = ((progress - delay) / local_span).clamp(0.0, 1.0);
+
+            if local >= 1.0 - 1e-9 {
+                let target_x = x + i64::from(left);
+                let target_y = y + i64::from(top);
+                if target_x + i64::from(width) <= 0
+                    || target_y + i64::from(height) <= 0
+                    || target_x >= canvas_width
+                    || target_y >= canvas_height
+                {
+                    continue;
+                }
+                cards.push(CardInstance {
+                    left,
+                    top,
+                    width,
+                    height,
+                    corners: [(0.0, 0.0); 4],
+                    bbox: (target_x, target_y, width, height),
+                    z: 0.0,
+                    alpha: opacity,
+                    settled: true,
+                });
+                continue;
+            }
+
+            let alpha = opacity * smoothstep(0.0, 0.35, local) as f32;
+            if alpha <= 0.0 {
+                continue;
+            }
+            let remaining = (1.0 - local).powi(3);
+            let tilt = |salt: u64, scale: f64| {
+                (random_fraction(seed ^ salt) * 2.0 - 1.0) * max_rotation * scale * remaining
+            };
+            let yaw = tilt(0x9e37_79b9_7f4a_7c15, 1.0);
+            let pitch = tilt(0xbf58_476d_1ce4_e5b9, 1.0);
+            let roll = tilt(0x94d0_49bb_1331_11eb, 0.6);
+
+            let direction_x = (centre_in_image_x - half_width) / half_width.max(1.0);
+            let direction_y = (centre_in_image_y - half_height) / half_height.max(1.0);
+            let jitter_x = random_fraction(seed ^ 0xd6e8_feb8_6659_fd93) * 2.0 - 1.0;
+            let jitter_y = random_fraction(seed ^ 0xa5a5_5a5a_c3c3_3c3c) * 2.0 - 1.0;
+            let offset_x = (direction_x + 0.35 * jitter_x) * remaining * spread * travel_x;
+            let offset_y = (direction_y + 0.35 * jitter_y) * remaining * spread * travel_y;
+            let offset_z = remaining * start_depth;
+            let centre_x = x as f64 + centre_in_image_x + offset_x;
+            let centre_y = y as f64 + centre_in_image_y + offset_y;
+
+            let half_card_width = f64::from(width) / 2.0;
+            let half_card_height = f64::from(height) / 2.0;
+            let source_corners = [
+                (-half_card_width, -half_card_height),
+                (half_card_width, -half_card_height),
+                (half_card_width, half_card_height),
+                (-half_card_width, half_card_height),
+            ];
+            let (sin_yaw, cos_yaw) = yaw.sin_cos();
+            let (sin_pitch, cos_pitch) = pitch.sin_cos();
+            let (sin_roll, cos_roll) = roll.sin_cos();
+            let mut corners = [(0.0f64, 0.0f64); 4];
+            let mut min_x = f64::INFINITY;
+            let mut min_y = f64::INFINITY;
+            let mut max_x = f64::NEG_INFINITY;
+            let mut max_y = f64::NEG_INFINITY;
+            for (corner, (source_x, source_y)) in corners.iter_mut().zip(source_corners) {
+                // Rotate around X (pitch), then Y (yaw), then Z (roll) about
+                // the card's centre, push it back in depth and project it
+                // through a finite camera. The sign of z is into the screen.
+                let pitched_z = source_y * sin_pitch;
+                let pitched_y = source_y * cos_pitch;
+                let yaw_x = source_x * cos_yaw + pitched_z * sin_yaw;
+                let yaw_z = -source_x * sin_yaw + pitched_z * cos_yaw;
+                let rolled_x = yaw_x * cos_roll - pitched_y * sin_roll;
+                let rolled_y = yaw_x * sin_roll + pitched_y * cos_roll;
+                let depth = yaw_z + offset_z;
+                let perspective =
+                    camera_distance / (camera_distance + depth).max(camera_distance * 0.25);
+                let screen_x = centre_x + rolled_x * perspective;
+                let screen_y = centre_y + rolled_y * perspective;
+                *corner = (screen_x, screen_y);
+                min_x = min_x.min(screen_x);
+                min_y = min_y.min(screen_y);
+                max_x = max_x.max(screen_x);
+                max_y = max_y.max(screen_y);
+            }
+
+            let bbox_left = (min_x.floor() as i64).max(0);
+            let bbox_top = (min_y.floor() as i64).max(0);
+            let bbox_right = (max_x.ceil() as i64).min(canvas_width);
+            let bbox_bottom = (max_y.ceil() as i64).min(canvas_height);
+            if bbox_left >= bbox_right || bbox_top >= bbox_bottom {
+                continue;
+            }
+            cards.push(CardInstance {
+                left,
+                top,
+                width,
+                height,
+                corners,
+                bbox: (
+                    bbox_left,
+                    bbox_top,
+                    (bbox_right - bbox_left) as u32,
+                    (bbox_bottom - bbox_top) as u32,
+                ),
+                z: offset_z,
+                alpha,
+                settled: false,
+            });
+        }
+    }
+
+    // Paint far cards first so nearer cards overlap them correctly. Settled
+    // cards sit at z = 0 and are painted last, on top of any card still
+    // arriving from behind the image plane.
+    cards.sort_by(|a, b| b.z.total_cmp(&a.z));
+    for card in cards {
+        let piece = image::imageops::crop_imm(image, card.left, card.top, card.width, card.height)
+            .to_image();
+        if card.settled {
+            composite(
+                canvas,
+                &piece,
+                card.bbox.0,
+                card.bbox.1,
+                card.alpha,
+                &AnimationState::default(),
+            );
+            continue;
+        }
+
+        let (bbox_x, bbox_y, bbox_width, bbox_height) = card.bbox;
+        let from = [
+            (0.0, 0.0),
+            (card.width as f32, 0.0),
+            (card.width as f32, card.height as f32),
+            (0.0, card.height as f32),
+        ];
+        let to = card.corners.map(|(corner_x, corner_y)| {
+            (
+                (corner_x - bbox_x as f64) as f32,
+                (corner_y - bbox_y as f64) as f32,
+            )
+        });
+        let Some(projection) = Projection::from_control_points(from, to) else {
+            continue;
+        };
+        let mut warped = RgbaImage::new(bbox_width, bbox_height);
+        warp_into(
+            &piece,
+            projection,
+            Interpolation::Bilinear,
+            // Clamp sample coordinates to the card's edge pixels so nearly
+            // settled cards meet without hairline gaps between tiles.
+            Border::Replicate,
+            &mut warped,
+        );
+        composite(
+            canvas,
+            &warped,
+            bbox_x,
+            bbox_y,
+            card.alpha,
+            &AnimationState::default(),
+        );
     }
 }
 

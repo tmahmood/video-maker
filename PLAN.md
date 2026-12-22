@@ -1116,6 +1116,55 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   JS syntax check and `git diff --check` pass. A 160x120 20-fps CLI render with
   `liquid-swirl` entry and exit animations produced 40 frames / 2.00s.
 
+### CR-045 — 3D card-wipe transition
+
+- **Status:** done on `feature/card-wipe`; merge pending authorization.
+- **Request:** implement a card wipe where pixels collect to form the actual
+  image in a 3D formation.
+- **Design:**
+  - New `card-wipe` animation kind for entries, exits and sub-animations.
+  - Splits the transformed image into a grid of cards, each textured from the
+    matching region of the real image, and animates them in 3D: perspective
+    projection with yaw/pitch/roll tilt, depth travel toward the image plane
+    and lateral scatter. Cards are depth-sorted and fade in as they assemble.
+  - A seeded delay plus the configured `direction` makes cards collect in a
+    sweeping wave; the seed defaults from the image and animation position.
+  - Settled cards map pixel-exactly to the untouched image; the end of an
+    entry (and start of an exit) renders the exact intact image. An exit
+    reverses the motion and lifts the cards away to reveal the next image.
+  - Options: `card_columns` (1–32, default `10`), `card_rows` (1–32, default
+    `6`), `card_depth` (0–5, default `1.0`), `card_rotation` (0–180 degrees,
+    default `60`), `card_distance` (0–5, default `0.4`) and `card_seed`.
+- **Implementation:**
+  - `src/config.rs`: card-wipe config/resolved fields, `CardWipe` kind,
+    validation, derived seed, docs, `init` hints and sub-animation type list.
+  - `src/animation.rs`: card-wipe state/options and entry/exit/sub-animation
+    evaluation with clamping and least-visible blending.
+  - `src/render.rs`: `composite_card_wipe` with per-card 3D corner projection,
+    bounded per-card `Projection` warping, depth sorting and exact settled
+    tile compositing; wired into the frame compositor.
+  - `src/web/index.html`: adds `card-wipe` to entry/exit/sub-animation type
+    selectors and a Card wipe options editor (columns, rows, depth, scatter,
+    3D tilt and seed).
+  - `README.md` and regenerated `usrcfg.schema.json` updated.
+  - Tests cover config defaults/overrides/validation, animation timing and
+    sub-animation modes, deterministic rendering, option effects, directional
+    wave formation, exact endpoints and next-image exit backdrop; schema tests
+    cover the new kind and fields.
+- **Tasks:**
+  - [x] Add `card-wipe` config fields, kind, resolution, validation, docs and `init` hints.
+  - [x] Add animation state/evaluation for entry, exit and sub-animations.
+  - [x] Implement 3D card collection rendering with exact settled endpoints.
+  - [x] Expose card-wipe options in the web UI and update README/schema.
+  - [x] Add unit, integration and schema tests.
+  - [x] Run fmt, clippy, tests, rustdoc, JS syntax check and CLI render check.
+- **Verification:** 125 unit tests, 30 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`),
+  web JS syntax check and `git diff --check` pass. A 640x360 20-fps CLI render
+  with `card-wipe` entry and exit (and the exit revealing a second image behind
+  a Ken Burns motion) produced the expected frames; sampled frames were
+  inspected to confirm the 3D card collection and dispersal.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

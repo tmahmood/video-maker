@@ -71,6 +71,15 @@ pub struct AnimationState {
     /// exiting image.
     pub curtain_backdrop_blur: f64,
     pub curtain_exit: bool,
+    /// Fraction of the image assembled by the 3D card-wipe mask (1 = all).
+    pub card_wipe: f64,
+    pub card_columns: u32,
+    pub card_rows: u32,
+    pub card_depth: f64,
+    pub card_rotation: f64,
+    pub card_distance: f64,
+    pub card_direction: Direction,
+    pub card_seed: u64,
 }
 
 impl Default for AnimationState {
@@ -118,6 +127,14 @@ impl Default for AnimationState {
             curtain_image_blur: 0.0,
             curtain_backdrop_blur: 0.0,
             curtain_exit: false,
+            card_wipe: 1.0,
+            card_columns: 10,
+            card_rows: 6,
+            card_depth: 1.0,
+            card_rotation: 60.0,
+            card_distance: 0.4,
+            card_direction: Direction::Left,
+            card_seed: 0,
         }
     }
 }
@@ -167,6 +184,14 @@ impl AnimationState {
             curtain_image_blur: self.curtain_image_blur.max(0.0),
             curtain_backdrop_blur: self.curtain_backdrop_blur.max(0.0),
             curtain_exit: self.curtain_exit,
+            card_wipe: self.card_wipe.clamp(0.0, 1.0),
+            card_columns: self.card_columns.clamp(1, 32),
+            card_rows: self.card_rows.clamp(1, 32),
+            card_depth: self.card_depth.clamp(0.0, 5.0),
+            card_rotation: self.card_rotation.clamp(0.0, 180.0),
+            card_distance: self.card_distance.clamp(0.0, 5.0),
+            card_direction: self.card_direction,
+            card_seed: self.card_seed,
         }
     }
 }
@@ -362,6 +387,19 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
                 state.curtain_exit = !entry;
             }
         }
+        AnimationKind::CardWipe => {
+            let visible = (if entry { eased } else { 1.0 - eased }).clamp(0.0, 1.0);
+            if visible < state.card_wipe {
+                state.card_wipe = visible;
+                state.card_columns = animation.card_columns;
+                state.card_rows = animation.card_rows;
+                state.card_depth = animation.card_depth as f64;
+                state.card_rotation = animation.card_rotation as f64;
+                state.card_distance = animation.card_distance as f64;
+                state.card_direction = animation.direction;
+                state.card_seed = animation.card_seed;
+            }
+        }
     }
 }
 
@@ -418,6 +456,12 @@ mod tests {
             pixel_height: 16,
             curtain_blur: 16.0,
             curtain_softness: 0.08,
+            card_columns: 10,
+            card_rows: 6,
+            card_depth: 1.0,
+            card_rotation: 60.0,
+            card_distance: 0.4,
+            card_seed: 0,
         }
     }
 
@@ -826,6 +870,56 @@ mod tests {
                     (state.curtain - expected).abs() < 1e-9,
                     "{mode:?} at {t}: expected {expected}, got {}",
                     state.curtain
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn card_wipe_entry_exit_and_sub_animation_modes() {
+        let none = animation(AnimationKind::None, 0.0);
+        let mut card = animation(AnimationKind::CardWipe, 2.0);
+        card.card_columns = 7;
+        card.card_rows = 5;
+        card.card_depth = 1.5;
+        card.card_rotation = 45.0;
+        card.card_distance = 0.25;
+        card.direction = Direction::Right;
+        card.card_seed = 11;
+
+        for (t, expected) in [(0.0, 0.0), (0.5, 0.25), (1.0, 0.5), (2.0, 1.0), (3.0, 1.0)] {
+            let state = evaluate(&card, &none, &[], t, 4.0);
+            assert!((state.card_wipe - expected).abs() < 1e-9);
+            if t < 2.0 {
+                assert_eq!(state.card_columns, 7);
+                assert_eq!(state.card_rows, 5);
+                assert!((state.card_depth - 1.5).abs() < 1e-9);
+                assert!((state.card_rotation - 45.0).abs() < 1e-9);
+                assert!((state.card_distance - 0.25).abs() < 1e-9);
+                assert_eq!(state.card_direction, Direction::Right);
+                assert_eq!(state.card_seed, 11);
+            }
+        }
+        for (t, expected) in [(0.0, 1.0), (2.0, 1.0), (3.0, 0.5), (4.0, 0.0)] {
+            let state = evaluate(&none, &card, &[], t, 4.0);
+            assert!((state.card_wipe - expected).abs() < 1e-9);
+        }
+        let exit_state = evaluate(&none, &card, &[], 3.0, 4.0);
+        assert_eq!(exit_state.card_columns, 7);
+        assert_eq!(exit_state.card_direction, Direction::Right);
+
+        for (mode, expected) in [
+            (SubAnimationMode::In, [1.0, 0.0, 0.5, 1.0, 1.0]),
+            (SubAnimationMode::Out, [1.0, 1.0, 0.5, 0.0, 0.0]),
+            (SubAnimationMode::Pulse, [1.0, 1.0, 0.0, 1.0, 1.0]),
+        ] {
+            let sub = [sub_animation(AnimationKind::CardWipe, 1.0, mode)];
+            for (t, expected) in [0.5, 1.0, 1.5, 2.0, 2.5].into_iter().zip(expected) {
+                let state = evaluate(&none, &none, &sub, t, 3.0);
+                assert!(
+                    (state.card_wipe - expected).abs() < 1e-9,
+                    "{mode:?} at {t}: expected {expected}, got {}",
+                    state.card_wipe
                 );
             }
         }

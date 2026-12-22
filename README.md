@@ -107,8 +107,9 @@ session templates, and each session gets its own directory for uploaded images,
   options (columns, rows, distance, rotation and seed), the liquid-streaks,
   liquid-drops and liquid-swirl options (stream/droplet/arm counts, flow
   angle, drop size, swirl twist and seeds), the pixel options (block width and
-  height), the curtain options (blur and edge softness) and the shimmer
-  options (band width, blur sigma and angle);
+  height), the curtain options (blur and edge softness), the card-wipe options
+  (columns, rows, depth, scatter, 3D tilt and seed) and the shimmer options
+  (band width, blur sigma and angle);
 - toggle an inline looping GIF preview at the top of any entry, exit or
   sub-animation section using the current settings, including unsaved edits;
   visible previews refresh automatically when settings change;
@@ -185,8 +186,8 @@ duration = 3.0              # seconds
 fit = "contain"             # contain | cover | stretch
 
 [images.entry]
-type = "slide"              # none | fade | slide | zoom-in | zoom-out | rotate | circular-sweep | break-away | liquid-streaks | liquid-drops | liquid-swirl | pixel | curtain
-direction = "left"          # left | right | up | down (slide and curtain)
+type = "slide"              # none | fade | slide | zoom-in | zoom-out | rotate | circular-sweep | break-away | liquid-streaks | liquid-drops | liquid-swirl | pixel | curtain | card-wipe
+direction = "left"          # left | right | up | down (slide, curtain and card-wipe)
 duration = 0.8
 easing = "ease-out-cubic"
 
@@ -245,10 +246,10 @@ path = "photos/02.jpg"
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `type` | `none`, `fade`, `slide`, `zoom-in`, `zoom-out`, `rotate`, `circular-sweep`, `break-away`, `liquid-streaks`, `liquid-drops`, `liquid-swirl`, `pixel`, `curtain` | app config |
+| `type` | `none`, `fade`, `slide`, `zoom-in`, `zoom-out`, `rotate`, `circular-sweep`, `break-away`, `liquid-streaks`, `liquid-drops`, `liquid-swirl`, `pixel`, `curtain`, `card-wipe` | app config |
 | `duration` | Animation length in seconds | app config |
 | `easing` | Easing name (see below) | app config |
-| `direction` | `left`, `right`, `up`, `down` for `slide` and `curtain` | `left` |
+| `direction` | `left`, `right`, `up`, `down` for `slide`, `curtain` and the start side of the `card-wipe` wave | `left` |
 | `scale` | Alternate scale for `zoom-in`/`zoom-out` | `0.75` / `1.35` |
 | `degrees` | Rotation amount for `rotate` | `12` |
 | `distance` | Slide distance as a fraction of fully off-screen | `1.0` |
@@ -277,6 +278,12 @@ path = "photos/02.jpg"
 | `pixel_height` | Pixel block height for `pixel` in image pixels (positive integer; `height` accepted as an alias) | `16` |
 | `curtain_blur` | Maximum Gaussian blur sigma in pixels for the incoming image during `curtain` (0–100; `blur` accepted as an alias) | `16` |
 | `curtain_softness` | Curtain edge softness as a fraction of the image width/height (0–0.5) | `0.08` |
+| `card_columns` | Number of columns of cards for `card-wipe` (1–32) | `10` |
+| `card_rows` | Number of rows of cards for `card-wipe` (1–32) | `6` |
+| `card_depth` | Start depth of `card-wipe` cards as a multiple of the image's shorter side (0–5; `0` disables depth) | `1.0` |
+| `card_rotation` | Maximum 3D tilt of each card for `card-wipe` in degrees (0–180) | `60` |
+| `card_distance` | Lateral scatter of `card-wipe` cards as a fraction of fully off-screen travel (0–5) | `0.4` |
+| `card_seed` | Seed for reproducible `card-wipe` scatter and wipe order | derived from image and animation position |
 
 Animation behaviour:
 
@@ -322,6 +329,13 @@ Animation behaviour:
   blurred by `curtain_blur` and sharpens progressively as the curtain exposes
   more of it. On entry the animated image itself is revealed and sharpened the
   same way.
+- `card-wipe` — splits the image into a grid of cards and collects them in
+  3D to form the picture. Each card starts deeper in the scene, tilted around
+  its axes and scattered away from its home, then flies forward, straightens
+  and locks into its exact pixels. Cards arrive in a seeded wave that starts
+  from `direction`; an exit reverses the motion and lifts the cards away to
+  reveal the next image. At the end of an entry (and the start of an exit) the
+  cards are pixel-identical to the untouched image.
 - `none` — no animation. Its duration is forced to zero.
 
 For a sweep with a reproducible random pattern:
@@ -457,6 +471,28 @@ curtain_softness = 0.1
 The blur amount is largest at the start of the reveal and decreases to zero as
 the curtain moves across. `curtain` works for entries, exits and
 sub-animations too.
+
+A 3D card wipe can be tuned with a different grid and flight distance:
+
+```toml
+[images.entry]
+type = "card-wipe"
+duration = 1.0
+card_columns = 12     # grid of cards
+card_rows = 7
+card_depth = 1.2      # starts deeper, measured in shorter-side lengths
+card_distance = 0.45  # lateral scatter as a fraction of off-screen travel
+card_rotation = 65    # maximum 3D tilt in degrees
+direction = "left"    # collection wave starts at this side
+card_seed = 42        # optional; change for another scatter pattern
+```
+
+Cards are rendered with a real perspective projection: they rotate around the
+X, Y and Z axes and move along the depth axis while converging on their final
+flat arrangement. `card_columns = 1` with `card_rows = 1` gives one large
+photo card, while larger grids make the image assemble from many smaller
+pixels. `card_seed` and `direction` work for entries, exits and
+sub-animations too; the seed defaults from the image and animation position.
 
 Entry and exit animations are combined if they overlap. A warning is logged
 when the sum of their durations exceeds the image duration; each animation is
@@ -840,8 +876,8 @@ no temporary frame files are created.
    the exit's own timing or duration. During a crossfade, both adjacent slots
    are rendered and their canvases are blended.
 4. Apply motion, scale/rotation/translation/opacity, animated masks
-   (circular-sweep, liquid-streaks, liquid-drops, liquid-swirl, pixel and
-   curtain) and alpha-composite the image over the next image (fitted with
+   (circular-sweep, liquid-streaks, liquid-drops, liquid-swirl, pixel,
+   curtain and 3D card-wipe) and alpha-composite the image over the next image (fitted with
    `cover` and optionally blurred for a circular-sweep or curtain transition)
    while its exit animation runs, or over the configured background during
    entry and hold (and for the last image), then write the raw RGBA frame to
@@ -871,7 +907,7 @@ cleanly otherwise.
   continuous motion is configured separately with `[motion]` / `[images.motion]`.
 - The web UI edits the common usrcfg fields. It exposes entry, exit and
   sub-animation types including the circular-sweep, break-away, liquid-streaks,
-  liquid-drops, liquid-swirl, pixel and curtain options and all motion kinds,
+  liquid-drops, liquid-swirl, pixel, curtain and card-wipe options and all motion kinds,
   but not raw TOML editing or the
   `zoom-in`/`zoom-out` scale, `rotate` degrees and `slide` distance options;
   download the generated `usrcfg.toml` for those.

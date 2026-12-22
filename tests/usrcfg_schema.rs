@@ -35,6 +35,7 @@ fn schema_covers_nested_config_and_animation_types() {
     assert!(kinds.contains("liquid-swirl"));
     assert!(kinds.contains("pixel"));
     assert!(kinds.contains("curtain"));
+    assert!(kinds.contains("card-wipe"));
     for property in [
         "streak_count",
         "streak_angle",
@@ -50,6 +51,12 @@ fn schema_covers_nested_config_and_animation_types() {
         "sweep_blur",
         "curtain_blur",
         "curtain_softness",
+        "card_columns",
+        "card_rows",
+        "card_depth",
+        "card_rotation",
+        "card_distance",
+        "card_seed",
     ] {
         assert!(
             schema["$defs"]["AnimationConfig"]["properties"][property].is_object(),

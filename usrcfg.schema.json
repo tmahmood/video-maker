@@ -130,6 +130,57 @@
           "format": "uint64",
           "minimum": 0
         },
+        "card_columns": {
+          "description": "Number of columns of cards for `card-wipe` (1–32, default: 10).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "card_depth": {
+          "description": "Depth distance for `card-wipe` cards at the start of the animation,\nas a multiple of the image's shorter side (default: 1.0).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "card_distance": {
+          "description": "Lateral scatter distance for `card-wipe` cards, as a fraction of the\nfully off-screen travel (default: 0.4).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "card_rotation": {
+          "description": "Maximum 3D tilt of each card for `card-wipe` in degrees\n(default: 60.0).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "card_rows": {
+          "description": "Number of rows of cards for `card-wipe` (1–32, default: 6).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "card_seed": {
+          "description": "Seed for reproducible `card-wipe` scatter and wipe order.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
         "curtain_blur": {
           "description": "Maximum Gaussian blur sigma in pixels applied to the incoming image\nduring a `curtain` transition (default: 16). The blur decreases to zero\nas the curtain reveals the image. `blur` is accepted as an alias.",
           "type": [
@@ -474,6 +525,11 @@
           "description": "Sweep a soft-edged curtain from one side to the other to reveal the\nnext image, blurring the incoming image and sharpening it as the\ncurtain moves.",
           "type": "string",
           "const": "curtain"
+        },
+        {
+          "description": "Collect the image from a grid of 3D cards that fly in, tilt and settle\ninto place; an exit lifts the cards away again.",
+          "type": "string",
+          "const": "card-wipe"
         }
       ]
     },
@@ -490,7 +546,7 @@
       ]
     },
     "Direction": {
-      "description": "Direction used by `slide` and `curtain`. For `slide`, an entry comes from\nthe side and an exit leaves towards it. For `curtain`, it is the side the\nreveal starts from and the curtain then moves away from that side.",
+      "description": "Direction used by `slide`, `curtain` and `card-wipe`. For `slide`, an entry\ncomes from the side and an exit leaves towards it. For `curtain`, it is the\nside the reveal starts from and the curtain then moves away from that side.\nFor `card-wipe`, it is the side the card-collection wave starts from.",
       "type": "string",
       "enum": [
         "left",
@@ -1206,6 +1262,57 @@
         },
         "break_seed": {
           "description": "Seed for reproducible `break-away` scatter.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "card_columns": {
+          "description": "Number of columns of cards for `card-wipe` (1–32, default: 10).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "card_depth": {
+          "description": "Depth distance for `card-wipe` cards at the start of the animation,\nas a multiple of the image's shorter side (default: 1.0).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "card_distance": {
+          "description": "Lateral scatter distance for `card-wipe` cards, as a fraction of the\nfully off-screen travel (default: 0.4).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "card_rotation": {
+          "description": "Maximum 3D tilt of each card for `card-wipe` in degrees\n(default: 60.0).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "card_rows": {
+          "description": "Number of rows of cards for `card-wipe` (1–32, default: 6).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "card_seed": {
+          "description": "Seed for reproducible `card-wipe` scatter and wipe order.",
           "type": [
             "integer",
             "null"

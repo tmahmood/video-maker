@@ -415,6 +415,175 @@ fn pixel_transition_renders_entry_exit_and_block_sizes() {
 }
 
 #[test]
+fn card_wipe_collects_image_in_3d_and_supports_entry_exit_and_options() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 80, 60, [255, 0, 0]);
+    let path = dir.path().join("usrcfg.toml");
+    let render = |entry: &str, entry_extra: &str, exit: &str, exit_extra: &str, time: f64| {
+        std::fs::write(
+            &path,
+            format!(
+                r##"
+                [output]
+                width = 80
+                height = 60
+                background = "#000000"
+                [[images]]
+                path = "a.png"
+                duration = 2.0
+                fit = "stretch"
+                [images.entry]
+                type = "{entry}"
+                duration = 1.0
+                easing = "linear"
+                {entry_extra}
+                [images.exit]
+                type = "{exit}"
+                duration = 1.0
+                easing = "linear"
+                {exit_extra}
+            "##
+            ),
+        )
+        .unwrap();
+        let config = animation_builder::UserConfig::load(&path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, time)
+            .unwrap()
+    };
+    let black = |frame: &RgbaImage| frame.pixels().all(|pixel| pixel.0 == [0, 0, 0, 255]);
+    let has_black = |frame: &RgbaImage| frame.pixels().any(|pixel| pixel.0 == [0, 0, 0, 255]);
+    let has_red = |frame: &RgbaImage| frame.pixels().any(|pixel| pixel.0[0] > 0);
+
+    let options = "card_columns = 8\ncard_rows = 6\ncard_seed = 7";
+    assert!(black(&render("card-wipe", options, "none", "", 0.0)));
+    assert_eq!(
+        render("card-wipe", options, "none", "", 1.0),
+        RgbaImage::from_pixel(80, 60, Rgba([255, 0, 0, 255]))
+    );
+    let middle = render("card-wipe", options, "none", "", 0.45);
+    assert!(has_black(&middle) && has_red(&middle));
+    assert_eq!(middle, render("card-wipe", options, "none", "", 0.45));
+    assert_ne!(
+        middle,
+        render(
+            "card-wipe",
+            "card_columns = 8\ncard_rows = 6\ncard_seed = 8",
+            "none",
+            "",
+            0.45
+        )
+    );
+
+    for alternative in [
+        "card_columns = 4\ncard_rows = 3\ncard_seed = 7",
+        "card_columns = 8\ncard_rows = 6\ncard_depth = 2.5\ncard_seed = 7",
+        "card_columns = 8\ncard_rows = 6\ncard_rotation = 20\ncard_seed = 7",
+        "card_columns = 8\ncard_rows = 6\ncard_distance = 1.0\ncard_seed = 7",
+        "card_columns = 8\ncard_rows = 6\ndirection = \"right\"\ncard_seed = 7",
+    ] {
+        assert_ne!(
+            middle,
+            render("card-wipe", alternative, "none", "", 0.45),
+            "option did not affect rendering: {alternative}"
+        );
+    }
+
+    // The wipe is directional: a left-start wave forms the left side first,
+    // while a right-start wave forms the right side first.
+    let red_by_side = |frame: &RgbaImage| {
+        let mut left = 0u32;
+        let mut right = 0u32;
+        for (x, _y, pixel) in frame.enumerate_pixels() {
+            if pixel.0[0] > 0 {
+                if x < 40 {
+                    left += 1;
+                } else {
+                    right += 1;
+                }
+            }
+        }
+        (left, right)
+    };
+    let left_wave = red_by_side(&render(
+        "card-wipe",
+        "card_columns = 6\ncard_rows = 4\ndirection = \"left\"\ncard_seed = 3",
+        "none",
+        "",
+        0.3,
+    ));
+    let right_wave = red_by_side(&render(
+        "card-wipe",
+        "card_columns = 6\ncard_rows = 4\ndirection = \"right\"\ncard_seed = 3",
+        "none",
+        "",
+        0.3,
+    ));
+    assert!(left_wave.0 > left_wave.1, "left wave: {left_wave:?}");
+    assert!(right_wave.1 > right_wave.0, "right wave: {right_wave:?}");
+
+    assert_eq!(
+        render("none", "", "card-wipe", options, 0.0),
+        RgbaImage::from_pixel(80, 60, Rgba([255, 0, 0, 255]))
+    );
+    let exit_middle = render("none", "", "card-wipe", options, 1.5);
+    assert!(has_black(&exit_middle) && has_red(&exit_middle));
+    assert!(black(&render("none", "", "card-wipe", options, 2.0)));
+}
+
+#[test]
+fn card_wipe_exit_reveals_next_image_backdrop() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 80, 60, [255, 0, 0]);
+    make_sized_image(&dir.path().join("b.png"), 80, 60, [0, 0, 255]);
+    let path = dir.path().join("usrcfg.toml");
+    std::fs::write(
+        &path,
+        r##"
+        [output]
+        width = 80
+        height = 60
+        background = "#000000"
+        [[images]]
+        path = "a.png"
+        duration = 2.0
+        fit = "stretch"
+        [images.entry]
+        type = "none"
+        [images.exit]
+        type = "card-wipe"
+        duration = 1.0
+        easing = "linear"
+        card_columns = 6
+        card_rows = 4
+        card_seed = 5
+        [[images]]
+        path = "b.png"
+        duration = 1.0
+        fit = "stretch"
+        [images.entry]
+        type = "none"
+        [images.exit]
+        type = "none"
+        "##,
+    )
+    .unwrap();
+    let config = animation_builder::UserConfig::load(&path).unwrap();
+    let preview = |time: f64| {
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, time)
+            .unwrap()
+    };
+    let hold = preview(1.0);
+    assert!(hold.pixels().all(|pixel| pixel.0 == [255, 0, 0, 255]));
+    let exit_middle = preview(1.5);
+    assert!(exit_middle.pixels().any(|pixel| pixel.0[2] > pixel.0[0]));
+    assert!(exit_middle.pixels().any(|pixel| pixel.0[0] > pixel.0[2]));
+    let done = preview(2.0);
+    assert!(done.pixels().all(|pixel| pixel.0 == [0, 0, 255, 255]));
+}
+
+#[test]
 fn configured_wedges_change_sweep_rendering() {
     let dir = tempfile::tempdir().unwrap();
     make_image(&dir.path().join("a.png"), [255, 0, 0]);
