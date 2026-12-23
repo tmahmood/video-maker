@@ -36,6 +36,7 @@ fn schema_covers_nested_config_and_animation_types() {
     assert!(kinds.contains("pixel"));
     assert!(kinds.contains("curtain"));
     assert!(kinds.contains("card-wipe"));
+    assert!(kinds.contains("burn"));
     for property in [
         "streak_count",
         "streak_angle",
@@ -57,6 +58,11 @@ fn schema_covers_nested_config_and_animation_types() {
         "card_rotation",
         "card_distance",
         "card_seed",
+        "burn_raggedness",
+        "burn_char",
+        "burn_embers",
+        "burn_glow",
+        "burn_seed",
     ] {
         assert!(
             schema["$defs"]["AnimationConfig"]["properties"][property].is_object(),

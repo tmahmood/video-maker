@@ -352,8 +352,8 @@
 </main>
 
 <script>
-const ANIMATION_TYPES = ['fade', 'none', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'liquid-swirl', 'pixel', 'curtain', 'card-wipe'];
-const SUB_TYPES = ['fade', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'liquid-swirl', 'pixel', 'curtain', 'card-wipe'];
+const ANIMATION_TYPES = ['fade', 'none', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'liquid-swirl', 'pixel', 'curtain', 'card-wipe', 'burn'];
+const SUB_TYPES = ['fade', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'liquid-swirl', 'pixel', 'curtain', 'card-wipe', 'burn'];
 const EASINGS = [
   'linear', 'ease-in-sine', 'ease-out-sine', 'ease-in-out-sine',
   'ease-in-quad', 'ease-out-quad', 'ease-in-out-quad',
@@ -663,6 +663,33 @@ function cardWipeOptionsEditor(getAnimation) {
 
   const sync = () => {
     box.hidden = (getAnimation()?.type ?? '') !== 'card-wipe';
+  };
+  sync();
+  return { box, sync };
+}
+
+function burnOptionsEditor(getAnimation) {
+  const current = () => getAnimation() || {};
+  const set = (key, value) => {
+    const animation = getAnimation();
+    if (!animation) return;
+    if (value === null || value === undefined || value === '') delete animation[key];
+    else animation[key] = value;
+  };
+
+  const box = h('div', { class: 'sweep-box' },
+    h('h4', { text: 'Burn' }),
+    h('div', { class: 'grid' },
+      field('Raggedness', numberControl(current().burn_raggedness, (value) => set('burn_raggedness', value), { min: '0', max: '0.35', step: '0.01', placeholder: '0.09' })),
+      field('Char band', numberControl(current().burn_char, (value) => set('burn_char', value), { min: '0', max: '0.5', step: '0.01', placeholder: '0.1' })),
+      field('Ember width', numberControl(current().burn_embers, (value) => set('burn_embers', value), { min: '0.005', max: '0.15', step: '0.005', placeholder: '0.03' })),
+      field('Glow', numberControl(current().burn_glow, (value) => set('burn_glow', value), { min: '0', max: '2', step: '0.1', placeholder: '1' })),
+      field('Seed', integerControl(current().burn_seed, (value) => set('burn_seed', value), { min: 0, placeholder: 'Random' }))
+    )
+  );
+
+  const sync = () => {
+    box.hidden = (getAnimation()?.type ?? '') !== 'burn';
   };
   sync();
   return { box, sync };
@@ -1433,6 +1460,7 @@ function animationEditor(image, imageIndex, key, title) {
   const pixel = pixelOptionsEditor(() => image[key]);
   const curtain = curtainOptionsEditor(() => image[key]);
   const cardWipe = cardWipeOptionsEditor(() => image[key]);
+  const burn = burnOptionsEditor(() => image[key]);
 
   const typeSelect = selectControl(
     [{ value: '', label: 'Default' }, ...ANIMATION_TYPES],
@@ -1451,6 +1479,7 @@ function animationEditor(image, imageIndex, key, title) {
       pixel.sync();
       curtain.sync();
       cardWipe.sync();
+      burn.sync();
     }
   );
 
@@ -1469,6 +1498,7 @@ function animationEditor(image, imageIndex, key, title) {
   box.append(pixel.box);
   box.append(curtain.box);
   box.append(cardWipe.box);
+  box.append(burn.box);
   return box;
 }
 
@@ -1493,6 +1523,7 @@ function subAnimationEditor(image, imageIndex) {
     const pixel = pixelOptionsEditor(() => sub);
     const curtain = curtainOptionsEditor(() => sub);
     const cardWipe = cardWipeOptionsEditor(() => sub);
+    const burn = burnOptionsEditor(() => sub);
     const typeSelect = selectControl(SUB_TYPES, sub.type, (value) => {
       if (value) sub.type = value;
       sweep.sync();
@@ -1503,6 +1534,7 @@ function subAnimationEditor(image, imageIndex) {
       pixel.sync();
       curtain.sync();
       cardWipe.sync();
+      burn.sync();
     });
     container.append(animationPreview(imageIndex, { kind: 'sub_animation', index }));
     container.append(h('div', { class: 'sub-row' },
@@ -1522,6 +1554,7 @@ function subAnimationEditor(image, imageIndex) {
     container.append(pixel.box);
     container.append(curtain.box);
     container.append(cardWipe.box);
+    container.append(burn.box);
   });
   container.append(h('button', {
     class: 'ghost small',

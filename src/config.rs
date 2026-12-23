@@ -331,7 +331,8 @@ pub struct AnimationConfig {
     /// Easing function. Defaults to the application config.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub easing: Option<Easing>,
-    /// Direction for `slide` and the side a `curtain` starts from.
+    /// Direction for `slide`, the side a `curtain` starts from, the start
+    /// side of a `card-wipe` wave, or the travel direction of a `burn` front.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction: Option<Direction>,
     /// Alternate scale used by `zoom-in` and `zoom-out`. The default is `0.75`
@@ -451,6 +452,24 @@ pub struct AnimationConfig {
     /// Seed for reproducible `card-wipe` scatter and wipe order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card_seed: Option<u64>,
+    /// Irregularity of the `burn` fire front as a fraction of the image
+    /// dimension (0–0.35, default: 0.09).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub burn_raggedness: Option<f32>,
+    /// Width of the dark charred-paper band inside a `burn` front as a
+    /// fraction of the image dimension (0–0.5, default: 0.1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub burn_char: Option<f32>,
+    /// Width of the glowing ember line during `burn` as a fraction of the
+    /// image dimension (0.005–0.15, default: 0.03).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub burn_embers: Option<f32>,
+    /// Brightness of the glowing ember line during `burn` (0–2, default: 1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub burn_glow: Option<f32>,
+    /// Seed for reproducible `burn` front shapes and ember flicker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub burn_seed: Option<u64>,
 }
 
 /// One additional animation inside an image section, timed from that image's
@@ -667,12 +686,18 @@ pub enum AnimationKind {
     /// Collect the image from a grid of 3D cards that fly in, tilt and settle
     /// into place; an exit lifts the cards away again.
     CardWipe,
+    /// Burn the image away with a ragged, swaying fire front, a dark band of
+    /// charred paper and a glowing ember line. On exit the next image appears
+    /// behind the front; once the fire crosses the image the veil is gone.
+    Burn,
 }
 
-/// Direction used by `slide`, `curtain` and `card-wipe`. For `slide`, an entry
-/// comes from the side and an exit leaves towards it. For `curtain`, it is the
-/// side the reveal starts from and the curtain then moves away from that side.
-/// For `card-wipe`, it is the side the card-collection wave starts from.
+/// Direction used by `slide`, `curtain`, `card-wipe` and `burn`. For `slide`,
+/// an entry comes from the side and an exit leaves towards it. For `curtain`,
+/// it is the side the reveal starts from and the curtain then moves away from
+/// that side. For `card-wipe`, it is the side the card-collection wave starts
+/// from. For `burn`, it is the direction the fire travels: `up` starts at the
+/// bottom edge and reaches the top.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum Direction {
@@ -860,6 +885,11 @@ pub struct ResolvedAnimation {
     pub card_rotation: f32,
     pub card_distance: f32,
     pub card_seed: u64,
+    pub burn_raggedness: f32,
+    pub burn_char: f32,
+    pub burn_embers: f32,
+    pub burn_glow: f32,
+    pub burn_seed: u64,
 }
 
 impl ResolvedAnimation {
@@ -1533,10 +1563,10 @@ impl UserConfig {
 #
 # Optional animation sections (one per image):
 #   [images.entry] / [images.exit]
-#   type      = \"none\" | \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"liquid-swirl\" | \"pixel\" | \"curtain\" | \"card-wipe\"
+#   type      = \"none\" | \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"liquid-swirl\" | \"pixel\" | \"curtain\" | \"card-wipe\" | \"burn\"
 #   duration  = seconds
 #   easing    = \"linear\" | \"ease-in-out-cubic\" | \"ease-out-back\" | ...
-#   direction = \"left\" | \"right\" | \"up\" | \"down\"   (slide, curtain, card-wipe)
+#   direction = \"left\" | \"right\" | \"up\" | \"down\"   (slide, curtain, card-wipe, burn)
 #   scale     = 0.75                                  (zoom only)
 #   degrees   = 12                                    (rotate only)
 #   distance  = 1.0                                   (slide only)
@@ -1571,15 +1601,20 @@ impl UserConfig {
 #   card_rotation = 60                                (card-wipe maximum 3D tilt in degrees)
 #   card_distance = 0.4                               (card-wipe lateral scatter fraction)
 #   card_seed = 42                                    (optional reproducible seed)
+#   burn_raggedness = 0.09                            (burn fire-front amplitude fraction)
+#   burn_char = 0.1                                   (burn charred-paper band width fraction)
+#   burn_embers = 0.03                                (burn ember-line width fraction)
+#   burn_glow = 1.0                                   (burn ember glow intensity, 0..2)
+#   burn_seed = 42                                    (optional reproducible seed)
 #
 # Optional sub-animations (repeatable, start is relative to this image):
 #   [[images.sub_animations]]
-#   type      = \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"liquid-swirl\" | \"pixel\" | \"curtain\" | \"card-wipe\"
+#   type      = \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"liquid-swirl\" | \"pixel\" | \"curtain\" | \"card-wipe\" | \"burn\"
 #   start     = 0.0        # seconds from the start of this image
 #   duration  = 0.5
 #   mode      = \"pulse\"    # pulse | in | out
 #   easing    = \"ease-in-out-cubic\"
-#   direction = \"left\"     (slide, curtain, card-wipe)
+#   direction = \"left\"     (slide, curtain, card-wipe, burn)
 #   scale     = 0.75       (zoom only)
 #   degrees   = 12         (rotate only)
 #   distance  = 1.0        (slide only)
@@ -1592,6 +1627,11 @@ impl UserConfig {
 #   card_rotation = 60     (card-wipe only)
 #   card_distance = 0.4    (card-wipe only)
 #   card_seed = 42         (optional reproducible seed)
+#   burn_raggedness = 0.09 (burn only)
+#   burn_char = 0.1        (burn only)
+#   burn_embers = 0.03     (burn only)
+#   burn_glow = 1.0        (burn only)
+#   burn_seed = 42         (optional reproducible seed)
 #
 # Optional effects sections:
 #   [effects]              # applied to ALL images, after each image's effects
@@ -1883,6 +1923,22 @@ fn resolve_animation(
     if !card_distance.is_finite() || !(0.0..=5.0).contains(&card_distance) {
         bail!("{label}: card_distance must be between 0 and 5");
     }
+    let burn_raggedness = config.and_then(|c| c.burn_raggedness).unwrap_or(0.09);
+    if !burn_raggedness.is_finite() || !(0.0..=0.35).contains(&burn_raggedness) {
+        bail!("{label}: burn_raggedness must be between 0 and 0.35");
+    }
+    let burn_char = config.and_then(|c| c.burn_char).unwrap_or(0.1);
+    if !burn_char.is_finite() || !(0.0..=0.5).contains(&burn_char) {
+        bail!("{label}: burn_char must be between 0 and 0.5");
+    }
+    let burn_embers = config.and_then(|c| c.burn_embers).unwrap_or(0.03);
+    if !burn_embers.is_finite() || !(0.005..=0.15).contains(&burn_embers) {
+        bail!("{label}: burn_embers must be between 0.005 and 0.15");
+    }
+    let burn_glow = config.and_then(|c| c.burn_glow).unwrap_or(1.0);
+    if !burn_glow.is_finite() || !(0.0..=2.0).contains(&burn_glow) {
+        bail!("{label}: burn_glow must be between 0 and 2");
+    }
 
     Ok(ResolvedAnimation {
         kind,
@@ -1935,6 +1991,13 @@ fn resolve_animation(
         card_seed: config
             .and_then(|c| c.card_seed)
             .unwrap_or_else(|| derived_seed(label)),
+        burn_raggedness,
+        burn_char,
+        burn_embers,
+        burn_glow,
+        burn_seed: config
+            .and_then(|c| c.burn_seed)
+            .unwrap_or_else(|| derived_seed(label)),
     })
 }
 
@@ -1971,7 +2034,7 @@ fn resolve_sub_animations(
         }
         if config.animation.kind.is_none() {
             bail!(
-                "{item}: type is required (none, fade, slide, zoom-in, zoom-out, rotate, circular-sweep, break-away, liquid-streaks, liquid-drops, liquid-swirl, pixel, curtain, card-wipe)"
+                "{item}: type is required (none, fade, slide, zoom-in, zoom-out, rotate, circular-sweep, break-away, liquid-streaks, liquid-drops, liquid-swirl, pixel, curtain, card-wipe, burn)"
             );
         }
 
@@ -3309,6 +3372,72 @@ mod tests {
         assert_eq!(image.exit.direction, Direction::Right);
         assert_eq!(image.exit.card_seed, 9);
         assert_eq!(image.sub_animations[0].animation.card_rows, 2);
+    }
+
+    #[test]
+    fn burn_defaults_overrides_and_validation() {
+        let resolve = |text| {
+            let config: AnimationConfig = parse_toml(text).unwrap();
+            resolve_animation(Some(&config), AnimationKind::Burn, &app(), 2.0, "entry")
+        };
+        let defaults = resolve("").unwrap();
+        assert_eq!(defaults.kind, AnimationKind::Burn);
+        assert_eq!(defaults.direction, Direction::Left);
+        assert_eq!(defaults.burn_raggedness, 0.09);
+        assert_eq!(defaults.burn_char, 0.1);
+        assert_eq!(defaults.burn_embers, 0.03);
+        assert_eq!(defaults.burn_glow, 1.0);
+
+        let configured = resolve(
+            "burn_raggedness = 0.2\nburn_char = 0.25\nburn_embers = 0.05\n\
+             burn_glow = 1.4\ndirection = \"up\"\nburn_seed = 77",
+        )
+        .unwrap();
+        assert_eq!(configured.direction, Direction::Up);
+        assert_eq!(configured.burn_raggedness, 0.2);
+        assert_eq!(configured.burn_char, 0.25);
+        assert_eq!(configured.burn_embers, 0.05);
+        assert_eq!(configured.burn_glow, 1.4);
+        assert_eq!(configured.burn_seed, 77);
+
+        for invalid in [
+            "burn_raggedness = -0.1",
+            "burn_raggedness = 0.4",
+            "burn_char = -0.1",
+            "burn_char = 0.6",
+            "burn_embers = 0.0",
+            "burn_embers = 0.2",
+            "burn_glow = -0.1",
+            "burn_glow = 2.1",
+        ] {
+            let config: AnimationConfig = parse_toml(invalid).unwrap();
+            let error = resolve_animation(Some(&config), AnimationKind::Burn, &app(), 2.0, "entry")
+                .unwrap_err()
+                .to_string();
+            assert!(
+                error.contains("burn_"),
+                "{invalid}: expected a burn option error, got {error}"
+            );
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.png"), b"x").unwrap();
+        let config: UserConfig = parse_toml(
+            "[[images]]\npath = \"a.png\"\nduration = 3.0\n\
+             [images.entry]\ntype = \"burn\"\nburn_raggedness = 0.12\n\
+             [images.exit]\ntype = \"burn\"\ndirection = \"up\"\nburn_seed = 9\n\
+             [[images.sub_animations]]\ntype = \"burn\"\nstart = 0.5\nburn_char = 0.2\n",
+        )
+        .unwrap();
+        let resolved = config
+            .resolve(&app(), dir.path().join("usrcfg.toml"))
+            .unwrap();
+        let image = &resolved.images[0];
+        assert_eq!(image.entry.kind, AnimationKind::Burn);
+        assert_eq!(image.entry.burn_raggedness, 0.12);
+        assert_eq!(image.exit.direction, Direction::Up);
+        assert_eq!(image.exit.burn_seed, 9);
+        assert_eq!(image.sub_animations[0].animation.burn_char, 0.2);
     }
 
     #[test]

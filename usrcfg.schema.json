@@ -130,6 +130,47 @@
           "format": "uint64",
           "minimum": 0
         },
+        "burn_char": {
+          "description": "Width of the dark charred-paper band inside a `burn` front as a\nfraction of the image dimension (0–0.5, default: 0.1).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "burn_embers": {
+          "description": "Width of the glowing ember line during `burn` as a fraction of the\nimage dimension (0.005–0.15, default: 0.03).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "burn_glow": {
+          "description": "Brightness of the glowing ember line during `burn` (0–2, default: 1).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "burn_raggedness": {
+          "description": "Irregularity of the `burn` fire front as a fraction of the image\ndimension (0–0.35, default: 0.09).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "burn_seed": {
+          "description": "Seed for reproducible `burn` front shapes and ember flicker.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
         "card_columns": {
           "description": "Number of columns of cards for `card-wipe` (1–32, default: 10).",
           "type": [
@@ -206,7 +247,7 @@
           "format": "float"
         },
         "direction": {
-          "description": "Direction for `slide` and the side a `curtain` starts from.",
+          "description": "Direction for `slide`, the side a `curtain` starts from, the start\nside of a `card-wipe` wave, or the travel direction of a `burn` front.",
           "anyOf": [
             {
               "$ref": "#/$defs/Direction"
@@ -530,6 +571,11 @@
           "description": "Collect the image from a grid of 3D cards that fly in, tilt and settle\ninto place; an exit lifts the cards away again.",
           "type": "string",
           "const": "card-wipe"
+        },
+        {
+          "description": "Burn the image away with a ragged, swaying fire front, a dark band of\ncharred paper and a glowing ember line. On exit the next image appears\nbehind the front; once the fire crosses the image the veil is gone.",
+          "type": "string",
+          "const": "burn"
         }
       ]
     },
@@ -558,7 +604,7 @@
       ]
     },
     "Direction": {
-      "description": "Direction used by `slide`, `curtain` and `card-wipe`. For `slide`, an entry\ncomes from the side and an exit leaves towards it. For `curtain`, it is the\nside the reveal starts from and the curtain then moves away from that side.\nFor `card-wipe`, it is the side the card-collection wave starts from.",
+      "description": "Direction used by `slide`, `curtain`, `card-wipe` and `burn`. For `slide`,\nan entry comes from the side and an exit leaves towards it. For `curtain`,\nit is the side the reveal starts from and the curtain then moves away from\nthat side. For `card-wipe`, it is the side the card-collection wave starts\nfrom. For `burn`, it is the direction the fire travels: `up` starts at the\nbottom edge and reaches the top.",
       "type": "string",
       "enum": [
         "left",
@@ -1281,6 +1327,47 @@
           "format": "uint64",
           "minimum": 0
         },
+        "burn_char": {
+          "description": "Width of the dark charred-paper band inside a `burn` front as a\nfraction of the image dimension (0–0.5, default: 0.1).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "burn_embers": {
+          "description": "Width of the glowing ember line during `burn` as a fraction of the\nimage dimension (0.005–0.15, default: 0.03).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "burn_glow": {
+          "description": "Brightness of the glowing ember line during `burn` (0–2, default: 1).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "burn_raggedness": {
+          "description": "Irregularity of the `burn` fire front as a fraction of the image\ndimension (0–0.35, default: 0.09).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "burn_seed": {
+          "description": "Seed for reproducible `burn` front shapes and ember flicker.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
         "card_columns": {
           "description": "Number of columns of cards for `card-wipe` (1–32, default: 10).",
           "type": [
@@ -1357,7 +1444,7 @@
           "format": "float"
         },
         "direction": {
-          "description": "Direction for `slide` and the side a `curtain` starts from.",
+          "description": "Direction for `slide`, the side a `curtain` starts from, the start\nside of a `card-wipe` wave, or the travel direction of a `burn` front.",
           "anyOf": [
             {
               "$ref": "#/$defs/Direction"

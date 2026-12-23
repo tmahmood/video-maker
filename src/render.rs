@@ -777,6 +777,7 @@ fn render_frame_with_motion(
         || state.pixel <= 0.0
         || state.curtain <= 0.0
         || state.card_wipe <= 0.0
+        || state.burn <= 0.0
     {
         return;
     }
@@ -1225,6 +1226,7 @@ fn composite(
     let liquid_swirl = state.liquid_swirl.clamp(0.0, 1.0);
     let pixel = state.pixel.clamp(0.0, 1.0);
     let curtain = state.curtain.clamp(0.0, 1.0);
+    let burn = state.burn.clamp(0.0, 1.0);
     let opacity = opacity.clamp(0.0, 1.0);
     if opacity <= 0.0
         || sweep <= 0.0
@@ -1233,6 +1235,7 @@ fn composite(
         || liquid_swirl <= 0.0
         || pixel <= 0.0
         || curtain <= 0.0
+        || burn <= 0.0
         || image.width() == 0
         || image.height() == 0
     {
@@ -1250,6 +1253,8 @@ fn composite(
     let swirl =
         (liquid_swirl < 1.0).then(|| LiquidSwirlField::new(state, image.width(), image.height()));
     let pixels = (pixel < 1.0).then(|| PixelField::new(state, image.width(), image.height()));
+    let burn_field =
+        (burn < 1.0 - 1e-9).then(|| BurnField::new(state, image.width(), image.height()));
     let liquid_active = streaks.is_some() || drops.is_some() || swirl.is_some();
 
     let start_x = x.max(0);
@@ -1372,6 +1377,12 @@ fn composite(
                         continue;
                     }
                 }
+                let burn_sample = burn_field
+                    .as_ref()
+                    .map(|field| field.sample((source_x + column) as u32, source_y as u32));
+                if matches!(burn_sample, Some(BurnSample::Hidden)) {
+                    continue;
+                }
                 let mut shaded_pixel = *source_pixel;
                 if liquid_active {
                     let rim = (liquid_coverage * (1.0 - liquid_coverage) * 4.0).min(1.0) * 0.25;
@@ -1384,10 +1395,41 @@ fn composite(
                         }
                     }
                 }
+                let mut burn_coverage = 1.0f32;
+                if let Some(sample) = burn_sample {
+                    match sample {
+                        BurnSample::Hidden => continue,
+                        BurnSample::Overlay { alpha, color } => {
+                            shaded_pixel[..3].copy_from_slice(&color);
+                            burn_coverage = alpha;
+                        }
+                        BurnSample::Visible { char, glow, color } => {
+                            if char > 0.0 {
+                                const CHAR_COLOUR: [f32; 3] = [14.0, 9.0, 6.0];
+                                let amount = (char * 0.94).clamp(0.0, 1.0);
+                                for channel in 0..3 {
+                                    let current = shaded_pixel[channel] as f32;
+                                    let value = current + (CHAR_COLOUR[channel] - current) * amount;
+                                    shaded_pixel[channel] = value.round().clamp(0.0, 255.0) as u8;
+                                }
+                            }
+                            if glow > 0.0 {
+                                let amount = glow.clamp(0.0, 1.0);
+                                for channel in 0..3 {
+                                    let current = shaded_pixel[channel] as f32;
+                                    let value =
+                                        current + (color[channel] as f32 - current) * amount;
+                                    shaded_pixel[channel] = value.round().clamp(0.0, 255.0) as u8;
+                                }
+                            }
+                        }
+                    }
+                }
                 let source_alpha = shaded_pixel[3] as f32 / 255.0
                     * opacity
                     * liquid_coverage
-                    * curtain_coverage as f32;
+                    * curtain_coverage as f32
+                    * burn_coverage;
                 if source_alpha <= 0.0 {
                     continue;
                 }
@@ -1461,6 +1503,177 @@ fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
     }
     let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
+}
+
+/// One pixel's burn-mask decision.
+enum BurnSample {
+    /// The pixel is fully consumed and away from the fire front.
+    Hidden,
+    /// The pixel belongs to the visible image, optionally charred and/or
+    /// warmed by the ember line.
+    Visible {
+        char: f32,
+        glow: f32,
+        color: [u8; 3],
+    },
+    /// The pixel is behind the front, so the image is gone; only a fading
+    /// ember/glow halo is drawn over the backdrop.
+    Overlay { alpha: f32, color: [u8; 3] },
+}
+
+/// Geometry and procedural detail for the `burn` transition.
+///
+/// A ragged, swaying front travels across the image in the configured
+/// direction. Pixels behind it are consumed so the next image (or the
+/// background on entry) shows through. Just ahead of the front a dark band of
+/// charred paper fades back into the intact image, with a glowing, flickering
+/// ember line riding the boundary.
+struct BurnField {
+    width: f64,
+    height: f64,
+    direction: Direction,
+    exit: bool,
+    progress: f64,
+    raggedness: f64,
+    char_width: f64,
+    ember_width: f64,
+    glow: f64,
+    seed: u64,
+}
+
+impl BurnField {
+    fn new(state: &AnimationState, image_width: u32, image_height: u32) -> Self {
+        let visible = state.burn.clamp(0.0, 1.0);
+        Self {
+            width: f64::from(image_width.max(1)),
+            height: f64::from(image_height.max(1)),
+            direction: state.burn_direction,
+            exit: state.burn_exit,
+            // The fire always sweeps from one edge to the other. Entry
+            // reveals behind the front while exit consumes behind it.
+            progress: if state.burn_exit {
+                1.0 - visible
+            } else {
+                visible
+            },
+            raggedness: state.burn_raggedness.clamp(0.0, 0.35),
+            char_width: state.burn_char.clamp(0.0, 0.5),
+            ember_width: state.burn_embers.clamp(0.005, 0.15),
+            glow: state.burn_glow.clamp(0.0, 2.0),
+            seed: state.burn_seed,
+        }
+    }
+
+    /// Convert image pixel coordinates into `along` (progress from the fire's
+    /// starting edge to its destination) and `across` (orthogonal coordinate),
+    /// both in `0..=1`.
+    fn axes(&self, x: u32, y: u32) -> (f64, f64) {
+        let u = (f64::from(x) + 0.5) / self.width;
+        let v = (f64::from(y) + 0.5) / self.height;
+        match self.direction {
+            Direction::Right => (u, v),
+            Direction::Left => (1.0 - u, v),
+            Direction::Down => (v, u),
+            Direction::Up => (1.0 - v, u),
+        }
+    }
+
+    /// Position of the ragged fire front for a given `across` coordinate.
+    fn front(&self, across: f64) -> f64 {
+        let tau = std::f64::consts::TAU;
+        let phase = random_fraction(self.seed ^ 0x517c_c1b7_2722_0a95) * tau;
+        let travel = self.progress;
+        let n1 = (tau * 1.7 * across + phase + travel * 9.0).sin();
+        let n2 = (tau * 3.9 * across - phase * 0.7 + travel * 15.0 + 1.1).sin();
+        let n3 = (tau * 8.3 * across + phase * 1.3 - travel * 21.0 + 2.2).sin();
+        let n4 = (tau * 15.7 * across + phase * 0.4 + travel * 27.0 + 0.7).sin();
+        let wave = 0.44 * n1 + 0.28 * n2 + 0.17 * n3 + 0.11 * n4;
+        // Lean the positive tongues into sharper flame-like peaks.
+        let tongue = if wave >= 0.0 { wave.powf(1.35) } else { wave };
+        let margin = self.raggedness + 0.03;
+        -margin + travel * (1.0 + 2.0 * margin) + self.raggedness * tongue
+    }
+
+    fn ember_colour(&self, core: f64, spark: f64) -> [u8; 3] {
+        let heat = (core * (0.7 + 0.3 * spark)).clamp(0.0, 1.0);
+        let extra = (self.glow - 1.0).max(0.0);
+        [
+            255,
+            (72.0 + 150.0 * heat + 22.0 * extra)
+                .round()
+                .clamp(0.0, 255.0) as u8,
+            (12.0 + 86.0 * heat * heat + 18.0 * extra)
+                .round()
+                .clamp(0.0, 255.0) as u8,
+        ]
+    }
+
+    fn sample(&self, x: u32, y: u32) -> BurnSample {
+        let (along, across) = self.axes(x, y);
+        let front = self.front(across);
+        let distance = along - front;
+        // Positive when the pixel is inside the part of the image that is
+        // supposed to be visible.
+        let visible_distance = if self.exit { distance } else { -distance };
+        if visible_distance < -self.ember_width * 4.5 {
+            return BurnSample::Hidden;
+        }
+
+        let spark = 0.35
+            + 0.65
+                * burn_value_noise(
+                    self.seed ^ 0x243f_6a88_85a3_08d3,
+                    across * 28.0 + self.progress * 9.0,
+                );
+        let core = (-(visible_distance / self.ember_width).powi(2)).exp();
+        let halo = (-(visible_distance / (self.ember_width * 2.0)).powi(2)).exp();
+        let colour = self.ember_colour(core * spark, spark);
+
+        if visible_distance < 0.0 {
+            let alpha = ((core * (0.55 + 0.45 * spark) + halo * 0.18) * self.glow).clamp(0.0, 1.0);
+            if alpha <= 0.004 {
+                BurnSample::Hidden
+            } else {
+                BurnSample::Overlay {
+                    alpha: alpha as f32,
+                    color: colour,
+                }
+            }
+        } else {
+            let char_noise = burn_value_noise(
+                self.seed ^ 0xbf58_476d_1ce4_e5b9,
+                across * 17.0 + self.progress * 4.0,
+            );
+            let effective_char = self.char_width * (0.8 + 0.35 * char_noise);
+            let char = if effective_char > 1e-6 {
+                1.0 - smoothstep(0.35, 1.0, visible_distance / effective_char)
+            } else {
+                0.0
+            };
+            let glow = ((core * (0.55 + 0.45 * spark) + halo * 0.08) * self.glow).clamp(0.0, 1.0);
+            BurnSample::Visible {
+                char: char as f32,
+                glow: glow as f32,
+                color: colour,
+            }
+        }
+    }
+}
+
+fn burn_value_noise(seed: u64, position: f64) -> f64 {
+    let cell = position.floor();
+    let fraction = position - cell;
+    let cell_index = cell as i64 as u64;
+    let left = random_fraction(seed.wrapping_add(cell_index.wrapping_mul(0x9e37_79b9_7f4a_7c15)));
+    let right = random_fraction(
+        seed.wrapping_add(
+            cell_index
+                .wrapping_add(1)
+                .wrapping_mul(0x9e37_79b9_7f4a_7c15),
+        ),
+    );
+    let smooth = fraction * fraction * (3.0 - 2.0 * fraction);
+    left + (right - left) * smooth
 }
 
 /// Geometry for the parallel streams of the `liquid-streaks` transition.

@@ -1198,6 +1198,43 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   visibility while zoomed out, mirrored left/right slide directions and the
   settled final image.
 
+### CR-047 — Burn transition
+
+- **Status:** done on `feature/burn-transition`.
+- **Request:** add a transition where the current image burns away from a set
+  direction with a ragged rising/swaying front, a dark band of burnt paper and
+  a glowing ember line; the next image appears behind it and the old veil is
+  gone once the fire reaches the opposite edge.
+- **Design:**
+  - New `burn` animation kind for exits, entries and sub-animations.
+  - `direction` is the fire's travel direction (`up` starts at the bottom and
+    reaches the top).
+  - A seeded multi-frequency harmonic front moves across the image with
+    progress, creating ragged flame tongues and sway.
+  - A charred-paper band inside the visible edge darkens the image; a
+    flickering ember line blends hot yellow/orange over the front and bleeds a
+    soft glow onto the revealed next image.
+  - Exit reveals the next image backdrop through the consumed region and
+    removes the veil completely at the end; entry reveals the image behind the
+    front; sub-animations use `in`, `out` and `pulse` modes.
+  - Options: `burn_raggedness` (0–0.35, default `0.09`), `burn_char` (0–0.5,
+    default `0.1`), `burn_embers` (0.005–0.15, default `0.03`), `burn_glow`
+    (0–2, default `1`) and `burn_seed`.
+  - Web UI exposes the burn options; init hints, README and schema are updated.
+- **Tasks:**
+  - [x] Add `burn` config fields, kind, resolution, validation, docs and `init` hints.
+  - [x] Add burn state/evaluation with entry/exit/sub-animation support.
+  - [x] Implement ragged fire front, char band and glowing ember rendering.
+  - [x] Expose burn options in the web UI.
+  - [x] Add unit, integration and schema tests.
+  - [x] Run fmt, clippy, tests, rustdoc, JS syntax check and final render check.
+- **Verification:** 129 unit tests, 33 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`),
+  web JS syntax check and `git diff --check` pass. A 160x100 10-fps CLI render
+  with a `burn` exit revealing the next image produced the expected frames,
+  and integration tests cover the ragged front, char band, glowing embers,
+  all travel directions, endpoints and next-image backdrop reveal.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

@@ -108,7 +108,8 @@ session templates, and each session gets its own directory for uploaded images,
   liquid-drops and liquid-swirl options (stream/droplet/arm counts, flow
   angle, drop size, swirl twist and seeds), the pixel options (block width and
   height), the curtain options (blur and edge softness), the card-wipe options
-  (columns, rows, depth, scatter, 3D tilt and seed) and the shimmer options
+  (columns, rows, depth, scatter, 3D tilt and seed), the burn options
+  (raggedness, char band, ember width, glow and seed) and the shimmer options
   (band width, blur sigma and angle);
 - toggle an inline looping GIF preview at the top of any entry, exit or
   sub-animation section using the current settings, including unsaved edits;
@@ -189,8 +190,8 @@ duration = 3.0              # seconds
 fit = "contain"             # contain | cover | stretch
 
 [images.entry]
-type = "slide"              # none | fade | slide | zoom-in | zoom-out | rotate | circular-sweep | break-away | liquid-streaks | liquid-drops | liquid-swirl | pixel | curtain | card-wipe
-direction = "left"          # left | right | up | down (slide, curtain and card-wipe)
+type = "slide"              # none | fade | slide | zoom-in | zoom-out | rotate | circular-sweep | break-away | liquid-streaks | liquid-drops | liquid-swirl | pixel | curtain | card-wipe | burn
+direction = "left"          # left | right | up | down (slide, curtain, card-wipe and burn)
 duration = 0.8
 easing = "ease-out-cubic"
 
@@ -249,10 +250,10 @@ path = "photos/02.jpg"
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `type` | `none`, `fade`, `slide`, `zoom-in`, `zoom-out`, `rotate`, `circular-sweep`, `break-away`, `liquid-streaks`, `liquid-drops`, `liquid-swirl`, `pixel`, `curtain`, `card-wipe` | app config |
+| `type` | `none`, `fade`, `slide`, `zoom-in`, `zoom-out`, `rotate`, `circular-sweep`, `break-away`, `liquid-streaks`, `liquid-drops`, `liquid-swirl`, `pixel`, `curtain`, `card-wipe`, `burn` | app config |
 | `duration` | Animation length in seconds | app config |
 | `easing` | Easing name (see below) | app config |
-| `direction` | `left`, `right`, `up`, `down` for `slide`, `curtain` and the start side of the `card-wipe` wave | `left` |
+| `direction` | `left`, `right`, `up`, `down` for `slide`, `curtain`, the start side of the `card-wipe` wave and the travel direction of the `burn` front (`up` starts at the bottom and reaches the top) | `left` |
 | `scale` | Alternate scale for `zoom-in`/`zoom-out` | `0.75` / `1.35` |
 | `degrees` | Rotation amount for `rotate` | `12` |
 | `distance` | Slide distance as a fraction of fully off-screen | `1.0` |
@@ -287,6 +288,11 @@ path = "photos/02.jpg"
 | `card_rotation` | Maximum 3D tilt of each card for `card-wipe` in degrees (0–180) | `60` |
 | `card_distance` | Lateral scatter of `card-wipe` cards as a fraction of fully off-screen travel (0–5) | `0.4` |
 | `card_seed` | Seed for reproducible `card-wipe` scatter and wipe order | derived from image and animation position |
+| `burn_raggedness` | Irregularity of the `burn` fire front as a fraction of the image dimension (0–0.35) | `0.09` |
+| `burn_char` | Width of the dark charred-paper band inside the `burn` front as a fraction of the image dimension (0–0.5) | `0.1` |
+| `burn_embers` | Width of the glowing ember line during `burn` as a fraction of the image dimension (0.005–0.15) | `0.03` |
+| `burn_glow` | Brightness of the glowing ember line during `burn` (0–2) | `1` |
+| `burn_seed` | Seed for reproducible `burn` front shapes and ember flicker | derived from image and animation position |
 
 Animation behaviour:
 
@@ -339,6 +345,13 @@ Animation behaviour:
   from `direction`; an exit reverses the motion and lifts the cards away to
   reveal the next image. At the end of an entry (and the start of an exit) the
   cards are pixel-identical to the untouched image.
+- `burn` — burns the image away with a ragged, swaying fire front that travels
+  in `direction`. The front is a seeded, multi-frequency flame shape rather
+  than a straight line. Just ahead of it, a dark band of charred paper fades
+  back into the intact image, while a flickering line of glowing embers rides
+  the boundary. On exit the next image appears behind the consumed edge; once
+  the fire crosses the whole image the veil is gone. On entry the same front
+  reveals the image itself, and it also works as a sub-animation.
 - `none` — no animation. Its duration is forced to zero.
 
 For a sweep with a reproducible random pattern:
@@ -496,6 +509,25 @@ flat arrangement. `card_columns = 1` with `card_rows = 1` gives one large
 photo card, while larger grids make the image assemble from many smaller
 pixels. `card_seed` and `direction` work for entries, exits and
 sub-animations too; the seed defaults from the image and animation position.
+
+A burning transition can tune its ragged front, charred edge and embers:
+
+```toml
+[images.exit]
+type = "burn"
+direction = "up"     # fire rises from the bottom to the top
+duration = 1.2
+burn_raggedness = 0.1  # ragged wave amplitude (0–0.35)
+burn_char = 0.12       # dark charred-paper band width (0–0.5)
+burn_embers = 0.035    # glowing ember line width (0.005–0.15)
+burn_glow = 1.2        # ember brightness (0–2)
+burn_seed = 42         # optional; change for another front pattern
+```
+
+`burn` is an exit transition revealing the next image behind the fire; it can
+also be used for entries and sub-animations. `burn_seed` defaults from the
+image and animation position. Set `direction = "up"` to burn from bottom to
+top, or use `left`, `right` and `down` for the other travel directions.
 
 Entry and exit animations are combined if they overlap. A warning is logged
 when the sum of their durations exceeds the image duration; each animation is
@@ -905,7 +937,7 @@ no temporary frame files are created.
    the previous, current and next images are rendered as zooming/sliding cards.
 4. Apply motion, scale/rotation/translation/opacity, animated masks
    (circular-sweep, liquid-streaks, liquid-drops, liquid-swirl, pixel,
-   curtain and 3D card-wipe) and alpha-composite the image over the next image (fitted with
+   curtain, 3D card-wipe and burn) and alpha-composite the image over the next image (fitted with
    `cover` and optionally blurred for a circular-sweep or curtain transition)
    while its exit animation runs, or over the configured background during
    entry and hold (and for the last image), then write the raw RGBA frame to
@@ -935,7 +967,7 @@ cleanly otherwise.
   continuous motion is configured separately with `[motion]` / `[images.motion]`.
 - The web UI edits the common usrcfg fields. It exposes entry, exit and
   sub-animation types including the circular-sweep, break-away, liquid-streaks,
-  liquid-drops, liquid-swirl, pixel, curtain and card-wipe options and all motion kinds,
+  liquid-drops, liquid-swirl, pixel, curtain, card-wipe and burn options and all motion kinds,
   but not raw TOML editing or the
   `zoom-in`/`zoom-out` scale, `rotate` degrees and `slide` distance options;
   download the generated `usrcfg.toml` for those.

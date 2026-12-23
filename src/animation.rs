@@ -80,6 +80,16 @@ pub struct AnimationState {
     pub card_distance: f64,
     pub card_direction: Direction,
     pub card_seed: u64,
+    /// Fraction of the image not yet hidden/revealed by the burn mask
+    /// (1 = all).
+    pub burn: f64,
+    pub burn_direction: Direction,
+    pub burn_raggedness: f64,
+    pub burn_char: f64,
+    pub burn_embers: f64,
+    pub burn_glow: f64,
+    pub burn_seed: u64,
+    pub burn_exit: bool,
 }
 
 impl Default for AnimationState {
@@ -135,6 +145,14 @@ impl Default for AnimationState {
             card_distance: 0.4,
             card_direction: Direction::Left,
             card_seed: 0,
+            burn: 1.0,
+            burn_direction: Direction::Left,
+            burn_raggedness: 0.09,
+            burn_char: 0.1,
+            burn_embers: 0.03,
+            burn_glow: 1.0,
+            burn_seed: 0,
+            burn_exit: false,
         }
     }
 }
@@ -192,6 +210,14 @@ impl AnimationState {
             card_distance: self.card_distance.clamp(0.0, 5.0),
             card_direction: self.card_direction,
             card_seed: self.card_seed,
+            burn: self.burn.clamp(0.0, 1.0),
+            burn_direction: self.burn_direction,
+            burn_raggedness: self.burn_raggedness.clamp(0.0, 0.35),
+            burn_char: self.burn_char.clamp(0.0, 0.5),
+            burn_embers: self.burn_embers.clamp(0.005, 0.15),
+            burn_glow: self.burn_glow.clamp(0.0, 2.0),
+            burn_seed: self.burn_seed,
+            burn_exit: self.burn_exit,
         }
     }
 }
@@ -400,6 +426,19 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
                 state.card_seed = animation.card_seed;
             }
         }
+        AnimationKind::Burn => {
+            let visible = (if entry { eased } else { 1.0 - eased }).clamp(0.0, 1.0);
+            if visible < state.burn {
+                state.burn = visible;
+                state.burn_direction = animation.direction;
+                state.burn_raggedness = animation.burn_raggedness as f64;
+                state.burn_char = animation.burn_char as f64;
+                state.burn_embers = animation.burn_embers as f64;
+                state.burn_glow = animation.burn_glow as f64;
+                state.burn_seed = animation.burn_seed;
+                state.burn_exit = !entry;
+            }
+        }
     }
 }
 
@@ -462,6 +501,11 @@ mod tests {
             card_rotation: 60.0,
             card_distance: 0.4,
             card_seed: 0,
+            burn_raggedness: 0.09,
+            burn_char: 0.1,
+            burn_embers: 0.03,
+            burn_glow: 1.0,
+            burn_seed: 0,
         }
     }
 
@@ -920,6 +964,60 @@ mod tests {
                     (state.card_wipe - expected).abs() < 1e-9,
                     "{mode:?} at {t}: expected {expected}, got {}",
                     state.card_wipe
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn burn_entry_exit_and_sub_animation_modes() {
+        let none = animation(AnimationKind::None, 0.0);
+        let mut burn = animation(AnimationKind::Burn, 2.0);
+        burn.direction = Direction::Up;
+        burn.burn_raggedness = 0.14;
+        burn.burn_char = 0.22;
+        burn.burn_embers = 0.06;
+        burn.burn_glow = 1.5;
+        burn.burn_seed = 17;
+
+        for (t, expected) in [(0.0, 0.0), (0.5, 0.25), (1.0, 0.5), (2.0, 1.0), (3.0, 1.0)] {
+            let state = evaluate(&burn, &none, &[], t, 4.0);
+            assert!((state.burn - expected).abs() < 1e-9);
+            if t > 0.0 && t < 2.0 {
+                assert!(!state.burn_exit);
+                assert_eq!(state.burn_direction, Direction::Up);
+                assert!((state.burn_raggedness - 0.14).abs() < 1e-6);
+                assert!((state.burn_char - 0.22).abs() < 1e-6);
+                assert!((state.burn_embers - 0.06).abs() < 1e-6);
+                assert!((state.burn_glow - 1.5).abs() < 1e-6);
+                assert_eq!(state.burn_seed, 17);
+            }
+        }
+        for (t, expected) in [(0.0, 1.0), (2.0, 1.0), (2.5, 0.75), (3.0, 0.5), (4.0, 0.0)] {
+            let state = evaluate(&none, &burn, &[], t, 4.0);
+            assert!((state.burn - expected).abs() < 1e-9);
+            if t > 2.0 && t < 4.0 {
+                assert!(state.burn_exit);
+                assert_eq!(state.burn_direction, Direction::Up);
+                assert_eq!(state.burn_seed, 17);
+            }
+        }
+        let exit_state = evaluate(&none, &burn, &[], 3.0, 4.0);
+        assert!(exit_state.burn_exit);
+        assert_eq!(exit_state.burn_direction, Direction::Up);
+
+        for (mode, expected) in [
+            (SubAnimationMode::In, [1.0, 0.0, 0.5, 1.0, 1.0]),
+            (SubAnimationMode::Out, [1.0, 1.0, 0.5, 0.0, 0.0]),
+            (SubAnimationMode::Pulse, [1.0, 1.0, 0.0, 1.0, 1.0]),
+        ] {
+            let sub = [sub_animation(AnimationKind::Burn, 1.0, mode)];
+            for (t, expected) in [0.5, 1.0, 1.5, 2.0, 2.5].into_iter().zip(expected) {
+                let state = evaluate(&none, &none, &sub, t, 3.0);
+                assert!(
+                    (state.burn - expected).abs() < 1e-9,
+                    "{mode:?} at {t}: expected {expected}, got {}",
+                    state.burn
                 );
             }
         }

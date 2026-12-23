@@ -584,6 +584,155 @@ fn card_wipe_exit_reveals_next_image_backdrop() {
 }
 
 #[test]
+fn burn_entry_reveals_the_image_with_a_ragged_ember_front() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 100, 80, [220, 40, 30]);
+    let path = dir.path().join("usrcfg.toml");
+    let render = |extra: &str, direction: &str, seed: u64, time: f64| {
+        std::fs::write(
+            &path,
+            format!(
+                r##"
+                [output]
+                width = 100
+                height = 80
+                background = "#000000"
+                [[images]]
+                path = "a.png"
+                duration = 2.0
+                fit = "stretch"
+                [images.entry]
+                type = "burn"
+                duration = 1.0
+                easing = "linear"
+                direction = "{direction}"
+                burn_seed = {seed}
+                {extra}
+                [images.exit]
+                type = "none"
+            "##
+            ),
+        )
+        .unwrap();
+        let config = animation_builder::UserConfig::load(&path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, time)
+            .unwrap()
+    };
+    let black = |frame: &RgbaImage| frame.pixels().all(|pixel| pixel.0 == [0, 0, 0, 255]);
+    let red = |frame: &RgbaImage| frame.pixels().all(|pixel| pixel.0 == [220, 40, 30, 255]);
+
+    assert!(black(&render("", "left", 5, 0.0)));
+    assert!(red(&render("", "left", 5, 1.0)));
+    let middle = render("", "left", 5, 0.5);
+    assert!(middle.pixels().any(|pixel| pixel.0[0] > 150));
+    assert!(middle.pixels().any(|pixel| pixel.0 == [0, 0, 0, 255]));
+    assert!(middle
+        .pixels()
+        .any(|pixel| { pixel.0[0] > 210 && pixel.0[1] > 70 && pixel.0[2] < 170 }));
+    assert_eq!(middle, render("", "left", 5, 0.5));
+    assert_ne!(middle, render("", "left", 8, 0.5));
+    assert_ne!(middle, render("burn_raggedness = 0.2", "left", 5, 0.5));
+    assert_ne!(middle, render("burn_char = 0.25", "left", 5, 0.5));
+    assert_ne!(middle, render("burn_embers = 0.07", "left", 5, 0.5));
+    assert_ne!(middle, render("burn_glow = 1.6", "left", 5, 0.5));
+    assert_ne!(middle, render("", "right", 5, 0.5));
+
+    // Leftward fire starts at the right edge: the right side is consumed first.
+    let right_consumed = render("", "left", 5, 0.35);
+    let left_consumed = render("", "right", 5, 0.35);
+    let red_on_left = |frame: &RgbaImage| {
+        (0..50)
+            .flat_map(|x| (0..80).map(move |y| (x, y)))
+            .filter(|(x, y)| frame.get_pixel(*x, *y).0[0] > 80)
+            .count()
+    };
+    assert!(red_on_left(&right_consumed) < red_on_left(&left_consumed));
+}
+
+#[test]
+fn burn_exit_reveals_next_image_with_char_and_embers_until_the_veil_is_gone() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 100, 80, [220, 40, 30]);
+    make_sized_image(&dir.path().join("b.png"), 100, 80, [30, 90, 220]);
+    let path = dir.path().join("usrcfg.toml");
+    let render = |direction: &str, time: f64| {
+        std::fs::write(
+            &path,
+            format!(
+                r##"
+                [output]
+                width = 100
+                height = 80
+                background = "#000000"
+                [[images]]
+                path = "a.png"
+                duration = 2.0
+                fit = "stretch"
+                [images.entry]
+                type = "none"
+                [images.exit]
+                type = "burn"
+                duration = 1.0
+                easing = "linear"
+                direction = "{direction}"
+                burn_seed = 11
+                [[images]]
+                path = "b.png"
+                duration = 1.0
+                fit = "stretch"
+                [images.entry]
+                type = "none"
+                [images.exit]
+                type = "none"
+            "##
+            ),
+        )
+        .unwrap();
+        let config = animation_builder::UserConfig::load(&path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, time)
+            .unwrap()
+    };
+    let hold = render("up", 1.0);
+    assert!(hold.pixels().all(|pixel| pixel.0 == [220, 40, 30, 255]));
+    assert!(render("up", 2.0)
+        .pixels()
+        .all(|pixel| pixel.0 == [30, 90, 220, 255]));
+
+    let middle = render("up", 1.5);
+    // Upward fire burns from the bottom: the next image appears below while the
+    // current image remains above.
+    assert!(middle.get_pixel(50, 2).0[0] > middle.get_pixel(50, 2).0[2]);
+    assert!(middle.get_pixel(50, 77).0[2] > middle.get_pixel(50, 77).0[0]);
+    // The front is ragged rather than a straight horizontal line.
+    let mut boundary_rows = Vec::new();
+    for x in 0..100 {
+        let boundary = (0..80)
+            .find(|y| {
+                let pixel = middle.get_pixel(x, *y).0;
+                i16::from(pixel[2]) > i16::from(pixel[0]) + 25 && pixel[2] > 80
+            })
+            .unwrap_or(80);
+        boundary_rows.push(boundary);
+    }
+    let min = *boundary_rows.iter().min().unwrap();
+    let max = *boundary_rows.iter().max().unwrap();
+    assert!(max - min >= 2, "front should be ragged: {min}..{max}");
+    // A glowing ember line and dark charred paper sit along the front.
+    assert!(middle
+        .pixels()
+        .any(|pixel| { pixel.0[0] > 200 && pixel.0[1] > 80 && pixel.0[2] < 140 }));
+    assert!(middle
+        .pixels()
+        .any(|pixel| { pixel.0[0] < 70 && pixel.0[1] < 45 && pixel.0[2] < 40 }));
+
+    let opposite = render("down", 1.5);
+    assert!(opposite.get_pixel(50, 2).0[2] > opposite.get_pixel(50, 2).0[0]);
+    assert!(opposite.get_pixel(50, 77).0[0] > opposite.get_pixel(50, 77).0[2]);
+}
+
+#[test]
 fn configured_wedges_change_sweep_rendering() {
     let dir = tempfile::tempdir().unwrap();
     make_image(&dir.path().join("a.png"), [255, 0, 0]);
