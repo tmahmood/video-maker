@@ -133,41 +133,61 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
         }
 
         if next < image_count && frame_index >= slot_starts[next] {
-            // Overlap: render the incoming image over its own next image as a
-            // backdrop into a second canvas and blend the two full frames.
-            // Blending entire canvases (rather than compositing the image
-            // directly) makes `contain` letterboxing fade correctly. The
-            // backdrop only appears during that image's exit animation.
-            let overlap = config.crossfade_frames[current];
+            let overlap_frames = config.transition_overlap_frames();
+            let overlap = overlap_frames[current];
             debug_assert!(overlap > 0);
             let next_local_frame = frame_index - slot_starts[next];
             let next_slot_duration = frames_per_image[next] as f64 / config.output.fps as f64;
-            {
-                let t = next_local_frame as f64 / config.output.fps as f64;
-                let state =
-                    config.images[next].animation_state_with_duration(t, next_slot_duration);
-                let after = (next + 1 < image_count).then_some(next + 1);
-                let backdrop_index =
-                    if shows_exit_backdrop(&config.images[next], t, next_slot_duration) {
-                        after
-                    } else {
-                        None
-                    };
-                let (prepared, backdrop) =
-                    prepared_pair(config, &mut prepared_images, next, backdrop_index)?;
-                render_frame_with_motion(
-                    &mut crossfade_canvas,
-                    &prepared.foreground,
-                    &state,
-                    &config.output,
-                    backdrop.map(|prepared| &prepared.backdrop),
-                    motion_for_frame(&config.images[next], t, next_slot_duration),
-                );
-            }
-
             let progress = (next_local_frame as f64 + 1.0) / (overlap as f64 + 1.0);
-            let weight = easing_function(config.transition.easing)(progress as f32) as f64;
-            blend_frames(&mut canvas, &crossfade_canvas, weight as f32);
+
+            if config.transition.carousel > 0.0 {
+                let current_t = local_frame as f64 / config.output.fps as f64;
+                let next_t = next_local_frame as f64 / config.output.fps as f64;
+                render_carousel_overlap(
+                    &mut canvas,
+                    config,
+                    &mut prepared_images,
+                    current,
+                    next,
+                    progress,
+                    current_t,
+                    slot_duration,
+                    next_t,
+                    next_slot_duration,
+                )?;
+            } else {
+                // Crossfade overlap: render the incoming image over its own
+                // next image as a backdrop into a second canvas and blend the
+                // two full frames. Blending entire canvases (rather than
+                // compositing the image directly) makes `contain` letterboxing
+                // fade correctly. The backdrop only appears during that
+                // image's exit animation.
+                {
+                    let t = next_local_frame as f64 / config.output.fps as f64;
+                    let state =
+                        config.images[next].animation_state_with_duration(t, next_slot_duration);
+                    let after = (next + 1 < image_count).then_some(next + 1);
+                    let backdrop_index =
+                        if shows_exit_backdrop(&config.images[next], t, next_slot_duration) {
+                            after
+                        } else {
+                            None
+                        };
+                    let (prepared, backdrop) =
+                        prepared_pair(config, &mut prepared_images, next, backdrop_index)?;
+                    render_frame_with_motion(
+                        &mut crossfade_canvas,
+                        &prepared.foreground,
+                        &state,
+                        &config.output,
+                        backdrop.map(|prepared| &prepared.backdrop),
+                        motion_for_frame(&config.images[next], t, next_slot_duration),
+                    );
+                }
+
+                let weight = easing_function(config.transition.easing)(progress as f32) as f64;
+                blend_frames(&mut canvas, &crossfade_canvas, weight as f32);
+            }
         }
 
         if let Some(watermark) = &watermark {
@@ -311,7 +331,7 @@ fn ensure_prepared(
         return Ok(());
     }
 
-    if cache.len() >= 2 {
+    if cache.len() >= 3 {
         cache.remove(0);
     }
 
@@ -361,6 +381,196 @@ fn prepared_pair<'a>(
     });
 
     Ok((first_prepared, second_prepared))
+}
+
+/// Fraction of a carousel transition spent zooming the current image out
+/// before the slide towards the next image begins.
+const CAROUSEL_ZOOM_PORTION: f64 = 0.45;
+
+/// Render one overlapping frame of the carousel transition.
+///
+/// The current image first zooms out while the previous and next images slide
+/// in from its sides. The strip then slides in the configured direction so the
+/// next image takes the place of the current one. The carousel is a true
+/// overlap: its frames are shared by the two adjacent slots.
+#[allow(clippy::too_many_arguments)]
+fn render_carousel_overlap(
+    canvas: &mut RgbaImage,
+    config: &ResolvedConfig,
+    cache: &mut Vec<(usize, PreparedImage)>,
+    current: usize,
+    next: usize,
+    progress: f64,
+    current_t: f64,
+    current_slot_duration: f64,
+    next_t: f64,
+    next_slot_duration: f64,
+) -> Result<()> {
+    let previous = current.checked_sub(1);
+    ensure_prepared(config, cache, current)?;
+    ensure_prepared(config, cache, next)?;
+    if let Some(previous) = previous {
+        ensure_prepared(config, cache, previous)?;
+    }
+
+    let transition = config.transition;
+    let current_image = &config.images[current];
+    let current_state =
+        current_image.animation_state_with_duration(current_t, current_slot_duration);
+    let next_image = &config.images[next];
+    let next_state = next_image.animation_state_with_duration(next_t, next_slot_duration);
+
+    let current_snapshot = carousel_snapshot(
+        &prepared_at(cache, current).foreground,
+        &current_state,
+        &config.output,
+        motion_for_frame(current_image, current_t, current_slot_duration),
+    );
+    let next_snapshot = carousel_snapshot(
+        &prepared_at(cache, next).foreground,
+        &next_state,
+        &config.output,
+        motion_for_frame(next_image, next_t, next_slot_duration),
+    );
+    let previous_snapshot = previous.map(|index| {
+        carousel_snapshot(
+            &prepared_at(cache, index).foreground,
+            &AnimationState::default(),
+            &config.output,
+            None,
+        )
+    });
+
+    let p = easing_function(transition.carousel_easing)(progress.clamp(0.0, 1.0) as f32)
+        .clamp(0.0, 1.0) as f64;
+    let target_scale = f64::from(transition.carousel_scale).clamp(0.1, 0.95);
+    // Side cards sit close enough to peek into the canvas while the current
+    // image is zoomed out, and the outgoing card travels far enough to leave
+    // the canvas entirely.
+    let spacing = target_scale + 0.05;
+    let travel = 0.5 + target_scale / 2.0 + 0.02;
+    let zoom_end = CAROUSEL_ZOOM_PORTION;
+    let lerp = |a: f64, b: f64, t: f64| a + (b - a) * t;
+    let (dir_x, dir_y) = match transition.carousel_direction {
+        Direction::Left => (-1.0, 0.0),
+        Direction::Right => (1.0, 0.0),
+        Direction::Up => (0.0, -1.0),
+        Direction::Down => (0.0, 1.0),
+    };
+    let canvas_width = canvas.width() as f64;
+    let canvas_height = canvas.height() as f64;
+    let card_centre = |offset: f64| {
+        (
+            canvas_width / 2.0 + dir_x * offset * canvas_width,
+            canvas_height / 2.0 + dir_y * offset * canvas_height,
+        )
+    };
+
+    canvas
+        .pixels_mut()
+        .for_each(|pixel| *pixel = config.output.background);
+
+    if p <= zoom_end {
+        // Zoom-out phase: the current image shrinks in the centre while the
+        // previous and next images slide in from its sides.
+        let z = (p / zoom_end).clamp(0.0, 1.0);
+        let current_scale = lerp(1.0, target_scale, z);
+        let (current_x, current_y) = card_centre(0.0);
+        let (next_x, next_y) = card_centre(-spacing * z);
+        let (previous_x, previous_y) = card_centre(spacing * z);
+
+        if let Some(snapshot) = &previous_snapshot {
+            composite_carousel_card(canvas, snapshot, previous_x, previous_y, target_scale, 1.0);
+        }
+        composite_carousel_card(canvas, &next_snapshot, next_x, next_y, target_scale, 1.0);
+        composite_carousel_card(
+            canvas,
+            &current_snapshot,
+            current_x,
+            current_y,
+            current_scale,
+            1.0,
+        );
+    } else {
+        // Slide phase: the whole carousel moves in the configured direction.
+        // The next image grows to fill the canvas as it reaches the centre.
+        let s = ((p - zoom_end) / (1.0 - zoom_end)).clamp(0.0, 1.0);
+        let current_scale = lerp(target_scale, target_scale * 0.85, s);
+        let next_scale = lerp(target_scale, 1.0, s);
+        let previous_scale = lerp(target_scale, target_scale * 0.85, s);
+        let (current_x, current_y) = card_centre(travel * s);
+        let (next_x, next_y) = card_centre(-spacing * (1.0 - s));
+        let (previous_x, previous_y) = card_centre(spacing + travel * s);
+
+        if let Some(snapshot) = &previous_snapshot {
+            composite_carousel_card(
+                canvas,
+                snapshot,
+                previous_x,
+                previous_y,
+                previous_scale,
+                1.0,
+            );
+        }
+        composite_carousel_card(
+            canvas,
+            &current_snapshot,
+            current_x,
+            current_y,
+            current_scale,
+            1.0,
+        );
+        composite_carousel_card(canvas, &next_snapshot, next_x, next_y, next_scale, 1.0);
+    }
+
+    Ok(())
+}
+
+fn prepared_at(cache: &[(usize, PreparedImage)], index: usize) -> &PreparedImage {
+    &cache
+        .iter()
+        .find(|(cached, _)| *cached == index)
+        .expect("image was just prepared")
+        .1
+}
+
+/// Render a full-canvas snapshot of one image for a carousel card.
+fn carousel_snapshot(
+    base: &RgbaImage,
+    state: &AnimationState,
+    output: &ResolvedOutput,
+    motion: Option<MotionAt<'_>>,
+) -> RgbaImage {
+    let mut snapshot = RgbaImage::from_pixel(output.width, output.height, output.background);
+    render_frame_with_motion(&mut snapshot, base, state, output, None, motion);
+    snapshot
+}
+
+/// Scale a full-canvas carousel snapshot about its centre and composite it
+/// onto the output canvas.
+fn composite_carousel_card(
+    canvas: &mut RgbaImage,
+    snapshot: &RgbaImage,
+    centre_x: f64,
+    centre_y: f64,
+    scale: f64,
+    opacity: f32,
+) {
+    if scale <= 0.0 || opacity <= 0.0 {
+        return;
+    }
+    let width = (snapshot.width() as f64 * scale).round().max(1.0) as u32;
+    let height = (snapshot.height() as f64 * scale).round().max(1.0) as u32;
+    let scaled;
+    let card = if width == snapshot.width() && height == snapshot.height() {
+        snapshot
+    } else {
+        scaled = image::imageops::resize(snapshot, width, height, FilterType::Triangle);
+        &scaled
+    };
+    let x = (centre_x - card.width() as f64 / 2.0).round() as i64;
+    let y = (centre_y - card.height() as f64 / 2.0).round() as i64;
+    composite(canvas, card, x, y, opacity, &AnimationState::default());
 }
 
 /// Whether the next image should be used as the backdrop at `t` seconds into a

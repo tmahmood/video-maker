@@ -81,6 +81,10 @@ fn schema_covers_nested_config_and_animation_types() {
     assert!(motion_kinds.contains("lens"));
     assert!(motion_kinds.contains("shimmer"));
     assert!(motion_kinds.contains("ripple"));
+    assert!(schema["$defs"]["TransitionConfig"]["properties"]["carousel"].is_object());
+    assert!(schema["$defs"]["TransitionConfig"]["properties"]["carousel_duration"].is_object());
+    assert!(schema["$defs"]["TransitionConfig"]["properties"]["direction"].is_object());
+    assert!(schema["$defs"]["TransitionConfig"]["properties"]["scale"].is_object());
     assert!(schema["$defs"]["WatermarkConfig"]["properties"]["letter_spacing"].is_object());
     assert!(schema["$defs"]["WatermarkConfig"]["properties"]["x"].is_object());
     assert!(schema["$defs"]["WatermarkConfig"]["properties"]["y"].is_object());
@@ -135,6 +139,16 @@ fn schema_describes_serde_aliases() {
             "blur",
         ),
         (&schema["$defs"]["MotionConfig"], "shimmer_blur", "blur"),
+        (
+            &schema["$defs"]["TransitionConfig"],
+            "direction",
+            "carousel_direction",
+        ),
+        (
+            &schema["$defs"]["TransitionConfig"],
+            "scale",
+            "carousel_scale",
+        ),
     ] {
         assert!(object["properties"][alias].is_object());
         assert_eq!(object["properties"][alias], object["properties"][canonical]);
@@ -159,4 +173,12 @@ fn schema_describes_serde_aliases() {
     assert!(
         toml::from_str::<UserConfig>("[motion]\nblur = 4\n[[images]]\npath = 'a.png'\n").is_ok()
     );
+    assert!(toml::from_str::<UserConfig>(
+        "[transition]\ndirection = 'left'\ncarousel_direction = 'left'\n[[images]]\npath = 'a.png'\n"
+    )
+    .is_err());
+    assert!(toml::from_str::<UserConfig>(
+        "[transition]\nscale = 0.5\ncarousel_scale = 0.5\n[[images]]\npath = 'a.png'\n"
+    )
+    .is_err());
 }

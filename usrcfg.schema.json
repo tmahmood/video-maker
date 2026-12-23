@@ -533,6 +533,18 @@
         }
       ]
     },
+    "CarouselConfig": {
+      "description": "How a usrcfg enables the carousel transition. Accepts both `true`/`false`\nand a duration in seconds.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number",
+          "format": "double"
+        }
+      ]
+    },
     "CrossfadeConfig": {
       "description": "How a usrcfg enables the crossfade. Accepts both `true`/`false` and a\nduration in seconds so that `crossfade = true` is enough for the common case.",
       "anyOf": [
@@ -1658,6 +1670,44 @@
       "description": "Transition settings between image slots.",
       "type": "object",
       "properties": {
+        "carousel": {
+          "description": "Enable a carousel transition between adjacent images, or set its\nduration in seconds. `true` uses the application's default duration, a\nnumber sets the duration explicitly, and `false`/`0` disables it. The\ncurrent image zooms out to reveal the previous and next images, then\nslides in `direction` while the next image takes its place.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CarouselConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "carousel_direction": {
+          "description": "Direction the carousel slides. `left` moves the current image left and\nbrings the next image in from the right. `direction` and\n`carousel_direction` are both accepted.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Direction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "carousel_duration": {
+          "description": "Explicit carousel duration in seconds, used with `carousel = true`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "carousel_scale": {
+          "description": "Zoom-out scale of the current image during a carousel transition\n(`0.1..=0.95`, default: app config). `scale` and `carousel_scale` are\nboth accepted.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
         "crossfade": {
           "description": "Enable a crossfade between adjacent images, or set its duration in\nseconds. `true` uses the application's default duration, a number sets\nthe duration explicitly, and `false`/`0` disables it.",
           "anyOf": [
@@ -1669,8 +1719,19 @@
             }
           ]
         },
+        "direction": {
+          "description": "Direction the carousel slides. `left` moves the current image left and\nbrings the next image in from the right. `direction` and\n`carousel_direction` are both accepted.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Direction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "easing": {
-          "description": "Easing applied to the crossfade blend. Defaults to the app config.",
+          "description": "Easing applied to the crossfade and carousel transitions. Defaults to\nthe app config.",
           "anyOf": [
             {
               "$ref": "#/$defs/Easing"
@@ -1679,8 +1740,34 @@
               "type": "null"
             }
           ]
+        },
+        "scale": {
+          "description": "Zoom-out scale of the current image during a carousel transition\n(`0.1..=0.95`, default: app config). `scale` and `carousel_scale` are\nboth accepted.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
         }
-      }
+      },
+      "allOf": [
+        {
+          "not": {
+            "required": [
+              "direction",
+              "carousel_direction"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "scale",
+              "carousel_scale"
+            ]
+          }
+        }
+      ]
     },
     "WatermarkConfig": {
       "description": "A text watermark drawn over every video frame.",

@@ -97,8 +97,8 @@ session templates, and each session gets its own directory for uploaded images,
   template image on all transitions at once;
 - upload images and reorder or remove them; the first uploaded image sets the
   video size (later images keep it, and you can still edit it);
-- edit output size, FPS, background and container, crossfade, global motion and
-  global effects;
+- edit output size, FPS, background and container, crossfade, carousel
+  transition, global motion and global effects;
 - add an optional text watermark with position, size, letter spacing, colour,
   opacity, margin, and an embedded or uploaded font;
 - edit per-image duration, fit, entry/exit animations, continuous motion,
@@ -156,9 +156,12 @@ background = "#101010"      # optional; any CSS colour
 saturation = 1.1
 vignette = 0.1
 
-# Optional overlap between image slots. `true` uses the app default duration.
+# Optional overlap/transition between image slots. `true` uses the app default
+# duration. Use `carousel` instead of `crossfade` for the zoom-out carousel.
 [transition]
 crossfade = true
+# carousel = true
+# direction = "left"
 
 # Optional continuous motion applied while every image is displayed. It is
 # not an entry/exit animation. A per-image [images.motion] overrides it.
@@ -618,42 +621,61 @@ the exit. The exit animation keeps its configured start time and full duration.
 A `contain`-fitted image moves and distorts inside its letterboxed area; motion
 does not fill the letterbox.
 
-### `[transition]` — crossfade between slots
+### `[transition]` — crossfade and carousel between slots
 
-A crossfade overlaps the end of one image slot with the start of the next, so
-the two images are blended for a short time:
+Transitions overlap the end of one image slot with the start of the next.
+Two transition styles are available:
 
 ```toml
 [transition]
 crossfade = true          # true | false | seconds; false/0 = off
+carousel = false          # true | false | seconds; false/0 = off
+direction = "left"        # carousel slide direction
+scale = 0.65              # carousel zoom-out scale
 easing = "ease-in-out-cubic"
 ```
 
 | Key | Meaning | Default |
 | --- | --- | --- |
 | `crossfade` | `true` enables it, `false` disables it, a number sets the duration in seconds | app config |
-| `easing` | Easing applied to the blend curve | app config |
+| `carousel` | `true` enables it, `false` disables it, a number sets the duration in seconds | app config |
+| `carousel_duration` | Explicit duration used with `carousel = true` | app config |
+| `direction` | Carousel slide direction: `left`, `right`, `up` or `down` (`carousel_direction` is an alias) | app config |
+| `scale` | Zoom-out scale of the current image during the carousel transition (`0.1..=0.95`; `carousel_scale` is an alias) | app config |
+| `easing` | Easing applied to the crossfade blend and carousel motion | app config |
 
 - `crossfade = true` uses the `defaults.crossfade_duration` from the
-  application config (0.5s by default).
-- Omitted `crossfade` inherits `defaults.crossfade` (off by default).
-- `crossfade = 0.6` sets an explicit duration.
-- The crossfade is a true overlap: total video length is the sum of the image
-  durations minus each crossfade. Two 3s images with a 0.5s crossfade produce
+  application config (0.5s by default). `carousel = true` uses
+  `defaults.carousel_duration` (0.8s by default).
+- Omitted `crossfade` and `carousel` inherit `defaults.crossfade` and
+  `defaults.carousel` (both off by default).
+- `crossfade = 0.6` or `carousel = 0.6` sets an explicit duration.
+- A transition is a true overlap: total video length is the sum of the image
+  durations minus each transition. Two 3s images with a 0.5s crossfade produce
   5.5s of video.
-- A crossfade is clamped to half of the shorter adjacent slot. This keeps
+- A transition is clamped to half of the shorter adjacent slot. This keeps
   transitions from overlapping each other, so at most two images are blended in
   any frame.
-- Image entry/exit animations still run during their own slot, so their opacity
-  combines with the crossfade. Set `entry`/`exit` to `none` if you want the
-  crossfade to be the only transition.
-- The blend is applied to fully composited canvases, so `contain` letterboxing
+- The crossfade blends two fully composited canvases, so `contain` letterboxing
   fades correctly.
-- While an image plays its exit animation, the next image is used as a sharp,
-  cover-fit backdrop behind it instead of the configured background colour.
-  Entry animations and the hold between entry and exit keep the configured
-  background, and the last image has no next image.
-- A crossfade needs at least two images; it is ignored (with a warning) for a
+- The carousel transition zooms the current image out to `scale`, revealing the
+  previous and next images on either side, then slides the strip in `direction`
+  while the next image grows back to fill the frame. `left` moves the current
+  image left and brings the next image in from the right; the other directions
+  work the same way vertically or in reverse. The first image has no previous
+  neighbor and the last has no next neighbor beyond the slide. Set
+  `carousel = false` (or `0`) in the usrcfg to disable a carousel enabled by
+  the application config.
+- If both `crossfade` and `carousel` are enabled, the carousel takes precedence
+  and a warning is logged.
+- Image entry/exit animations still run during their own slot, so their opacity
+  combines with the transition. Set `entry`/`exit` to `none` if you want the
+  transition to be the only effect.
+- While an image plays its exit animation without a carousel, the next image is
+  used as a sharp, cover-fit backdrop behind it instead of the configured
+  background colour. Entry animations and the hold between entry and exit keep
+  the configured background, and the last image has no next image.
+- A transition needs at least two images; it is ignored (with a warning) for a
   single-image usrcfg.
 
 Easing names are kebab-case versions of the
@@ -781,6 +803,11 @@ easing = "ease-in-out-cubic"
 crossfade = false               # enabled by default for every usrcfg?
 crossfade_duration = 0.5        # used by `crossfade = true`
 crossfade_easing = "linear"
+carousel = false                # carousel transition enabled by default?
+carousel_duration = 0.8         # used by `carousel = true`
+carousel_direction = "left"     # left | right | up | down
+carousel_scale = 0.65           # current-image zoom-out scale
+carousel_easing = "ease-in-out-cubic"
 fit = "contain"
 
 [ffmpeg]
@@ -874,7 +901,8 @@ no temporary frame files are created.
    When an exit animation starts, the current motion state is frozen and used
    as the exit image, with the exit animation applied on top, without changing
    the exit's own timing or duration. During a crossfade, both adjacent slots
-   are rendered and their canvases are blended.
+   are rendered and their canvases are blended. During a carousel transition,
+   the previous, current and next images are rendered as zooming/sliding cards.
 4. Apply motion, scale/rotation/translation/opacity, animated masks
    (circular-sweep, liquid-streaks, liquid-drops, liquid-swirl, pixel,
    curtain and 3D card-wipe) and alpha-composite the image over the next image (fitted with
@@ -886,9 +914,9 @@ no temporary frame files are created.
 
 Rendering is deterministic: the frame count per image is
 `round(duration * fps)` (at least one), so rounding does not drift across
-images. When crossfade is enabled, adjacent slots overlap by the crossfade
-frames, so the total is `sum(frames) - sum(crossfade_frames)`. The last frame of
-an image is at `(frames - 1) / fps`, as usual for video.
+images. When a crossfade or carousel is enabled, adjacent slots overlap by the
+transition frames, so the total is `sum(frames) - sum(transition_frames)`. The
+last frame of an image is at `(frames - 1) / fps`, as usual for video.
 
 ## Tests
 

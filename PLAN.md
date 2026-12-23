@@ -1165,6 +1165,39 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   a Ken Burns motion) produced the expected frames; sampled frames were
   inspected to confirm the 3D card collection and dispersal.
 
+### CR-046 — Carousel transition
+
+- **Status:** done on `feature/carousel-transition`.
+- **Request:** add a carousel transition effect that zooms out and slides in
+  the set direction, showing the next and previous images when zoomed out, and
+  can be disabled in the usrcfg.
+- **Design:**
+  - New optional `[transition]` carousel settings: `carousel` (bool/seconds),
+    `carousel_duration`, `direction` (alias `carousel_direction`), `scale`
+    (alias `carousel_scale`) and shared `easing`.
+  - The current image zooms out to `scale`, revealing cards of the previous and
+    next images on its sides, then the strip slides in the configured direction
+    as the next image grows to fill the frame. The carousel is a true overlap
+    like the crossfade, clamped to half of the shorter adjacent slot.
+  - App config gains `defaults.carousel`, `carousel_duration`,
+    `carousel_direction`, `carousel_scale` and `carousel_easing`; the usrcfg
+    `carousel = false`/`0` disables a default-enabled carousel.
+  - The web UI exposes carousel enable, duration, direction and zoom scale in
+    the Transition card; init hints, README and schema are updated.
+- **Tasks:**
+  - [x] Add transition config types, app defaults, aliases and resolution.
+  - [x] Add carousel timeline overlap and frame rendering with neighbor cards.
+  - [x] Expose carousel controls in the web UI.
+  - [x] Update init hints, README, crate docs and schema.
+  - [x] Add unit, integration and schema tests.
+  - [x] Run fmt, clippy, tests, rustdoc and final render check.
+- **Verification:** 127 unit tests, 31 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`),
+  web JS syntax check and `git diff --check` pass. The integration test renders
+  a three-image MP4 and checks the overlapped frame count, previous/current/next
+  visibility while zoomed out, mirrored left/right slide directions and the
+  settled final image.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

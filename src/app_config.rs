@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::config::{parse_toml, AnimationKind, Easing, Fit};
+use crate::config::{parse_toml, AnimationKind, Direction, Easing, Fit};
 
 /// Name of the application configuration file looked up in the current
 /// directory when `--config` is not given.
@@ -79,6 +79,17 @@ pub struct ImageDefaults {
     pub crossfade_duration: f64,
     /// Easing applied to the crossfade blend.
     pub crossfade_easing: Easing,
+    /// Whether a carousel transition between image slots is enabled by default.
+    pub carousel: bool,
+    /// Carousel transition duration used by `carousel = true` or when enabled
+    /// by default.
+    pub carousel_duration: f64,
+    /// Direction in which the carousel slides.
+    pub carousel_direction: Direction,
+    /// Zoom-out scale of the current image during a carousel transition.
+    pub carousel_scale: f32,
+    /// Easing applied to the carousel transition.
+    pub carousel_easing: Easing,
     /// How images are fitted into the canvas.
     pub fit: Fit,
 }
@@ -94,6 +105,11 @@ impl Default for ImageDefaults {
             crossfade: false,
             crossfade_duration: 0.5,
             crossfade_easing: Easing::Linear,
+            carousel: false,
+            carousel_duration: 0.8,
+            carousel_direction: Direction::Left,
+            carousel_scale: 0.65,
+            carousel_easing: Easing::EaseInOutCubic,
             fit: Fit::Contain,
         }
     }
@@ -193,6 +209,11 @@ mod tests {
         assert!(!config.defaults.crossfade);
         assert_eq!(config.defaults.crossfade_duration, 0.5);
         assert_eq!(config.defaults.crossfade_easing, Easing::Linear);
+        assert!(!config.defaults.carousel);
+        assert_eq!(config.defaults.carousel_duration, 0.8);
+        assert_eq!(config.defaults.carousel_direction, Direction::Left);
+        assert_eq!(config.defaults.carousel_scale, 0.65);
+        assert_eq!(config.defaults.carousel_easing, Easing::EaseInOutCubic);
     }
 
     #[test]

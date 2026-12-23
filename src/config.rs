@@ -106,20 +106,55 @@ pub struct UserConfig {
 
 /// Transition settings between image slots.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[schemars(transform = transition_config_alias_schema)]
 pub struct TransitionConfig {
     /// Enable a crossfade between adjacent images, or set its duration in
     /// seconds. `true` uses the application's default duration, a number sets
     /// the duration explicitly, and `false`/`0` disables it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crossfade: Option<CrossfadeConfig>,
-    /// Easing applied to the crossfade blend. Defaults to the app config.
+    /// Enable a carousel transition between adjacent images, or set its
+    /// duration in seconds. `true` uses the application's default duration, a
+    /// number sets the duration explicitly, and `false`/`0` disables it. The
+    /// current image zooms out to reveal the previous and next images, then
+    /// slides in `direction` while the next image takes its place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carousel: Option<CarouselConfig>,
+    /// Explicit carousel duration in seconds, used with `carousel = true`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carousel_duration: Option<f64>,
+    /// Direction the carousel slides. `left` moves the current image left and
+    /// brings the next image in from the right. `direction` and
+    /// `carousel_direction` are both accepted.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        alias = "carousel_direction"
+    )]
+    pub direction: Option<Direction>,
+    /// Zoom-out scale of the current image during a carousel transition
+    /// (`0.1..=0.95`, default: app config). `scale` and `carousel_scale` are
+    /// both accepted.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        alias = "carousel_scale"
+    )]
+    pub scale: Option<f32>,
+    /// Easing applied to the crossfade and carousel transitions. Defaults to
+    /// the app config.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub easing: Option<Easing>,
 }
 
 impl TransitionConfig {
     fn is_empty(&self) -> bool {
-        self.crossfade.is_none() && self.easing.is_none()
+        self.crossfade.is_none()
+            && self.carousel.is_none()
+            && self.carousel_duration.is_none()
+            && self.direction.is_none()
+            && self.scale.is_none()
+            && self.easing.is_none()
     }
 }
 
@@ -182,6 +217,15 @@ pub enum WatermarkPosition {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum CrossfadeConfig {
+    Enabled(bool),
+    Seconds(f64),
+}
+
+/// How a usrcfg enables the carousel transition. Accepts both `true`/`false`
+/// and a duration in seconds.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum CarouselConfig {
     Enabled(bool),
     Seconds(f64),
 }
@@ -252,6 +296,11 @@ fn add_schema_alias(schema: &mut schemars::Schema, canonical: &str, alias: &str)
 
 fn user_config_alias_schema(schema: &mut schemars::Schema) {
     add_schema_alias(schema, "effects", "global_effects");
+}
+
+fn transition_config_alias_schema(schema: &mut schemars::Schema) {
+    add_schema_alias(schema, "direction", "carousel_direction");
+    add_schema_alias(schema, "scale", "carousel_scale");
 }
 
 fn image_config_alias_schema(schema: &mut schemars::Schema) {
@@ -742,6 +791,14 @@ pub struct ResolvedTransition {
     pub crossfade: f64,
     /// Easing applied to the crossfade blend.
     pub easing: Easing,
+    /// Carousel duration in seconds. Zero disables the carousel transition.
+    pub carousel: f64,
+    /// Direction in which the carousel slides.
+    pub carousel_direction: Direction,
+    /// Zoom-out scale of the current image during the carousel transition.
+    pub carousel_scale: f32,
+    /// Easing applied to the carousel transition.
+    pub carousel_easing: Easing,
 }
 
 /// Fully resolved text watermark.
@@ -955,6 +1012,9 @@ pub struct ResolvedConfig {
     /// length is `images.len() - 1`; a zero entry means no crossfade for that
     /// boundary.
     pub crossfade_frames: Vec<u64>,
+    /// Number of overlapping frames for the carousel transition at every
+    /// boundary. Zero entries mean no carousel transition at that boundary.
+    pub carousel_frames: Vec<u64>,
     /// Effects from the usrcfg's top-level `[effects]` section. Applied to
     /// every image after its own effects.
     pub global_effects: ResolvedEffects,
@@ -982,30 +1042,42 @@ impl ResolvedConfig {
             .collect()
     }
 
+    /// Active overlap frames at every boundary: the carousel transition when
+    /// enabled, otherwise the crossfade.
+    pub fn transition_overlap_frames(&self) -> &[u64] {
+        if self.transition.carousel > 0.0 {
+            &self.carousel_frames
+        } else {
+            &self.crossfade_frames
+        }
+    }
+
     /// Global frame index where each image slot starts. Adjacent slots overlap
-    /// by their crossfade, so this is not simply the cumulative frame count.
+    /// by their transition, so this is not simply the cumulative frame count.
     pub fn slot_start_frames(&self) -> Vec<u64> {
         let frames = self.frames_per_image();
+        let overlaps = self.transition_overlap_frames();
         let mut starts = Vec::with_capacity(frames.len());
         let mut start = 0u64;
         for (index, image_frames) in frames.iter().enumerate() {
             starts.push(start);
             start += image_frames;
-            if let Some(crossfade) = self.crossfade_frames.get(index) {
-                start = start.saturating_sub(*crossfade);
+            if let Some(overlap) = overlaps.get(index) {
+                start = start.saturating_sub(*overlap);
             }
         }
         starts
     }
 
-    /// Total number of encoded frames after accounting for crossfade overlap.
+    /// Total number of encoded frames after accounting for transition overlap.
     pub fn total_frames(&self) -> u64 {
         let frames = self.frames_per_image();
+        let overlaps = self.transition_overlap_frames();
         let mut total = 0u64;
         for (index, image_frames) in frames.iter().enumerate() {
             total += image_frames;
-            if let Some(crossfade) = self.crossfade_frames.get(index) {
-                total = total.saturating_sub(*crossfade);
+            if let Some(overlap) = overlaps.get(index) {
+                total = total.saturating_sub(*overlap);
             }
         }
         total
@@ -1129,6 +1201,10 @@ impl UserConfig {
             .transition
             .easing
             .unwrap_or(app.defaults.crossfade_easing);
+        let carousel_easing = self
+            .transition
+            .easing
+            .unwrap_or(app.defaults.carousel_easing);
         let mut crossfade = match self.transition.crossfade {
             None => {
                 if app.defaults.crossfade {
@@ -1150,6 +1226,53 @@ impl UserConfig {
                 "crossfade needs at least two images; disabling it for this render"
             );
             crossfade = 0.0;
+        }
+
+        let mut carousel = match self.transition.carousel {
+            None => match self.transition.carousel_duration {
+                Some(seconds) => seconds,
+                None if app.defaults.carousel => app.defaults.carousel_duration,
+                None => 0.0,
+            },
+            Some(CarouselConfig::Enabled(true)) => self
+                .transition
+                .carousel_duration
+                .unwrap_or(app.defaults.carousel_duration),
+            Some(CarouselConfig::Enabled(false)) => 0.0,
+            Some(CarouselConfig::Seconds(seconds)) => seconds,
+        };
+        if !carousel.is_finite() || carousel < 0.0 {
+            bail!("transition.carousel must be zero or a positive number of seconds");
+        }
+        if self
+            .transition
+            .carousel_duration
+            .is_some_and(|duration| !duration.is_finite() || duration < 0.0)
+        {
+            bail!("transition.carousel_duration must be zero or a positive number of seconds");
+        }
+        if self.images.len() < 2 && carousel > 0.0 {
+            tracing::warn!(
+                carousel,
+                "carousel needs at least two images; disabling it for this render"
+            );
+            carousel = 0.0;
+        }
+        if carousel > 0.0 && crossfade > 0.0 {
+            tracing::warn!(
+                crossfade,
+                carousel,
+                "both crossfade and carousel are enabled; using the carousel transition"
+            );
+            crossfade = 0.0;
+        }
+        let carousel_direction = self
+            .transition
+            .direction
+            .unwrap_or(app.defaults.carousel_direction);
+        let carousel_scale = self.transition.scale.unwrap_or(app.defaults.carousel_scale);
+        if !carousel_scale.is_finite() || !(0.1..=0.95).contains(&carousel_scale) {
+            bail!("transition.scale must be between 0.1 and 0.95 (got {carousel_scale})");
         }
 
         let mut images = Vec::with_capacity(self.images.len());
@@ -1238,6 +1361,17 @@ impl UserConfig {
                 "crossfade enabled"
             );
         }
+        let carousel_frames = transition_frame_counts(&images, fps, carousel, "carousel");
+        if carousel > 0.0 {
+            tracing::info!(
+                carousel_seconds = carousel,
+                carousel_frames = ?carousel_frames,
+                direction = ?carousel_direction,
+                scale = carousel_scale,
+                easing = ?carousel_easing,
+                "carousel transition enabled"
+            );
+        }
 
         let watermark = resolve_watermark(self.watermark.as_ref(), &base_dir)?;
 
@@ -1254,8 +1388,13 @@ impl UserConfig {
             transition: ResolvedTransition {
                 crossfade,
                 easing: crossfade_easing,
+                carousel,
+                carousel_direction,
+                carousel_scale,
+                carousel_easing,
             },
             crossfade_frames,
+            carousel_frames,
             global_effects,
             global_motion,
             watermark,
@@ -1491,9 +1630,12 @@ impl UserConfig {
 #   ripple_count = [2, 6] # ripple: fixed count or [min, max] random range (1..12)
 #   clear_radius = 0.2    # ripple: untouched clear-area radius (fraction of shorter side)
 #
-# Optional crossfade between image slots:
+# Optional transition between image slots:
 #   [transition]
 #   crossfade = true        # true | false | seconds (0 disables)
+#   carousel = true         # true | false | seconds (0 disables); zooms out and slides
+#   direction = \"left\"      # carousel slide direction: left | right | up | down
+#   scale = 0.65            # carousel zoom-out scale (0.1..0.95)
 #   easing    = \"linear\"    # any easing name
 #
 # Optional text watermark drawn on every frame:
@@ -1537,16 +1679,27 @@ impl UserConfig {
 }
 
 /// Convert the requested crossfade duration into a number of overlapping frames
-/// per boundary. The overlap is capped at half of the shorter adjacent slot so
-/// that two transitions can never touch and at most two images are blended in
-/// any frame.
+/// per boundary.
 fn crossfade_frame_counts(images: &[ResolvedImage], fps: u32, crossfade: f64) -> Vec<u64> {
+    transition_frame_counts(images, fps, crossfade, "crossfade")
+}
+
+/// Convert a transition duration into a number of overlapping frames per
+/// boundary. The overlap is capped at half of the shorter adjacent slot so that
+/// two transitions can never touch and at most two images are blended in any
+/// frame.
+fn transition_frame_counts(
+    images: &[ResolvedImage],
+    fps: u32,
+    seconds: f64,
+    label: &str,
+) -> Vec<u64> {
     let count = images.len().saturating_sub(1);
-    if crossfade <= 0.0 || count == 0 {
+    if seconds <= 0.0 || count == 0 {
         return vec![0; count];
     }
 
-    let requested = (crossfade * fps as f64).round().max(1.0) as u64;
+    let requested = (seconds * fps as f64).round().max(1.0) as u64;
     let frames: Vec<u64> = images
         .iter()
         .map(|image| frame_count(image.duration, fps))
@@ -1566,9 +1719,10 @@ fn crossfade_frame_counts(images: &[ResolvedImage], fps: u32, crossfade: f64) ->
 
     if clamped > 0 {
         tracing::warn!(
+            transition = label,
             requested_frames = requested,
             clamped_boundaries = clamped,
-            "crossfade is longer than some image slots allow; clamped to half of the \
+            "{label} is longer than some image slots allow; clamped to half of the \
              shorter adjacent slot"
         );
     }
@@ -2660,6 +2814,111 @@ mod tests {
         assert_eq!(resolved.slot_start_frames(), vec![0, 8, 13]);
         assert_eq!(resolved.total_frames(), 14);
         assert_eq!(resolved.total_duration_seconds(), 1.4);
+    }
+
+    #[test]
+    fn carousel_is_disabled_by_default_and_can_be_disabled_for_app_default() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.jpg"), b"x").unwrap();
+        let path = dir.path().join("usrcfg.toml");
+        let images = "[output]\nfps = 10\n[[images]]\npath = 'a.jpg'\nduration = 1.0\n[[images]]\npath = 'a.jpg'\nduration = 1.0\n";
+
+        let config: UserConfig = parse_toml(images).unwrap();
+        let resolved = config.resolve(&app(), &path).unwrap();
+        assert_eq!(resolved.transition.carousel, 0.0);
+        assert_eq!(resolved.carousel_frames, vec![0]);
+        assert_eq!(resolved.total_frames(), 20);
+
+        let mut defaults = app();
+        defaults.defaults.carousel = true;
+        defaults.defaults.carousel_duration = 0.4;
+        defaults.defaults.carousel_direction = Direction::Up;
+        defaults.defaults.carousel_scale = 0.5;
+        let resolved = config.resolve(&defaults, &path).unwrap();
+        assert_eq!(resolved.transition.carousel, 0.4);
+        assert_eq!(resolved.transition.carousel_direction, Direction::Up);
+        assert_eq!(resolved.transition.carousel_scale, 0.5);
+        assert_eq!(resolved.carousel_frames, vec![4]);
+        assert_eq!(resolved.transition_overlap_frames(), &[4]);
+        assert_eq!(resolved.slot_start_frames(), vec![0, 6]);
+        assert_eq!(resolved.total_frames(), 16);
+
+        let disabled: UserConfig =
+            parse_toml(&format!("[transition]\ncarousel = false\n{images}")).unwrap();
+        let resolved = disabled.resolve(&defaults, &path).unwrap();
+        assert_eq!(resolved.transition.carousel, 0.0);
+        assert_eq!(resolved.total_frames(), 20);
+
+        let overridden: UserConfig = parse_toml(&format!(
+            "[transition]\ncarousel = 0.2\ncarousel_duration = 0.7\ndirection = 'right'\ncarousel_scale = 0.8\n{images}"
+        ))
+        .unwrap();
+        let resolved = overridden.resolve(&app(), &path).unwrap();
+        assert_eq!(resolved.transition.carousel, 0.2);
+        assert_eq!(resolved.transition.carousel_direction, Direction::Right);
+        assert_eq!(resolved.transition.carousel_scale, 0.8);
+        assert_eq!(resolved.carousel_frames, vec![2]);
+        assert_eq!(resolved.total_frames(), 18);
+
+        let explicit_true: UserConfig = parse_toml(&format!(
+            "[transition]\ncarousel = true\ncarousel_duration = 0.7\n{images}"
+        ))
+        .unwrap();
+        let resolved = explicit_true.resolve(&app(), &path).unwrap();
+        assert_eq!(resolved.transition.carousel, 0.7);
+        assert_eq!(resolved.carousel_frames, vec![5]);
+    }
+
+    #[test]
+    fn carousel_takes_precedence_over_crossfade_and_validates_options() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.jpg"), b"x").unwrap();
+        let path = dir.path().join("usrcfg.toml");
+        let images = "[output]\nfps = 10\n[[images]]\npath = 'a.jpg'\nduration = 1.0\n[[images]]\npath = 'a.jpg'\nduration = 1.0\n";
+
+        let both: UserConfig = parse_toml(&format!(
+            "[transition]\ncrossfade = 0.2\ncarousel = 0.6\n{images}"
+        ))
+        .unwrap();
+        let resolved = both.resolve(&app(), &path).unwrap();
+        assert_eq!(resolved.transition.crossfade, 0.0);
+        assert_eq!(resolved.transition.carousel, 0.6);
+        assert_eq!(resolved.crossfade_frames, vec![0]);
+        assert_eq!(resolved.carousel_frames, vec![5]);
+        assert_eq!(resolved.total_frames(), 15);
+
+        let clamped: UserConfig =
+            parse_toml(&format!("[transition]\ncarousel = 5.0\n{images}")).unwrap();
+        let resolved = clamped.resolve(&app(), &path).unwrap();
+        assert_eq!(resolved.carousel_frames, vec![5]);
+
+        for value in ["-1", "inf", "nan"] {
+            let config: UserConfig =
+                parse_toml(&format!("[transition]\ncarousel = {value}\n{images}")).unwrap();
+            assert!(config
+                .resolve(&app(), &path)
+                .unwrap_err()
+                .to_string()
+                .contains("transition.carousel"));
+        }
+        for value in ["0.05", "0.99", "inf", "nan"] {
+            let config: UserConfig =
+                parse_toml(&format!("[transition]\nscale = {value}\n{images}")).unwrap();
+            assert!(config
+                .resolve(&app(), &path)
+                .unwrap_err()
+                .to_string()
+                .contains("transition.scale"));
+        }
+
+        let single: UserConfig = parse_toml(
+            "[output]\nfps = 10\n[transition]\ncarousel = 0.5\n[[images]]\npath = 'a.jpg'\nduration = 1.0\n",
+        )
+        .unwrap();
+        let resolved = single.resolve(&app(), &path).unwrap();
+        assert_eq!(resolved.transition.carousel, 0.0);
+        assert!(resolved.carousel_frames.is_empty());
+        assert_eq!(resolved.total_frames(), 10);
     }
 
     #[test]

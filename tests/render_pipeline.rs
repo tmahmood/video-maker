@@ -939,6 +939,123 @@ fn renders_a_crossfade_between_image_slots() {
     }
 }
 
+fn decode_video_frames(path: &std::path::Path, width: u32, height: u32) -> Vec<RgbaImage> {
+    let output = Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(path)
+        .args(["-f", "rawvideo", "-pix_fmt", "rgba", "-"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let frame_bytes = width as usize * height as usize * 4;
+    assert_eq!(output.stdout.len() % frame_bytes, 0);
+    output
+        .stdout
+        .chunks_exact(frame_bytes)
+        .map(|bytes| RgbaImage::from_raw(width, height, bytes.to_vec()).unwrap())
+        .collect()
+}
+
+fn is_dominant(pixel: &Rgba<u8>, channel: usize) -> bool {
+    let value = pixel.0[channel];
+    let others = (0..3).filter(|&index| index != channel);
+    value > 150 && others.clone().all(|index| pixel.0[index] < 90)
+}
+
+#[test]
+fn carousel_transition_shows_neighbors_and_slides_in_the_set_direction() {
+    if !ffmpeg_available() {
+        eprintln!("skipping render test: ffmpeg not available");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 80, 60, [255, 0, 0]);
+    make_sized_image(&dir.path().join("b.png"), 80, 60, [0, 255, 0]);
+    make_sized_image(&dir.path().join("c.png"), 80, 60, [0, 0, 255]);
+
+    let render = |direction: &str| {
+        let usrcfg = format!(
+            r##"
+            [output]
+            path = "out.mp4"
+            width = 80
+            height = 60
+            fps = 10
+            background = "#000000"
+
+            [transition]
+            carousel = 0.4
+            direction = "{direction}"
+            scale = 0.65
+            easing = "linear"
+
+            [[images]]
+            path = "a.png"
+            duration = 0.6
+            fit = "stretch"
+            [images.entry]
+            type = "none"
+            [images.exit]
+            type = "none"
+
+            [[images]]
+            path = "b.png"
+            duration = 0.6
+            fit = "stretch"
+            [images.entry]
+            type = "none"
+            [images.exit]
+            type = "none"
+
+            [[images]]
+            path = "c.png"
+            duration = 0.6
+            fit = "stretch"
+            [images.entry]
+            type = "none"
+            [images.exit]
+            type = "none"
+        "##
+        );
+        let usrcfg_path = dir.path().join(format!("usrcfg-{direction}.toml"));
+        std::fs::write(&usrcfg_path, usrcfg).unwrap();
+        let engine = Engine::with_defaults();
+        let report = engine.render_file(&usrcfg_path).unwrap();
+        // Three 6-frame slots overlap by 3 frames at each boundary.
+        assert_eq!(report.frames, 12);
+        decode_video_frames(&dir.path().join("out.mp4"), 80, 60)
+    };
+
+    // Transition from the green middle image to the blue last image: the red
+    // previous image sits on one side and blue next image on the other while
+    // green is zoomed out. Frame 6 is the first overlap frame of that boundary.
+    let left = render("left");
+    assert_eq!(left.len(), 12);
+    let zoomed_out = &left[6];
+    assert!(is_dominant(zoomed_out.get_pixel(2, 30), 0));
+    assert!(is_dominant(zoomed_out.get_pixel(40, 30), 1));
+    assert!(is_dominant(zoomed_out.get_pixel(77, 30), 2));
+
+    // The next frame has slid left: the current green image is on the left and
+    // the incoming blue image has moved into the right half.
+    let sliding = &left[8];
+    assert!(is_dominant(sliding.get_pixel(10, 30), 1));
+    assert!(is_dominant(sliding.get_pixel(70, 30), 2));
+
+    // Reversing the direction mirrors the visible neighbors and slide.
+    let right = render("right");
+    let zoomed_out = &right[6];
+    assert!(is_dominant(zoomed_out.get_pixel(2, 30), 2));
+    assert!(is_dominant(zoomed_out.get_pixel(40, 30), 1));
+    assert!(is_dominant(zoomed_out.get_pixel(77, 30), 0));
+    let sliding = &right[8];
+    assert!(is_dominant(sliding.get_pixel(10, 30), 2));
+    assert!(is_dominant(sliding.get_pixel(70, 30), 1));
+
+    // The final image is fully visible again after the transition.
+    assert!(left[11].pixels().all(|pixel| is_dominant(pixel, 2)));
+}
+
 #[test]
 fn curtain_transition_reveals_next_image_and_sharpens_progressively() {
     let dir = tempfile::tempdir().unwrap();

@@ -29,6 +29,13 @@ fit = "contain"
 crossfade = false
 crossfade_duration = 0.5
 crossfade_easing = "linear"
+# Optional carousel transition: the current image zooms out, reveals the
+# previous and next images, then slides in this direction.
+carousel = false
+carousel_duration = 0.8
+carousel_direction = "left"
+carousel_scale = 0.65
+carousel_easing = "ease-in-out-cubic"
 
 [ffmpeg]
 binary = "ffmpeg"

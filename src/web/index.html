@@ -239,7 +239,22 @@
         <label class="field">Crossfade duration (s)
           <input id="crossfade-duration" type="number" min="0" step="0.1" placeholder="0.5">
         </label>
-        <label class="field">Crossfade easing
+        <label class="field">Carousel
+          <select id="carousel-enabled">
+            <option value="off">Off</option>
+            <option value="on">On</option>
+          </select>
+        </label>
+        <label class="field">Carousel duration (s)
+          <input id="carousel-duration" type="number" min="0" step="0.1" placeholder="0.8">
+        </label>
+        <label class="field">Carousel direction
+          <select id="carousel-direction"></select>
+        </label>
+        <label class="field">Carousel zoom scale
+          <input id="carousel-scale" type="number" min="0.1" max="0.95" step="0.05" placeholder="0.65">
+        </label>
+        <label class="field">Transition easing
           <select id="crossfade-easing"></select>
         </label>
       </div>
@@ -1068,6 +1083,52 @@ function renderTransition() {
     config.transition ||= {};
     config.transition.crossfade = durationInput.value === '' ? 0 : Number(durationInput.value);
   };
+
+  const carousel = config.transition?.carousel;
+  const carouselEnabled = carousel === true || typeof carousel === 'number';
+  const carouselDuration = typeof carousel === 'number' ? carousel : 0.8;
+  const carouselSelect = $('#carousel-enabled');
+  carouselSelect.value = carouselEnabled ? 'on' : 'off';
+  const carouselDurationInput = $('#carousel-duration');
+  carouselDurationInput.value = carouselDuration;
+  carouselDurationInput.disabled = !carouselEnabled;
+  const carouselDirectionSelect = $('#carousel-direction');
+  carouselDirectionSelect.replaceChildren();
+  for (const option of [{ value: '', label: 'Default (left)' }, ...DIRECTIONS]) {
+    const item = document.createElement('option');
+    item.value = typeof option === 'string' ? option : option.value;
+    item.textContent = typeof option === 'string' ? pretty(option) : option.label;
+    if ((config.transition?.direction ?? '') === item.value) item.selected = true;
+    carouselDirectionSelect.append(item);
+  }
+  const carouselScaleInput = $('#carousel-scale');
+  carouselScaleInput.value = config.transition?.scale ?? '';
+
+  carouselSelect.onchange = () => {
+    config.transition ||= {};
+    const on = carouselSelect.value === 'on';
+    carouselDurationInput.disabled = !on;
+    if (on) config.transition.carousel = Number(carouselDurationInput.value) || 0.8;
+    else config.transition.carousel = false;
+  };
+  carouselDurationInput.oninput = () => {
+    if (carouselSelect.value !== 'on') return;
+    config.transition ||= {};
+    config.transition.carousel = carouselDurationInput.value === '' ? 0 : Number(carouselDurationInput.value);
+  };
+  carouselDirectionSelect.onchange = () => {
+    config.transition ||= {};
+    bindNullable(config.transition, 'direction', carouselDirectionSelect.value || null);
+  };
+  carouselScaleInput.oninput = () => {
+    config.transition ||= {};
+    bindNullable(
+      config.transition,
+      'scale',
+      carouselScaleInput.value === '' ? null : Number(carouselScaleInput.value)
+    );
+  };
+
   easingSelect.onchange = () => {
     config.transition ||= {};
     bindNullable(config.transition, 'easing', easingSelect.value || null);
