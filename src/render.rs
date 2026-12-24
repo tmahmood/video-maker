@@ -1611,10 +1611,11 @@ fn composite_card_wipe(
 /// compositor, so the settled image is pixel-identical.
 ///
 /// When `converge_center_image` is enabled, an upright centered copy is drawn
-/// in front of the moving copies. It starts at `converge_scale` and grows to
-/// fill the frame as convergence completes, carrying the same border as the
-/// moving copies while it is scaled down. On exits and `out` sub-animations it
-/// shrinks and fades out so the backdrop is fully revealed at the end.
+/// in front of the moving copies. It starts at `converge_center_scale` and
+/// grows to fill the frame as convergence completes, carrying the same border
+/// as the moving copies while it is scaled down. On exits and `out`
+/// sub-animations it shrinks and fades out so the backdrop is fully revealed
+/// at the end.
 fn composite_corner_converge(
     canvas: &mut RgbaImage,
     image: &RgbaImage,
@@ -1740,7 +1741,7 @@ fn composite_corner_converge(
     }
 
     if center_opacity > 0.0 {
-        let center_scale = 1.0 + (state.converge_scale - 1.0) * dispersion;
+        let center_scale = 1.0 + (state.converge_center_scale - 1.0) * dispersion;
         let target_width = (f64::from(image.width()) * center_scale).round().max(1.0) as u32;
         let target_height = (f64::from(image.height()) * center_scale).round().max(1.0) as u32;
         let scaled: Option<RgbaImage> =

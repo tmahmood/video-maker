@@ -256,11 +256,19 @@
           ]
         },
         "converge_center_image": {
-          "description": "Show a centered copy of the image in front of the converging corner\ncopies (default: false). It starts at `converge_scale` and grows to fill\nthe frame as the copies converge behind it.",
+          "description": "Show a centered copy of the image in front of the converging corner\ncopies (default: false). It starts at `converge_center_scale` and grows\nto fill the frame as the copies converge behind it.",
           "type": [
             "boolean",
             "null"
           ]
+        },
+        "converge_center_scale": {
+          "description": "Initial scale of the optional centered image for `corner-converge`\n(0.1–3.0, default: 0.4). It grows to 1.0 as the copies converge.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
         },
         "converge_distance": {
           "description": "Travel distance of each copy as a fraction of the fully off-screen\ncorner distance for `corner-converge` (0–2, default: 1.0). `1.0` starts\nthe copies just outside the corners.",
@@ -279,7 +287,7 @@
           "format": "float"
         },
         "converge_scale": {
-          "description": "Initial scale of each of the four corner copies and the optional center\nimage for `corner-converge` (0.1–3.0, default: 0.65). They grow to 1.0\nas they meet.",
+          "description": "Initial scale of each of the four corner copies for `corner-converge`\n(0.1–3.0, default: 0.65). They grow to 1.0 as they meet.",
           "type": [
             "number",
             "null"
@@ -1603,11 +1611,19 @@
           ]
         },
         "converge_center_image": {
-          "description": "Show a centered copy of the image in front of the converging corner\ncopies (default: false). It starts at `converge_scale` and grows to fill\nthe frame as the copies converge behind it.",
+          "description": "Show a centered copy of the image in front of the converging corner\ncopies (default: false). It starts at `converge_center_scale` and grows\nto fill the frame as the copies converge behind it.",
           "type": [
             "boolean",
             "null"
           ]
+        },
+        "converge_center_scale": {
+          "description": "Initial scale of the optional centered image for `corner-converge`\n(0.1–3.0, default: 0.4). It grows to 1.0 as the copies converge.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
         },
         "converge_distance": {
           "description": "Travel distance of each copy as a fraction of the fully off-screen\ncorner distance for `corner-converge` (0–2, default: 1.0). `1.0` starts\nthe copies just outside the corners.",
@@ -1626,7 +1642,7 @@
           "format": "float"
         },
         "converge_scale": {
-          "description": "Initial scale of each of the four corner copies and the optional center\nimage for `corner-converge` (0.1–3.0, default: 0.65). They grow to 1.0\nas they meet.",
+          "description": "Initial scale of each of the four corner copies for `corner-converge`\n(0.1–3.0, default: 0.65). They grow to 1.0 as they meet.",
           "type": [
             "number",
             "null"

@@ -520,16 +520,19 @@ pub struct AnimationConfig {
     /// Seed for reproducible `burn` front shapes and ember flicker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub burn_seed: Option<u64>,
-    /// Initial scale of each of the four corner copies and the optional center
-    /// image for `corner-converge` (0.1–3.0, default: 0.65). They grow to 1.0
-    /// as they meet.
+    /// Initial scale of each of the four corner copies for `corner-converge`
+    /// (0.1–3.0, default: 0.65). They grow to 1.0 as they meet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub converge_scale: Option<f32>,
     /// Show a centered copy of the image in front of the converging corner
-    /// copies (default: false). It starts at `converge_scale` and grows to fill
-    /// the frame as the copies converge behind it.
+    /// copies (default: false). It starts at `converge_center_scale` and grows
+    /// to fill the frame as the copies converge behind it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub converge_center_image: Option<bool>,
+    /// Initial scale of the optional centered image for `corner-converge`
+    /// (0.1–3.0, default: 0.4). It grows to 1.0 as the copies converge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub converge_center_scale: Option<f32>,
     /// Travel distance of each copy as a fraction of the fully off-screen
     /// corner distance for `corner-converge` (0–2, default: 1.0). `1.0` starts
     /// the copies just outside the corners.
@@ -1038,6 +1041,7 @@ pub struct ResolvedAnimation {
     pub burn_seed: u64,
     pub converge_scale: f32,
     pub converge_center_image: bool,
+    pub converge_center_scale: f32,
     pub converge_distance: f32,
     pub converge_rotation: f32,
     pub converge_stagger: f32,
@@ -1826,6 +1830,7 @@ impl UserConfig {
 #   burn_seed = 42                                    (optional reproducible seed)
 #   converge_scale = 0.65                             (corner-converge copy start scale, 0.1..3)
 #   converge_center_image = false                     (corner-converge centered image in front of copies)
+#   converge_center_scale = 0.4                       (corner-converge center image start scale, 0.1..3)
 #   converge_distance = 1.0                           (corner-converge travel fraction, 0..2)
 #   converge_rotation = 15                            (corner-converge copy rotation in degrees, 0..180)
 #   converge_stagger = 0.15                           (corner-converge per-copy timing stagger, 0..0.5)
@@ -1861,6 +1866,7 @@ impl UserConfig {
 #   burn_seed = 42         (optional reproducible seed)
 #   converge_scale = 0.65  (corner-converge only)
 #   converge_center_image = false (corner-converge centered image option)
+#   converge_center_scale = 0.4 (corner-converge center image start scale)
 #   converge_distance = 1.0 (corner-converge only)
 #   converge_rotation = 15 (corner-converge only)
 #   converge_stagger = 0.15 (corner-converge only)
@@ -2194,6 +2200,10 @@ fn resolve_animation(
     if !converge_scale.is_finite() || !(0.1..=3.0).contains(&converge_scale) {
         bail!("{label}: converge_scale must be between 0.1 and 3");
     }
+    let converge_center_scale = config.and_then(|c| c.converge_center_scale).unwrap_or(0.4);
+    if !converge_center_scale.is_finite() || !(0.1..=3.0).contains(&converge_center_scale) {
+        bail!("{label}: converge_center_scale must be between 0.1 and 3");
+    }
     let converge_distance = config.and_then(|c| c.converge_distance).unwrap_or(1.0);
     if !converge_distance.is_finite() || !(0.0..=2.0).contains(&converge_distance) {
         bail!("{label}: converge_distance must be between 0 and 2");
@@ -2280,6 +2290,7 @@ fn resolve_animation(
         converge_center_image: config
             .and_then(|c| c.converge_center_image)
             .unwrap_or(false),
+        converge_center_scale,
         converge_distance,
         converge_rotation,
         converge_stagger,
@@ -3759,6 +3770,8 @@ mod tests {
         assert_eq!(defaults.kind, AnimationKind::CornerConverge);
         assert_eq!(defaults.converge_scale, 0.65);
         assert!(!defaults.converge_center_image);
+        assert_eq!(defaults.converge_center_scale, 0.4);
+        assert!(defaults.converge_center_scale < defaults.converge_scale);
         assert_eq!(defaults.converge_distance, 1.0);
         assert_eq!(defaults.converge_rotation, 15.0);
         assert_eq!(defaults.converge_stagger, 0.15);
@@ -3768,6 +3781,7 @@ mod tests {
 
         let configured = resolve(
             "converge_scale = 0.5\nconverge_center_image = true\n\
+             converge_center_scale = 0.25\n\
              converge_distance = 1.5\nconverge_rotation = 45\n\
              converge_stagger = 0.3\nconverge_border = 0.05\n\
              converge_border_color = \"#00ff00\"\nconverge_seed = 77",
@@ -3775,6 +3789,7 @@ mod tests {
         .unwrap();
         assert_eq!(configured.converge_scale, 0.5);
         assert!(configured.converge_center_image);
+        assert_eq!(configured.converge_center_scale, 0.25);
         assert_eq!(configured.converge_distance, 1.5);
         assert_eq!(configured.converge_rotation, 45.0);
         assert_eq!(configured.converge_stagger, 0.3);
@@ -3785,6 +3800,8 @@ mod tests {
         for invalid in [
             "converge_scale = 0.09",
             "converge_scale = 3.1",
+            "converge_center_scale = 0.09",
+            "converge_center_scale = 3.1",
             "converge_distance = -0.1",
             "converge_distance = 2.1",
             "converge_rotation = -1",
@@ -3816,7 +3833,7 @@ mod tests {
         let config: UserConfig = parse_toml(
             "[[images]]\npath = \"a.png\"\nduration = 3.0\n\
              [images.entry]\ntype = \"corner-converge\"\nconverge_scale = 0.5\n\
-             converge_center_image = true\n\
+             converge_center_image = true\nconverge_center_scale = 0.25\n\
              [images.exit]\ntype = \"corner-converge\"\nconverge_distance = 0.8\nconverge_seed = 9\n\
              [[images.sub_animations]]\ntype = \"corner-converge\"\nstart = 0.5\nconverge_rotation = 30\n\
              converge_center_image = true\n",
@@ -3829,12 +3846,15 @@ mod tests {
         assert_eq!(image.entry.kind, AnimationKind::CornerConverge);
         assert_eq!(image.entry.converge_scale, 0.5);
         assert!(image.entry.converge_center_image);
+        assert_eq!(image.entry.converge_center_scale, 0.25);
         assert_eq!(image.exit.direction, Direction::Left);
         assert!(!image.exit.converge_center_image);
+        assert_eq!(image.exit.converge_center_scale, 0.4);
         assert_eq!(image.exit.converge_distance, 0.8);
         assert_eq!(image.exit.converge_seed, 9);
         assert_eq!(image.sub_animations[0].animation.converge_rotation, 30.0);
         assert!(image.sub_animations[0].animation.converge_center_image);
+        assert_eq!(image.sub_animations[0].animation.converge_center_scale, 0.4);
     }
 
     #[test]

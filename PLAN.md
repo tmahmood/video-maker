@@ -1424,6 +1424,31 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   fades as it grows to fill the frame, and it is borderless at the settled
   frame and when `converge_border = 0`.
 
+### CR-054 — Smaller starting scale for the corner converge center image
+
+- **Status:** done on `feature/corner-converge-center-scale`.
+- **Request:** make the main image smaller when starting.
+- **Design:**
+  - Give the optional center image its own starting scale,
+    `converge_center_scale` (0.1–3.0, default `0.4`), so it starts noticeably
+    smaller than the corner copies' `converge_scale` (default `0.65`).
+  - The center image grows from `converge_center_scale` to 1.0 as convergence
+    completes, and shrinks back to it on exits without changing the settled or
+    final frame. Expose the option in the web UI and document/validate it.
+- **Tasks:**
+  - [x] Add `converge_center_scale` config field, resolution, validation and init hints.
+  - [x] Carry the center scale through `AnimationState` and rendering.
+  - [x] Expose the option in the web UI and update README/schema.
+  - [x] Add unit, integration and schema coverage.
+  - [x] Run fmt, clippy, tests, rustdoc, JS syntax check and render check.
+- **Verification:** 137 unit tests, 39 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`),
+  web JS syntax check and `git diff --check` pass. A 480x270 20-fps render with
+  `converge_center_image = true`, `converge_scale = 0.55` and default
+  `converge_center_scale = 0.4` was inspected: the centered main image starts
+  visibly smaller than before and grows to fill the frame as the copies
+  converge behind it.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

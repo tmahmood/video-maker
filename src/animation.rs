@@ -98,6 +98,7 @@ pub struct AnimationState {
     pub corner_converge: f64,
     pub converge_scale: f64,
     pub converge_center_image: bool,
+    pub converge_center_scale: f64,
     pub converge_distance: f64,
     pub converge_rotation: f64,
     pub converge_stagger: f64,
@@ -172,6 +173,7 @@ impl Default for AnimationState {
             corner_converge: 1.0,
             converge_scale: 0.65,
             converge_center_image: false,
+            converge_center_scale: 0.4,
             converge_distance: 1.0,
             converge_rotation: 15.0,
             converge_stagger: 0.15,
@@ -248,6 +250,7 @@ impl AnimationState {
             corner_converge: self.corner_converge.clamp(0.0, 1.0),
             converge_scale: self.converge_scale.clamp(0.1, 3.0),
             converge_center_image: self.converge_center_image,
+            converge_center_scale: self.converge_center_scale.clamp(0.1, 3.0),
             converge_distance: self.converge_distance.clamp(0.0, 2.0),
             converge_rotation: self.converge_rotation.clamp(0.0, 180.0),
             converge_stagger: self.converge_stagger.clamp(0.0, 0.5),
@@ -483,6 +486,7 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
                 state.corner_converge = visible;
                 state.converge_scale = animation.converge_scale as f64;
                 state.converge_center_image = animation.converge_center_image;
+                state.converge_center_scale = animation.converge_center_scale as f64;
                 state.converge_distance = animation.converge_distance as f64;
                 state.converge_rotation = animation.converge_rotation as f64;
                 state.converge_stagger = animation.converge_stagger as f64;
@@ -562,6 +566,7 @@ mod tests {
             burn_seed: 0,
             converge_scale: 0.65,
             converge_center_image: false,
+            converge_center_scale: 0.4,
             converge_distance: 1.0,
             converge_rotation: 15.0,
             converge_stagger: 0.15,
@@ -1094,6 +1099,7 @@ mod tests {
         let mut converge = animation(AnimationKind::CornerConverge, 2.0);
         converge.converge_scale = 0.5;
         converge.converge_center_image = true;
+        converge.converge_center_scale = 0.25;
         converge.converge_distance = 1.4;
         converge.converge_rotation = 40.0;
         converge.converge_stagger = 0.25;
@@ -1107,6 +1113,7 @@ mod tests {
             if t > 0.0 && t < 2.0 {
                 assert!((state.converge_scale - 0.5).abs() < 1e-6);
                 assert!(state.converge_center_image);
+                assert!((state.converge_center_scale - 0.25).abs() < 1e-6);
                 assert!(!state.converge_exit);
                 assert!((state.converge_distance - 1.4).abs() < 1e-6);
                 assert!((state.converge_rotation - 40.0).abs() < 1e-6);
@@ -1123,6 +1130,7 @@ mod tests {
                 assert_eq!(state.converge_seed, 23);
                 assert!((state.converge_scale - 0.5).abs() < 1e-6);
                 assert!(state.converge_center_image);
+                assert!((state.converge_center_scale - 0.25).abs() < 1e-6);
                 assert!(state.converge_exit);
             }
         }

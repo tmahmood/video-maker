@@ -747,6 +747,7 @@ function cornerConvergeOptionsEditor(getAnimation) {
     h('div', { class: 'grid' },
       field('Copy scale', numberControl(current().converge_scale, (value) => set('converge_scale', value), { min: '0.1', max: '3', step: '0.05', placeholder: '0.65' })),
       field('Center image', booleanControl(current().converge_center_image, (value) => set('converge_center_image', value))),
+      field('Center scale', numberControl(current().converge_center_scale, (value) => set('converge_center_scale', value), { min: '0.1', max: '3', step: '0.05', placeholder: '0.4' })),
       field('Travel', numberControl(current().converge_distance, (value) => set('converge_distance', value), { min: '0', max: '2', step: '0.05', placeholder: '1.0' })),
       field('Rotation (°)', numberControl(current().converge_rotation, (value) => set('converge_rotation', value), { min: '0', max: '180', step: '1', placeholder: '15' })),
       field('Stagger', numberControl(current().converge_stagger, (value) => set('converge_stagger', value), { min: '0', max: '0.5', step: '0.01', placeholder: '0.15' })),

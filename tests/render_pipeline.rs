@@ -890,23 +890,33 @@ fn corner_converge_center_image_sits_in_front_and_grows_to_fill() {
     let is_green = |frame: &RgbaImage, x: u32, y: u32| frame.get_pixel(x, y).0 == [0, 255, 0, 255];
     let is_black = |frame: &RgbaImage, x: u32, y: u32| frame.get_pixel(x, y).0 == [0, 0, 0, 255];
     let options = "converge_scale = 0.5\nconverge_center_image = true\n\
+                   converge_center_scale = 0.4\n\
                    converge_stagger = 0\nconverge_rotation = 0\n\
                    converge_distance = 1.0\nconverge_seed = 7\n\
                    converge_border = 0.08\nconverge_border_color = \"#00ff00\"";
 
-    // The transition starts with a scaled-down upright image at the center,
-    // carrying the same green border as the moving copies.
+    // The transition starts with a smaller scaled-down upright image at the
+    // center, carrying the same green border as the moving copies.
     let start = render(options, 0.0);
     assert!(is_red(&start, 40, 30));
-    assert!(is_green(&start, 20, 30));
-    assert!(is_green(&start, 40, 15));
-    assert!(is_black(&start, 19, 30));
-    assert!(is_black(&start, 40, 14));
+    assert!(is_green(&start, 24, 30));
+    assert!(is_green(&start, 40, 18));
+    assert!(is_black(&start, 23, 30));
+    assert!(is_black(&start, 40, 17));
     assert!(is_black(&start, 12, 12));
+
+    // A larger center scale option starts the main image bigger.
+    let bigger_start = render(
+        &options.replace("converge_center_scale = 0.4", "converge_center_scale = 0.5"),
+        0.0,
+    );
+    assert!(is_green(&bigger_start, 20, 30));
+    assert!(is_red(&bigger_start, 24, 30));
 
     // With the border disabled the scaled center image is borderless.
     let borderless_start = render(
         "converge_scale = 0.5\nconverge_center_image = true\n\
+         converge_center_scale = 0.4\n\
          converge_stagger = 0\nconverge_rotation = 0\n\
          converge_distance = 1.0\nconverge_seed = 7\nconverge_border = 0",
         0.0,
@@ -914,19 +924,20 @@ fn corner_converge_center_image_sits_in_front_and_grows_to_fill() {
     assert!(!borderless_start
         .pixels()
         .any(|pixel| pixel.0 == [0, 255, 0, 255]));
-    assert!(is_red(&borderless_start, 20, 30));
+    assert!(is_red(&borderless_start, 24, 30));
+    assert!(is_black(&borderless_start, 23, 30));
 
     // At halfway the center image has grown into the gap between the copies
     // and its border has moved out with its edge.
     let middle = render(options, 0.5);
-    assert!(is_green(&middle, 10, 30));
-    assert!(is_green(&middle, 40, 8));
-    assert!(is_red(&middle, 14, 30));
+    assert!(is_green(&middle, 12, 30));
+    assert!(is_green(&middle, 40, 9));
+    assert!(is_red(&middle, 15, 30));
     assert!(is_red(&middle, 40, 30));
     // Copies and their green borders sit behind the center image: its opaque
     // interior hides any copy borders underneath.
-    let green_inside = (14..66)
-        .flat_map(|x| (12..49).map(move |y| (x, y)))
+    let green_inside = (15..65)
+        .flat_map(|x| (12..48).map(move |y| (x, y)))
         .filter(|(x, y)| is_green(&middle, *x, *y))
         .count();
     assert_eq!(green_inside, 0, "center image should be drawn on top");

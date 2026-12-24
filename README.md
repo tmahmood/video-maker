@@ -308,8 +308,9 @@ path = "photos/02.jpg"
 | `burn_glow` | Brightness of the glowing ember line during `burn` (0–2) | `1` |
 | `burn_fire_color` | CSS colour of the `burn` flame and embers | `#ff7a1a` |
 | `burn_seed` | Seed for reproducible `burn` front shapes and ember flicker | derived from image and animation position |
-| `converge_scale` | Start scale of each corner copy and the optional center image for `corner-converge` (0.1–3.0) | `0.65` |
-| `converge_center_image` | Show a centered image scaled to `converge_scale` in front of the converging copies; it grows to fill the frame as they converge | `false` |
+| `converge_scale` | Start scale of each corner copy for `corner-converge` (0.1–3.0) | `0.65` |
+| `converge_center_image` | Show a centered image scaled to `converge_center_scale` in front of the converging copies; it grows to fill the frame as they converge | `false` |
+| `converge_center_scale` | Start scale of the `converge_center_image` center image for `corner-converge` (0.1–3.0) | `0.4` |
 | `converge_distance` | Copy travel as a fraction of the fully off-screen corner distance for `corner-converge` (0–2) | `1.0` |
 | `converge_rotation` | Maximum rotation of each copy for `corner-converge` in degrees (0–180) | `15` |
 | `converge_stagger` | Per-copy timing stagger for `corner-converge` as a fraction of the transition (0–0.5; `0` moves all copies together) | `0.15` |
@@ -386,9 +387,10 @@ Animation behaviour:
   controls how far outside the corners they begin, while `converge_stagger` and
   `converge_seed` let the copies arrive slightly out of step. With
   `converge_center_image = true`, an upright center copy starts scaled to
-  `converge_scale` in front of the corner copies; the copies fly in behind it
-  and the center image grows to fill the screen as they converge, carrying the
-  same border that fades away as the image reaches full size. On exit the same
+  `converge_center_scale` (smaller than the copies by default) in front of the
+  corner copies; the copies fly in behind it and the center image grows to fill
+  the screen as they converge, carrying the same border that fades away as the
+  image reaches full size. On exit the same
   motion reverses: the single image separates into four bordered copies that
   shrink and leave towards the corners, while the center image shrinks and
   fades out to reveal the next image behind them.
@@ -577,8 +579,9 @@ corners to form one picture:
 [images.entry]
 type = "corner-converge"
 duration = 1.0
-converge_scale = 0.65   # each copy and center image starts at this scale (0.1–3)
+converge_scale = 0.65   # each corner copy starts at this scale (0.1–3)
 converge_center_image = true # show a center image in front of the copies
+converge_center_scale = 0.4 # center image starts smaller at this scale (0.1–3)
 converge_distance = 1.0 # travel as a fraction of off-screen (0–2; 1 = from outside)
 converge_rotation = 15  # maximum copy rotation in degrees (0–180)
 converge_stagger = 0.15 # per-copy timing variation (0–0.5; 0 = in lockstep)
@@ -592,8 +595,8 @@ the image separates back into copies that leave towards the four corners,
 revealing the next image. It also works for sub-animations; `in` converges from
 the corners, `out` disperses to them and `pulse` converges and disperses within
 the window. With `converge_center_image = true`, the entry starts with the image
-centered at `converge_scale` while copies fly in behind it, and the center image
-scales up to fill the frame. `converge_seed` defaults from the image and
+centered at `converge_center_scale` while copies fly in behind it, and the center
+image scales up to fill the frame. `converge_seed` defaults from the image and
 animation position.
 
 Entry and exit animations are combined if they overlap. A warning is logged
