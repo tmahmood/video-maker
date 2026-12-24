@@ -1364,6 +1364,40 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   flames: each rail, glow halo and hot core adopts the chosen colour while
   preserving the dark char band and brighter core gradient.
 
+### CR-052 — Center image option for corner converge
+
+- **Status:** done on `feature/corner-converge-center-image`.
+- **Request:** on `corner-converge`, provide an option to place the image in
+  the center scaled down while the copies fly in behind it and converge on the
+  center image, which scales up to fill the screen.
+- **Design:**
+  - Add optional boolean `converge_center_image` (default `false`) to entries,
+    exits and sub-animations, preserving the existing transition when off.
+  - When enabled, draw a centered upright copy in front of the four moving
+    copies. It starts at `converge_scale` and grows to 1.0 as convergence
+    completes, while the bordered copies fly in behind it.
+  - The center image stays aligned with the animated image center, ignores
+    copy rotation/stagger, and is pixel-identical to the normal image at
+    completion. On exits/out sub-animations it shrinks and fades out so the
+    backdrop is fully revealed when the transition ends; pulse shrinks and
+    regrows it without fading.
+  - Expose a Center image checkbox in the web UI and update init hints, README,
+    schema and tests.
+- **Tasks:**
+  - [x] Add `converge_center_image` config field, resolution and init hints.
+  - [x] Carry the option and exit direction through `AnimationState`.
+  - [x] Render the scaled center image in front of converging copies with exit fade.
+  - [x] Expose the option in the web UI and update README/schema.
+  - [x] Add unit, integration and schema coverage.
+  - [x] Run fmt, clippy, tests, rustdoc, JS syntax check and render check.
+- **Verification:** 137 unit tests, 39 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`),
+  web JS syntax check and `git diff --check` pass. A 480x270 20-fps render with
+  `converge_center_image = true` on entry and exit was inspected: the centered
+  image starts at `converge_scale` in front of the bordered copies, the copies
+  fly in behind it, the center image grows to fill the frame, and on exit it
+  shrinks and fades out while the copies separate to reveal the next image.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

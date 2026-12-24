@@ -1167,7 +1167,7 @@ fn render_frame_with_motion(
         || state.curtain <= 0.0
         || state.card_wipe <= 0.0
         || state.burn <= 0.0
-        || state.corner_converge <= 0.0
+        || (state.corner_converge <= 0.0 && !(state.converge_center_image && !state.converge_exit))
     {
         return;
     }
@@ -1609,6 +1609,11 @@ fn composite_card_wipe(
 /// diagonal from its corner. A seeded per-copy offset lets the copies arrive
 /// slightly out of step. At `corner_converge == 1` the caller uses the normal
 /// compositor, so the settled image is pixel-identical.
+///
+/// When `converge_center_image` is enabled, an upright centered copy is drawn
+/// in front of the moving copies. It starts at `converge_scale` and grows to
+/// fill the frame as convergence completes. On exits and `out` sub-animations
+/// it shrinks and fades out so the backdrop is fully revealed at the end.
 fn composite_corner_converge(
     canvas: &mut RgbaImage,
     image: &RgbaImage,
@@ -1620,9 +1625,20 @@ fn composite_corner_converge(
     let convergence = state.corner_converge.clamp(0.0, 1.0);
     let dispersion = 1.0 - convergence;
     let opacity = opacity.clamp(0.0, 1.0);
-    if dispersion <= 0.0
-        || dispersion >= 1.0
-        || opacity <= 0.0
+    let show_center = state.converge_center_image;
+    let center_opacity = if show_center {
+        let fade = if state.converge_exit {
+            convergence as f32
+        } else {
+            1.0
+        };
+        opacity * fade
+    } else {
+        0.0
+    };
+    let show_copies = dispersion > 0.0 && dispersion < 1.0;
+    if opacity <= 0.0
+        || (!show_copies && center_opacity <= 0.0)
         || image.width() == 0
         || image.height() == 0
     {
@@ -1640,85 +1656,114 @@ fn composite_corner_converge(
 
     let centre_x = x as f64 + f64::from(image.width()) / 2.0;
     let centre_y = y as f64 + f64::from(image.height()) / 2.0;
-    let stagger = state.converge_stagger.clamp(0.0, 0.5);
-    const CORNERS: [(f64, f64, f64); 4] = [
-        (-1.0, -1.0, 1.0),
-        (1.0, -1.0, -1.0),
-        (1.0, 1.0, 1.0),
-        (-1.0, 1.0, -1.0),
-    ];
 
-    for (index, (corner_x, corner_y, rotation_sign)) in CORNERS.into_iter().enumerate() {
-        let seed = state
-            .converge_seed
-            .wrapping_add((index as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15))
-            ^ 0x243f_6a88_85a3_08d3;
-        let offset = stagger * random_fraction(seed);
-        // Copies with a larger offset settle at the centre earlier (entry) and
-        // wait there longer before departing (exit). Both endpoints are exact.
-        let local = if dispersion <= offset {
-            0.0
-        } else {
-            ((dispersion - offset) / (1.0 - offset)).clamp(0.0, 1.0)
-        };
+    if show_copies {
+        let stagger = state.converge_stagger.clamp(0.0, 0.5);
+        const CORNERS: [(f64, f64, f64); 4] = [
+            (-1.0, -1.0, 1.0),
+            (1.0, -1.0, -1.0),
+            (1.0, 1.0, 1.0),
+            (-1.0, 1.0, -1.0),
+        ];
 
-        let local_scale = 1.0 + (state.converge_scale - 1.0) * local;
-        let target_width = (f64::from(image.width()) * local_scale).round().max(1.0) as u32;
-        let target_height = (f64::from(image.height()) * local_scale).round().max(1.0) as u32;
+        for (index, (corner_x, corner_y, rotation_sign)) in CORNERS.into_iter().enumerate() {
+            let seed = state
+                .converge_seed
+                .wrapping_add((index as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15))
+                ^ 0x243f_6a88_85a3_08d3;
+            let offset = stagger * random_fraction(seed);
+            // Copies with a larger offset settle at the centre earlier (entry) and
+            // wait there longer before departing (exit). Both endpoints are exact.
+            let local = if dispersion <= offset {
+                0.0
+            } else {
+                ((dispersion - offset) / (1.0 - offset)).clamp(0.0, 1.0)
+            };
+
+            let local_scale = 1.0 + (state.converge_scale - 1.0) * local;
+            let target_width = (f64::from(image.width()) * local_scale).round().max(1.0) as u32;
+            let target_height = (f64::from(image.height()) * local_scale).round().max(1.0) as u32;
+            let scaled: Option<RgbaImage> =
+                ((target_width, target_height) != (image.width(), image.height())).then(|| {
+                    image::imageops::resize(
+                        image,
+                        target_width,
+                        target_height,
+                        FilterType::Triangle,
+                    )
+                });
+            let scaled_ref = scaled.as_ref().unwrap_or(image);
+
+            // Show a crisp border around each moving copy, fading into the copy
+            // as it reaches its settled position so the final merged image has no
+            // border at all.
+            let border_fraction = state.converge_border.clamp(0.0, 0.25) as f32;
+            let border_alpha = smoothstep(0.0, 0.25, local) as f32;
+            let bordered: Option<RgbaImage> = if border_fraction > 0.0 && border_alpha > 1e-4 {
+                let mut with_border = scaled_ref.clone();
+                let border_width = ((target_width.min(target_height) as f32 * border_fraction)
+                    .round()
+                    .max(1.0)) as u32;
+                paint_border(
+                    &mut with_border,
+                    border_width,
+                    state.converge_border_color,
+                    border_alpha,
+                );
+                Some(with_border)
+            } else {
+                None
+            };
+            let bordered_ref = bordered.as_ref().unwrap_or(scaled_ref);
+
+            let angle = rotation_sign * state.converge_rotation * local;
+            let rotated: Option<RgbaImage> = (angle.abs() > 1e-6).then(|| {
+                rotate_about_center_no_crop(
+                    bordered_ref,
+                    angle.to_radians() as f32,
+                    Interpolation::Bilinear,
+                    Border::Constant(Rgba([0, 0, 0, 0])),
+                )
+            });
+            let copy = rotated.as_ref().unwrap_or(bordered_ref);
+
+            let copy_width = f64::from(copy.width());
+            let copy_height = f64::from(copy.height());
+            let travel_x = (f64::from(canvas.width()) + copy_width) / 2.0;
+            let travel_y = (f64::from(canvas.height()) + copy_height) / 2.0;
+            let copy_centre_x = centre_x + corner_x * local * state.converge_distance * travel_x;
+            let copy_centre_y = centre_y + corner_y * local * state.converge_distance * travel_y;
+            let target_x = (copy_centre_x - copy_width / 2.0).round() as i64;
+            let target_y = (copy_centre_y - copy_height / 2.0).round() as i64;
+
+            composite(
+                canvas,
+                copy,
+                target_x,
+                target_y,
+                copy_alpha,
+                &AnimationState::default(),
+            );
+        }
+    }
+
+    if center_opacity > 0.0 {
+        let center_scale = 1.0 + (state.converge_scale - 1.0) * dispersion;
+        let target_width = (f64::from(image.width()) * center_scale).round().max(1.0) as u32;
+        let target_height = (f64::from(image.height()) * center_scale).round().max(1.0) as u32;
         let scaled: Option<RgbaImage> =
             ((target_width, target_height) != (image.width(), image.height())).then(|| {
                 image::imageops::resize(image, target_width, target_height, FilterType::Triangle)
             });
-        let scaled_ref = scaled.as_ref().unwrap_or(image);
-
-        // Show a crisp border around each moving copy, fading into the copy
-        // as it reaches its settled position so the final merged image has no
-        // border at all.
-        let border_fraction = state.converge_border.clamp(0.0, 0.25) as f32;
-        let border_alpha = smoothstep(0.0, 0.25, local) as f32;
-        let bordered: Option<RgbaImage> = if border_fraction > 0.0 && border_alpha > 1e-4 {
-            let mut with_border = scaled_ref.clone();
-            let border_width = ((target_width.min(target_height) as f32 * border_fraction)
-                .round()
-                .max(1.0)) as u32;
-            paint_border(
-                &mut with_border,
-                border_width,
-                state.converge_border_color,
-                border_alpha,
-            );
-            Some(with_border)
-        } else {
-            None
-        };
-        let bordered_ref = bordered.as_ref().unwrap_or(scaled_ref);
-
-        let angle = rotation_sign * state.converge_rotation * local;
-        let rotated: Option<RgbaImage> = (angle.abs() > 1e-6).then(|| {
-            rotate_about_center_no_crop(
-                bordered_ref,
-                angle.to_radians() as f32,
-                Interpolation::Bilinear,
-                Border::Constant(Rgba([0, 0, 0, 0])),
-            )
-        });
-        let copy = rotated.as_ref().unwrap_or(bordered_ref);
-
-        let copy_width = f64::from(copy.width());
-        let copy_height = f64::from(copy.height());
-        let travel_x = (f64::from(canvas.width()) + copy_width) / 2.0;
-        let travel_y = (f64::from(canvas.height()) + copy_height) / 2.0;
-        let copy_centre_x = centre_x + corner_x * local * state.converge_distance * travel_x;
-        let copy_centre_y = centre_y + corner_y * local * state.converge_distance * travel_y;
-        let target_x = (copy_centre_x - copy_width / 2.0).round() as i64;
-        let target_y = (copy_centre_y - copy_height / 2.0).round() as i64;
-
+        let center = scaled.as_ref().unwrap_or(image);
+        let target_x = (centre_x - f64::from(center.width()) / 2.0).round() as i64;
+        let target_y = (centre_y - f64::from(center.height()) / 2.0).round() as i64;
         composite(
             canvas,
-            copy,
+            center,
             target_x,
             target_y,
-            copy_alpha,
+            center_opacity,
             &AnimationState::default(),
         );
     }

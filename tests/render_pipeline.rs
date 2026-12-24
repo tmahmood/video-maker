@@ -853,6 +853,149 @@ fn corner_converge_copies_come_from_the_corners_and_merge_into_one_image() {
 }
 
 #[test]
+fn corner_converge_center_image_sits_in_front_and_grows_to_fill() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 80, 60, [255, 0, 0]);
+    let path = dir.path().join("usrcfg.toml");
+    let render = |options: &str, time: f64| {
+        std::fs::write(
+            &path,
+            format!(
+                r##"
+                [output]
+                width = 80
+                height = 60
+                background = "#000000"
+                [[images]]
+                path = "a.png"
+                duration = 2.0
+                fit = "stretch"
+                [images.entry]
+                type = "corner-converge"
+                duration = 1.0
+                easing = "linear"
+                {options}
+                [images.exit]
+                type = "none"
+            "##
+            ),
+        )
+        .unwrap();
+        let config = animation_builder::UserConfig::load(&path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, time)
+            .unwrap()
+    };
+    let is_red = |frame: &RgbaImage, x: u32, y: u32| frame.get_pixel(x, y).0 == [255, 0, 0, 255];
+    let is_black = |frame: &RgbaImage, x: u32, y: u32| frame.get_pixel(x, y).0 == [0, 0, 0, 255];
+    let options = "converge_scale = 0.5\nconverge_center_image = true\n\
+                   converge_stagger = 0\nconverge_rotation = 0\n\
+                   converge_distance = 1.0\nconverge_seed = 7\n\
+                   converge_border = 0.08\nconverge_border_color = \"#00ff00\"";
+
+    // The transition starts with a scaled-down upright image at the center.
+    let start = render(options, 0.0);
+    assert!(is_red(&start, 40, 30));
+    assert!(is_black(&start, 12, 30));
+    assert!(is_black(&start, 12, 12));
+
+    // At halfway the center image has grown into the gap between the copies.
+    let middle = render(options, 0.5);
+    assert!(is_red(&middle, 12, 30));
+    assert!(is_red(&middle, 40, 30));
+    // Copies and their green borders sit behind the center image: borders are
+    // visible outside it but never show through its interior.
+    let green_inside = (12..69)
+        .flat_map(|x| (10..51).map(move |y| (x, y)))
+        .filter(|(x, y)| middle.get_pixel(*x, *y).0 == [0, 255, 0, 255])
+        .count();
+    assert_eq!(green_inside, 0, "center image should be drawn on top");
+    assert!(
+        middle.pixels().any(|pixel| pixel.0 == [0, 255, 0, 255]),
+        "moving copies should still show their border outside the center"
+    );
+
+    // The default (option off) has no center image at the start, and the
+    // option makes the exact final frame identical to the normal image.
+    let without_center = render(
+        "converge_scale = 0.5\nconverge_stagger = 0\nconverge_rotation = 0\n\
+         converge_distance = 1.0\nconverge_seed = 7",
+        0.0,
+    );
+    assert!(without_center
+        .pixels()
+        .all(|pixel| pixel.0 == [0, 0, 0, 255]));
+    assert_eq!(
+        render(options, 1.0),
+        RgbaImage::from_pixel(80, 60, Rgba([255, 0, 0, 255]))
+    );
+}
+
+#[test]
+fn corner_converge_center_image_shrinks_and_fades_out_on_exit() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 80, 60, [255, 0, 0]);
+    make_sized_image(&dir.path().join("b.png"), 80, 60, [0, 0, 255]);
+    let path = dir.path().join("usrcfg.toml");
+    std::fs::write(
+        &path,
+        r##"
+        [output]
+        width = 80
+        height = 60
+        background = "#000000"
+        [[images]]
+        path = "a.png"
+        duration = 2.0
+        fit = "stretch"
+        [images.entry]
+        type = "none"
+        [images.exit]
+        type = "corner-converge"
+        duration = 1.0
+        easing = "linear"
+        converge_scale = 0.5
+        converge_center_image = true
+        converge_stagger = 0
+        converge_rotation = 0
+        converge_seed = 5
+        converge_border = 0
+        [[images]]
+        path = "b.png"
+        duration = 1.0
+        fit = "stretch"
+        [images.entry]
+        type = "none"
+        [images.exit]
+        type = "none"
+        "##,
+    )
+    .unwrap();
+    let config = animation_builder::UserConfig::load(&path).unwrap();
+    let preview = |time: f64| {
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, time)
+            .unwrap()
+    };
+    let red = Rgba([255, 0, 0, 255]);
+    let blue = Rgba([0, 0, 255, 255]);
+
+    assert!(preview(1.0).pixels().all(|pixel| pixel.0 == red.0));
+    let middle = preview(1.5);
+    // The center image shrinks and becomes translucent over the gap between
+    // the outgoing copies, blending the red image with the blue next image.
+    let blended = middle.get_pixel(12, 30).0;
+    assert!(
+        blended[0] > 80 && blended[2] > 80 && blended[0] < 200 && blended[2] < 200,
+        "expected a half-faded center image, got {blended:?}"
+    );
+    // The separating copies remain visible near the corners.
+    assert_eq!(middle.get_pixel(5, 5).0, red.0);
+    // By the end the center image has faded away completely.
+    assert!(preview(2.0).pixels().all(|pixel| pixel.0 == blue.0));
+}
+
+#[test]
 fn corner_converge_borders_follow_copy_motion_and_vanish_when_settled() {
     let dir = tempfile::tempdir().unwrap();
     make_sized_image(&dir.path().join("a.png"), 120, 90, [255, 0, 0]);

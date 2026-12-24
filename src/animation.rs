@@ -97,11 +97,13 @@ pub struct AnimationState {
     /// (1 = single image in place, 0 = copies fully off-screen at the corners).
     pub corner_converge: f64,
     pub converge_scale: f64,
+    pub converge_center_image: bool,
     pub converge_distance: f64,
     pub converge_rotation: f64,
     pub converge_stagger: f64,
     pub converge_border: f64,
     pub converge_border_color: Rgba<u8>,
+    pub converge_exit: bool,
     pub converge_seed: u64,
 }
 
@@ -169,11 +171,13 @@ impl Default for AnimationState {
             burn_exit: false,
             corner_converge: 1.0,
             converge_scale: 0.65,
+            converge_center_image: false,
             converge_distance: 1.0,
             converge_rotation: 15.0,
             converge_stagger: 0.15,
             converge_border: 0.025,
             converge_border_color: Rgba([255, 255, 255, 255]),
+            converge_exit: false,
             converge_seed: 0,
         }
     }
@@ -243,11 +247,13 @@ impl AnimationState {
             burn_exit: self.burn_exit,
             corner_converge: self.corner_converge.clamp(0.0, 1.0),
             converge_scale: self.converge_scale.clamp(0.1, 3.0),
+            converge_center_image: self.converge_center_image,
             converge_distance: self.converge_distance.clamp(0.0, 2.0),
             converge_rotation: self.converge_rotation.clamp(0.0, 180.0),
             converge_stagger: self.converge_stagger.clamp(0.0, 0.5),
             converge_border: self.converge_border.clamp(0.0, 0.25),
             converge_border_color: self.converge_border_color,
+            converge_exit: self.converge_exit,
             converge_seed: self.converge_seed,
         }
     }
@@ -476,11 +482,13 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
             if visible < state.corner_converge {
                 state.corner_converge = visible;
                 state.converge_scale = animation.converge_scale as f64;
+                state.converge_center_image = animation.converge_center_image;
                 state.converge_distance = animation.converge_distance as f64;
                 state.converge_rotation = animation.converge_rotation as f64;
                 state.converge_stagger = animation.converge_stagger as f64;
                 state.converge_border = animation.converge_border as f64;
                 state.converge_border_color = animation.converge_border_color;
+                state.converge_exit = !entry;
                 state.converge_seed = animation.converge_seed;
             }
         }
@@ -553,6 +561,7 @@ mod tests {
             burn_fire_color: Rgba([255, 122, 26, 255]),
             burn_seed: 0,
             converge_scale: 0.65,
+            converge_center_image: false,
             converge_distance: 1.0,
             converge_rotation: 15.0,
             converge_stagger: 0.15,
@@ -1084,6 +1093,7 @@ mod tests {
         let none = animation(AnimationKind::None, 0.0);
         let mut converge = animation(AnimationKind::CornerConverge, 2.0);
         converge.converge_scale = 0.5;
+        converge.converge_center_image = true;
         converge.converge_distance = 1.4;
         converge.converge_rotation = 40.0;
         converge.converge_stagger = 0.25;
@@ -1096,6 +1106,8 @@ mod tests {
             assert!((state.corner_converge - expected).abs() < 1e-9);
             if t > 0.0 && t < 2.0 {
                 assert!((state.converge_scale - 0.5).abs() < 1e-6);
+                assert!(state.converge_center_image);
+                assert!(!state.converge_exit);
                 assert!((state.converge_distance - 1.4).abs() < 1e-6);
                 assert!((state.converge_rotation - 40.0).abs() < 1e-6);
                 assert!((state.converge_stagger - 0.25).abs() < 1e-6);
@@ -1110,6 +1122,8 @@ mod tests {
             if t > 2.0 && t < 4.0 {
                 assert_eq!(state.converge_seed, 23);
                 assert!((state.converge_scale - 0.5).abs() < 1e-6);
+                assert!(state.converge_center_image);
+                assert!(state.converge_exit);
             }
         }
 

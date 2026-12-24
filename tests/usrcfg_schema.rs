@@ -66,6 +66,7 @@ fn schema_covers_nested_config_and_animation_types() {
         "burn_fire_color",
         "burn_seed",
         "converge_scale",
+        "converge_center_image",
         "converge_distance",
         "converge_rotation",
         "converge_stagger",
