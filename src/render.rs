@@ -2097,6 +2097,7 @@ struct BurnField {
     char_width: f64,
     ember_width: f64,
     glow: f64,
+    fire_color: [f32; 3],
     seed: u64,
 }
 
@@ -2119,6 +2120,11 @@ impl BurnField {
             char_width: state.burn_char.clamp(0.0, 0.5),
             ember_width: state.burn_embers.clamp(0.005, 0.15),
             glow: state.burn_glow.clamp(0.0, 2.0),
+            fire_color: [
+                f32::from(state.burn_fire_color.0[0]),
+                f32::from(state.burn_fire_color.0[1]),
+                f32::from(state.burn_fire_color.0[2]),
+            ],
             seed: state.burn_seed,
         }
     }
@@ -2154,17 +2160,22 @@ impl BurnField {
     }
 
     fn ember_colour(&self, core: f64, spark: f64) -> [u8; 3] {
-        let heat = (core * (0.7 + 0.3 * spark)).clamp(0.0, 1.0);
-        let extra = (self.glow - 1.0).max(0.0);
-        [
-            255,
-            (72.0 + 150.0 * heat + 22.0 * extra)
-                .round()
-                .clamp(0.0, 255.0) as u8,
-            (12.0 + 86.0 * heat * heat + 18.0 * extra)
-                .round()
-                .clamp(0.0, 255.0) as u8,
-        ]
+        let heat = (core * (0.7 + 0.3 * spark)).clamp(0.0, 1.0) as f32;
+        let extra = (self.glow - 1.0).max(0.0) as f32;
+        // Cooler outer embers stay close to the chosen fire colour at reduced
+        // brightness, while the hot core and brighter glow settings lift it
+        // toward white. Black stays black because the lift scales with the
+        // colour's own brightness.
+        let brightness = self.fire_color.iter().copied().fold(0.0f32, f32::max) / 255.0;
+        let shade = 0.82 + 0.12 * spark as f32;
+        let white_mix = (0.45 * brightness + 0.10 * extra).clamp(0.0, 1.0);
+        let mut colour = [0u8; 3];
+        for (channel, base) in self.fire_color.into_iter().enumerate() {
+            let outer = base * shade;
+            let hot = base + (255.0 - base) * white_mix;
+            colour[channel] = (outer + (hot - outer) * heat).round().clamp(0.0, 255.0) as u8;
+        }
+        colour
     }
 
     fn sample(&self, x: u32, y: u32) -> BurnSample {

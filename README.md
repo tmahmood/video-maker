@@ -109,9 +109,10 @@ session templates, and each session gets its own directory for uploaded images,
   angle, drop size, swirl twist and seeds), the pixel options (block width and
   height), the curtain options (blur and edge softness), the card-wipe options
   (columns, rows, depth, scatter, 3D tilt and seed), the burn options
-  (raggedness, char band, ember width, glow and seed), the corner-converge
-  options (copy scale, travel, rotation, stagger, border width/colour and
-  seed) and the shimmer options (band width, blur sigma and angle);
+  (raggedness, char band, ember width, glow, fire colour and seed), the
+  corner-converge options (copy scale, travel, rotation, stagger, border
+  width/colour and seed) and the shimmer options (band width, blur sigma and
+  angle);
 - toggle an inline looping GIF preview at the top of any entry, exit or
   sub-animation section using the current settings, including unsaved edits;
   visible previews refresh automatically when settings change;
@@ -305,6 +306,7 @@ path = "photos/02.jpg"
 | `burn_char` | Width of the dark charred-paper band inside the `burn` front as a fraction of the image dimension (0–0.5) | `0.1` |
 | `burn_embers` | Width of the glowing ember line during `burn` as a fraction of the image dimension (0.005–0.15) | `0.03` |
 | `burn_glow` | Brightness of the glowing ember line during `burn` (0–2) | `1` |
+| `burn_fire_color` | CSS colour of the `burn` flame and embers | `#ff7a1a` |
 | `burn_seed` | Seed for reproducible `burn` front shapes and ember flicker | derived from image and animation position |
 | `converge_scale` | Start scale of each corner copy for `corner-converge` (0.1–3.0) | `0.65` |
 | `converge_distance` | Copy travel as a fraction of the fully off-screen corner distance for `corner-converge` (0–2) | `1.0` |
@@ -369,8 +371,10 @@ Animation behaviour:
   in `direction`. The front is a seeded, multi-frequency flame shape rather
   than a straight line. Just ahead of it, a dark band of charred paper fades
   back into the intact image, while a flickering line of glowing embers rides
-  the boundary. On exit the next image appears behind the consumed edge; once
-  the fire crosses the whole image the veil is gone. On entry the same front
+  the boundary. `burn_fire_color` tints the flame, ember line and glow halo;
+  hotter cores brighten toward white. On exit the next image appears behind
+  the consumed edge; once the fire crosses the whole image the veil is gone.
+  On entry the same front
   reveals the image itself, and it also works as a sub-animation.
 - `corner-converge` — brings four full copies of the image in from the four
   corners. Each copy starts scaled to `converge_scale`, rotated and positioned
@@ -551,6 +555,7 @@ burn_raggedness = 0.1  # ragged wave amplitude (0–0.35)
 burn_char = 0.12       # dark charred-paper band width (0–0.5)
 burn_embers = 0.035    # glowing ember line width (0.005–0.15)
 burn_glow = 1.2        # ember brightness (0–2)
+burn_fire_color = "#ff7a1a" # CSS colour of the flame and embers
 burn_seed = 42         # optional; change for another front pattern
 ```
 

@@ -641,6 +641,30 @@ fn burn_entry_reveals_the_image_with_a_ragged_ember_front() {
     assert_ne!(middle, render("burn_glow = 1.6", "left", 5, 0.5));
     assert_ne!(middle, render("", "right", 5, 0.5));
 
+    // The fire colour tints the embers, glow halo and hot core. A green flame
+    // over the red source image must contain green-dominant fire pixels.
+    let green_fire = render("burn_fire_color = \"#00ff00\"", "left", 5, 0.5);
+    assert_ne!(middle, green_fire);
+    let green_embers = green_fire
+        .pixels()
+        .filter(|pixel| {
+            let [red, green, blue, _] = pixel.0;
+            green > 150 && green > red && green > blue
+        })
+        .count();
+    assert!(
+        green_embers > 10,
+        "expected green burn embers, found {green_embers}"
+    );
+    let orange_embers = middle
+        .pixels()
+        .filter(|pixel| {
+            let [red, green, blue, _] = pixel.0;
+            red > 200 && green > 80 && red > green && green > blue
+        })
+        .count();
+    assert!(orange_embers > 10);
+
     // Leftward fire starts at the right edge: the right side is consumed first.
     let right_consumed = render("", "left", 5, 0.35);
     let left_consumed = render("", "right", 5, 0.35);

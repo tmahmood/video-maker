@@ -157,6 +157,13 @@
           ],
           "format": "float"
         },
+        "burn_fire_color": {
+          "description": "CSS colour of the `burn` flame and embers (default: `#ff7a1a`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "burn_glow": {
           "description": "Brightness of the glowing ember line during `burn` (0–2, default: 1).",
           "type": [
@@ -1489,6 +1496,13 @@
             "null"
           ],
           "format": "float"
+        },
+        "burn_fire_color": {
+          "description": "CSS colour of the `burn` flame and embers (default: `#ff7a1a`).",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "burn_glow": {
           "description": "Brightness of the glowing ember line during `burn` (0–2, default: 1).",

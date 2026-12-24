@@ -514,6 +514,9 @@ pub struct AnimationConfig {
     /// Brightness of the glowing ember line during `burn` (0–2, default: 1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub burn_glow: Option<f32>,
+    /// CSS colour of the `burn` flame and embers (default: `#ff7a1a`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub burn_fire_color: Option<String>,
     /// Seed for reproducible `burn` front shapes and ember flicker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub burn_seed: Option<u64>,
@@ -1024,6 +1027,7 @@ pub struct ResolvedAnimation {
     pub burn_char: f32,
     pub burn_embers: f32,
     pub burn_glow: f32,
+    pub burn_fire_color: Rgba<u8>,
     pub burn_seed: u64,
     pub converge_scale: f32,
     pub converge_distance: f32,
@@ -1810,6 +1814,7 @@ impl UserConfig {
 #   burn_char = 0.1                                   (burn charred-paper band width fraction)
 #   burn_embers = 0.03                                (burn ember-line width fraction)
 #   burn_glow = 1.0                                   (burn ember glow intensity, 0..2)
+#   burn_fire_color = \"#ff7a1a\"                     (burn flame and ember colour)
 #   burn_seed = 42                                    (optional reproducible seed)
 #   converge_scale = 0.65                             (corner-converge copy start scale, 0.1..3)
 #   converge_distance = 1.0                           (corner-converge travel fraction, 0..2)
@@ -1843,6 +1848,7 @@ impl UserConfig {
 #   burn_char = 0.1        (burn only)
 #   burn_embers = 0.03     (burn only)
 #   burn_glow = 1.0        (burn only)
+#   burn_fire_color = \"#ff7a1a\" (burn only)
 #   burn_seed = 42         (optional reproducible seed)
 #   converge_scale = 0.65  (corner-converge only)
 #   converge_distance = 1.0 (corner-converge only)
@@ -2169,6 +2175,11 @@ fn resolve_animation(
     if !burn_glow.is_finite() || !(0.0..=2.0).contains(&burn_glow) {
         bail!("{label}: burn_glow must be between 0 and 2");
     }
+    let burn_fire_color = config
+        .and_then(|c| c.burn_fire_color.as_deref())
+        .unwrap_or("#ff7a1a");
+    let burn_fire_color = parse_color(burn_fire_color)
+        .with_context(|| format!("{label}: invalid burn_fire_color {burn_fire_color:?}"))?;
     let converge_scale = config.and_then(|c| c.converge_scale).unwrap_or(0.65);
     if !converge_scale.is_finite() || !(0.1..=3.0).contains(&converge_scale) {
         bail!("{label}: converge_scale must be between 0.1 and 3");
@@ -2251,6 +2262,7 @@ fn resolve_animation(
         burn_char,
         burn_embers,
         burn_glow,
+        burn_fire_color,
         burn_seed: config
             .and_then(|c| c.burn_seed)
             .unwrap_or_else(|| derived_seed(label)),
@@ -3652,10 +3664,12 @@ mod tests {
         assert_eq!(defaults.burn_char, 0.1);
         assert_eq!(defaults.burn_embers, 0.03);
         assert_eq!(defaults.burn_glow, 1.0);
+        assert_eq!(defaults.burn_fire_color, Rgba([255, 122, 26, 255]));
 
         let configured = resolve(
             "burn_raggedness = 0.2\nburn_char = 0.25\nburn_embers = 0.05\n\
-             burn_glow = 1.4\ndirection = \"up\"\nburn_seed = 77",
+             burn_glow = 1.4\nburn_fire_color = \"#00ff00\"\n\
+             direction = \"up\"\nburn_seed = 77",
         )
         .unwrap();
         assert_eq!(configured.direction, Direction::Up);
@@ -3663,6 +3677,7 @@ mod tests {
         assert_eq!(configured.burn_char, 0.25);
         assert_eq!(configured.burn_embers, 0.05);
         assert_eq!(configured.burn_glow, 1.4);
+        assert_eq!(configured.burn_fire_color, Rgba([0, 255, 0, 255]));
         assert_eq!(configured.burn_seed, 77);
 
         for invalid in [
@@ -3674,6 +3689,7 @@ mod tests {
             "burn_embers = 0.2",
             "burn_glow = -0.1",
             "burn_glow = 2.1",
+            "burn_fire_color = \"not-a-colour\"",
         ] {
             let config: AnimationConfig = parse_toml(invalid).unwrap();
             let error = resolve_animation(Some(&config), AnimationKind::Burn, &app(), 2.0, "entry")
@@ -3690,8 +3706,11 @@ mod tests {
         let config: UserConfig = parse_toml(
             "[[images]]\npath = \"a.png\"\nduration = 3.0\n\
              [images.entry]\ntype = \"burn\"\nburn_raggedness = 0.12\n\
+             burn_fire_color = \"#112233\"\n\
              [images.exit]\ntype = \"burn\"\ndirection = \"up\"\nburn_seed = 9\n\
-             [[images.sub_animations]]\ntype = \"burn\"\nstart = 0.5\nburn_char = 0.2\n",
+             burn_fire_color = \"#445566\"\n\
+             [[images.sub_animations]]\ntype = \"burn\"\nstart = 0.5\nburn_char = 0.2\n\
+             burn_fire_color = \"#778899\"\n",
         )
         .unwrap();
         let resolved = config
@@ -3700,9 +3719,15 @@ mod tests {
         let image = &resolved.images[0];
         assert_eq!(image.entry.kind, AnimationKind::Burn);
         assert_eq!(image.entry.burn_raggedness, 0.12);
+        assert_eq!(image.entry.burn_fire_color, Rgba([0x11, 0x22, 0x33, 255]));
         assert_eq!(image.exit.direction, Direction::Up);
         assert_eq!(image.exit.burn_seed, 9);
+        assert_eq!(image.exit.burn_fire_color, Rgba([0x44, 0x55, 0x66, 255]));
         assert_eq!(image.sub_animations[0].animation.burn_char, 0.2);
+        assert_eq!(
+            image.sub_animations[0].animation.burn_fire_color,
+            Rgba([0x77, 0x88, 0x99, 255])
+        );
     }
 
     #[test]

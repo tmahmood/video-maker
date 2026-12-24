@@ -90,6 +90,7 @@ pub struct AnimationState {
     pub burn_char: f64,
     pub burn_embers: f64,
     pub burn_glow: f64,
+    pub burn_fire_color: Rgba<u8>,
     pub burn_seed: u64,
     pub burn_exit: bool,
     /// Fraction of a `corner-converge` image settled into one picture
@@ -163,6 +164,7 @@ impl Default for AnimationState {
             burn_char: 0.1,
             burn_embers: 0.03,
             burn_glow: 1.0,
+            burn_fire_color: Rgba([255, 122, 26, 255]),
             burn_seed: 0,
             burn_exit: false,
             corner_converge: 1.0,
@@ -236,6 +238,7 @@ impl AnimationState {
             burn_char: self.burn_char.clamp(0.0, 0.5),
             burn_embers: self.burn_embers.clamp(0.005, 0.15),
             burn_glow: self.burn_glow.clamp(0.0, 2.0),
+            burn_fire_color: self.burn_fire_color,
             burn_seed: self.burn_seed,
             burn_exit: self.burn_exit,
             corner_converge: self.corner_converge.clamp(0.0, 1.0),
@@ -463,6 +466,7 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
                 state.burn_char = animation.burn_char as f64;
                 state.burn_embers = animation.burn_embers as f64;
                 state.burn_glow = animation.burn_glow as f64;
+                state.burn_fire_color = animation.burn_fire_color;
                 state.burn_seed = animation.burn_seed;
                 state.burn_exit = !entry;
             }
@@ -546,6 +550,7 @@ mod tests {
             burn_char: 0.1,
             burn_embers: 0.03,
             burn_glow: 1.0,
+            burn_fire_color: Rgba([255, 122, 26, 255]),
             burn_seed: 0,
             converge_scale: 0.65,
             converge_distance: 1.0,
@@ -1026,6 +1031,7 @@ mod tests {
         burn.burn_char = 0.22;
         burn.burn_embers = 0.06;
         burn.burn_glow = 1.5;
+        burn.burn_fire_color = Rgba([0, 128, 255, 255]);
         burn.burn_seed = 17;
 
         for (t, expected) in [(0.0, 0.0), (0.5, 0.25), (1.0, 0.5), (2.0, 1.0), (3.0, 1.0)] {
@@ -1038,6 +1044,7 @@ mod tests {
                 assert!((state.burn_char - 0.22).abs() < 1e-6);
                 assert!((state.burn_embers - 0.06).abs() < 1e-6);
                 assert!((state.burn_glow - 1.5).abs() < 1e-6);
+                assert_eq!(state.burn_fire_color, Rgba([0, 128, 255, 255]));
                 assert_eq!(state.burn_seed, 17);
             }
         }
@@ -1047,6 +1054,7 @@ mod tests {
             if t > 2.0 && t < 4.0 {
                 assert!(state.burn_exit);
                 assert_eq!(state.burn_direction, Direction::Up);
+                assert_eq!(state.burn_fire_color, Rgba([0, 128, 255, 255]));
                 assert_eq!(state.burn_seed, 17);
             }
         }

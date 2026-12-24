@@ -1338,6 +1338,32 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   fullscreen, and the slide moves the current image out while the next grid
   enters.
 
+### CR-051 — Configurable burn fire colour
+
+- **Status:** done on `feature/burn-fire-color`.
+- **Request:** on the `burn` transition it should be possible to change the fire
+  colour.
+- **Design:**
+  - Add optional `burn_fire_color` (CSS colour, default `#ff7a1a`) to entry,
+    exit and sub-animation config.
+  - Resolve and validate it alongside the other burn options, carry it through
+    `ResolvedAnimation` and `AnimationState`, and tint the burn embers, hot core
+    and glow halo with it while keeping heat/spark variation and glow brightness.
+  - Expose a fire colour field in the web UI and update init hints, README,
+    schema and tests.
+- **Tasks:**
+  - [x] Add `burn_fire_color` config field, resolution, validation and init hints.
+  - [x] Carry the colour through `AnimationState` and tint the burn ember palette.
+  - [x] Expose the option in the web UI and update README/schema.
+  - [x] Add unit, integration and schema coverage.
+  - [x] Run fmt, clippy, tests, rustdoc, JS syntax check and render check.
+- **Verification:** 137 unit tests, 37 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`),
+  web JS syntax check and `git diff --check` pass. A 320x180 20-fps burn render
+  was inspected with the default `#ff7a1a`, green `#00ff00` and blue `#3388ff`
+  flames: each rail, glow halo and hot core adopts the chosen colour while
+  preserving the dark char band and brighter core gradient.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
