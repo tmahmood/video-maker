@@ -711,6 +711,11 @@ function cornerConvergeOptionsEditor(getAnimation) {
       field('Travel', numberControl(current().converge_distance, (value) => set('converge_distance', value), { min: '0', max: '2', step: '0.05', placeholder: '1.0' })),
       field('Rotation (°)', numberControl(current().converge_rotation, (value) => set('converge_rotation', value), { min: '0', max: '180', step: '1', placeholder: '15' })),
       field('Stagger', numberControl(current().converge_stagger, (value) => set('converge_stagger', value), { min: '0', max: '0.5', step: '0.01', placeholder: '0.15' })),
+      field('Border width', numberControl(current().converge_border, (value) => set('converge_border', value), { min: '0', max: '0.25', step: '0.005', placeholder: '0.025' })),
+      field('Border colour', h('input', {
+        type: 'text', value: current().converge_border_color ?? '', placeholder: '#ffffff',
+        oninput: (event) => set('converge_border_color', event.target.value)
+      })),
       field('Seed', integerControl(current().converge_seed, (value) => set('converge_seed', value), { min: 0, placeholder: 'Random' }))
     )
   );

@@ -1270,6 +1270,35 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   four corners, converge into the exact image, and separate on exit to reveal
   the next image.
 
+### CR-049 — Border on converging corner copies
+
+- **Status:** done on `feature/corner-converge-border`.
+- **Request:** add a border to the images during converging and hide it when
+  the final image settles.
+- **Design:**
+  - Each moving `corner-converge` copy gets an inset border before rotation so
+    the border follows the copy's scale and orientation.
+  - The border fades smoothly into the copy as its local travel reaches zero,
+    so copies waiting at the centre and the final settled image have no border.
+  - Exit reverses the effect naturally: borders appear on copies as they
+    separate from the image.
+  - New options: `converge_border` width as a fraction of the copy's shorter
+    side (0–0.25, default `0.025`; `0` disables) and `converge_border_color`
+    (CSS colour, default `#ffffff`).
+  - Web UI exposes both options; init hints, README and schema are updated.
+- **Tasks:**
+  - [x] Add border width/colour config fields, resolution, validation and init hints.
+  - [x] Carry border settings through `AnimationState`.
+  - [x] Paint, rotate and fade copy borders in the corner-converge compositor.
+  - [x] Expose border options in the web UI.
+  - [x] Update README, schema and tests.
+  - [x] Run fmt, clippy, tests, rustdoc, JS syntax check and final render check.
+- **Verification:** 131 unit tests, 36 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`),
+  web JS syntax check and `git diff --check` pass. A 640x360 30-fps CLI render
+  was inspected: moving copies have crisp white borders, the borders fade as
+  the copies settle, and the final image is borderless.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

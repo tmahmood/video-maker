@@ -487,6 +487,15 @@ pub struct AnimationConfig {
     /// transition (0–0.5, default: 0.15). `0` moves all four copies together.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub converge_stagger: Option<f32>,
+    /// Border width around each moving `corner-converge` copy as a fraction of
+    /// the copy's shorter side (0–0.25, default: 0.025). `0` disables the
+    /// border; it fades out as the copies settle into one image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub converge_border: Option<f32>,
+    /// CSS colour of the moving `corner-converge` copy borders (default:
+    /// `#ffffff`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub converge_border_color: Option<String>,
     /// Seed for the reproducible `corner-converge` copy stagger.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub converge_seed: Option<u64>,
@@ -918,6 +927,8 @@ pub struct ResolvedAnimation {
     pub converge_distance: f32,
     pub converge_rotation: f32,
     pub converge_stagger: f32,
+    pub converge_border: f32,
+    pub converge_border_color: Rgba<u8>,
     pub converge_seed: u64,
 }
 
@@ -1639,6 +1650,8 @@ impl UserConfig {
 #   converge_distance = 1.0                           (corner-converge travel fraction, 0..2)
 #   converge_rotation = 15                            (corner-converge copy rotation in degrees, 0..180)
 #   converge_stagger = 0.15                           (corner-converge per-copy timing stagger, 0..0.5)
+#   converge_border = 0.025                           (corner-converge moving-copy border fraction, 0..0.25)
+#   converge_border_color = \"#ffffff\"               (corner-converge moving-copy border colour)
 #   converge_seed = 42                                (optional reproducible seed)
 #
 # Optional sub-animations (repeatable, start is relative to this image):
@@ -1670,6 +1683,8 @@ impl UserConfig {
 #   converge_distance = 1.0 (corner-converge only)
 #   converge_rotation = 15 (corner-converge only)
 #   converge_stagger = 0.15 (corner-converge only)
+#   converge_border = 0.025 (corner-converge only; 0 disables)
+#   converge_border_color = \"#ffffff\" (corner-converge only)
 #   converge_seed = 42     (optional reproducible seed)
 #
 # Optional effects sections:
@@ -1994,6 +2009,16 @@ fn resolve_animation(
     if !converge_stagger.is_finite() || !(0.0..=0.5).contains(&converge_stagger) {
         bail!("{label}: converge_stagger must be between 0 and 0.5");
     }
+    let converge_border = config.and_then(|c| c.converge_border).unwrap_or(0.025);
+    if !converge_border.is_finite() || !(0.0..=0.25).contains(&converge_border) {
+        bail!("{label}: converge_border must be between 0 and 0.25");
+    }
+    let converge_border_color = config
+        .and_then(|c| c.converge_border_color.as_deref())
+        .unwrap_or("#ffffff");
+    let converge_border_color = parse_color(converge_border_color).with_context(|| {
+        format!("{label}: invalid converge_border_color {converge_border_color:?}")
+    })?;
 
     Ok(ResolvedAnimation {
         kind,
@@ -2057,6 +2082,8 @@ fn resolve_animation(
         converge_distance,
         converge_rotation,
         converge_stagger,
+        converge_border,
+        converge_border_color,
         converge_seed: config
             .and_then(|c| c.converge_seed)
             .unwrap_or_else(|| derived_seed(label)),
@@ -3520,17 +3547,22 @@ mod tests {
         assert_eq!(defaults.converge_distance, 1.0);
         assert_eq!(defaults.converge_rotation, 15.0);
         assert_eq!(defaults.converge_stagger, 0.15);
+        assert_eq!(defaults.converge_border, 0.025);
+        assert_eq!(defaults.converge_border_color, Rgba([255, 255, 255, 255]));
         assert_ne!(defaults.converge_seed, 0);
 
         let configured = resolve(
             "converge_scale = 0.5\nconverge_distance = 1.5\nconverge_rotation = 45\n\
-             converge_stagger = 0.3\nconverge_seed = 77",
+             converge_stagger = 0.3\nconverge_border = 0.05\n\
+             converge_border_color = \"#00ff00\"\nconverge_seed = 77",
         )
         .unwrap();
         assert_eq!(configured.converge_scale, 0.5);
         assert_eq!(configured.converge_distance, 1.5);
         assert_eq!(configured.converge_rotation, 45.0);
         assert_eq!(configured.converge_stagger, 0.3);
+        assert_eq!(configured.converge_border, 0.05);
+        assert_eq!(configured.converge_border_color, Rgba([0, 255, 0, 255]));
         assert_eq!(configured.converge_seed, 77);
 
         for invalid in [
@@ -3542,6 +3574,9 @@ mod tests {
             "converge_rotation = 181",
             "converge_stagger = -0.01",
             "converge_stagger = 0.51",
+            "converge_border = -0.01",
+            "converge_border = 0.26",
+            "converge_border_color = \"not-a-colour\"",
         ] {
             let config: AnimationConfig = parse_toml(invalid).unwrap();
             let error = resolve_animation(

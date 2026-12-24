@@ -826,6 +826,92 @@ fn corner_converge_copies_come_from_the_corners_and_merge_into_one_image() {
 }
 
 #[test]
+fn corner_converge_borders_follow_copy_motion_and_vanish_when_settled() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 120, 90, [255, 0, 0]);
+    let path = dir.path().join("usrcfg.toml");
+    let render = |options: &str, time: f64| {
+        std::fs::write(
+            &path,
+            format!(
+                r##"
+                [output]
+                width = 120
+                height = 90
+                background = "#000000"
+                [[images]]
+                path = "a.png"
+                duration = 2.0
+                fit = "stretch"
+                [images.entry]
+                type = "corner-converge"
+                duration = 1.0
+                easing = "linear"
+                converge_stagger = 0
+                converge_rotation = 0
+                converge_seed = 7
+                {options}
+                [images.exit]
+                type = "none"
+            "##
+            ),
+        )
+        .unwrap();
+        let config = animation_builder::UserConfig::load(&path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, time)
+            .unwrap()
+    };
+    let count_white = |frame: &RgbaImage| {
+        frame
+            .pixels()
+            .filter(|pixel| pixel.0 == [255, 255, 255, 255])
+            .count()
+    };
+    let settled = RgbaImage::from_pixel(120, 90, Rgba([255, 0, 0, 255]));
+
+    // While the copies fly in, each one has a crisp white border.
+    let moving = render("", 0.5);
+    assert!(
+        count_white(&moving) > 0,
+        "moving copies should have a border"
+    );
+
+    // Close to settling the border fades into the image, and at the exact
+    // settled frame it is completely gone.
+    let fading = render("", 0.95);
+    assert!(
+        fading.pixels().any(|pixel| {
+            pixel.0[0] == 255 && pixel.0[1] > 5 && pixel.0[1] < 200 && pixel.0[1] == pixel.0[2]
+        }),
+        "the border should fade into the copy as it settles"
+    );
+    assert_eq!(render("", 1.0), settled);
+    assert!(render("", 1.5)
+        .pixels()
+        .all(|pixel| pixel.0 == [255, 0, 0, 255]));
+
+    // Width and colour are configurable; zero width disables the border.
+    let green = render("converge_border_color = \"#00ff00\"", 0.5);
+    assert!(green.pixels().any(|pixel| pixel.0 == [0, 255, 0, 255]));
+    assert_ne!(moving, green);
+    assert_ne!(
+        moving,
+        render("converge_border = 0.08", 0.5),
+        "a wider border should change the moving frame"
+    );
+    let borderless = render("converge_border = 0", 0.5);
+    assert_eq!(count_white(&borderless), 0);
+    assert_eq!(
+        borderless,
+        render(
+            "converge_border = 0\nconverge_border_color = \"#00ff00\"",
+            0.5
+        )
+    );
+}
+
+#[test]
 fn corner_converge_exit_separates_copies_to_reveal_the_next_image() {
     let dir = tempfile::tempdir().unwrap();
     make_sized_image(&dir.path().join("a.png"), 80, 60, [255, 0, 0]);

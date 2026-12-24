@@ -222,6 +222,21 @@
           "format": "uint64",
           "minimum": 0
         },
+        "converge_border": {
+          "description": "Border width around each moving `corner-converge` copy as a fraction of\nthe copy's shorter side (0–0.25, default: 0.025). `0` disables the\nborder; it fades out as the copies settle into one image.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "converge_border_color": {
+          "description": "CSS colour of the moving `corner-converge` copy borders (default:\n`#ffffff`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "converge_distance": {
           "description": "Travel distance of each copy as a fraction of the fully off-screen\ncorner distance for `corner-converge` (0–2, default: 1.0). `1.0` starts\nthe copies just outside the corners.",
           "type": [
@@ -1464,6 +1479,21 @@
           ],
           "format": "uint64",
           "minimum": 0
+        },
+        "converge_border": {
+          "description": "Border width around each moving `corner-converge` copy as a fraction of\nthe copy's shorter side (0–0.25, default: 0.025). `0` disables the\nborder; it fades out as the copies settle into one image.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "converge_border_color": {
+          "description": "CSS colour of the moving `corner-converge` copy borders (default:\n`#ffffff`).",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "converge_distance": {
           "description": "Travel distance of each copy as a fraction of the fully off-screen\ncorner distance for `corner-converge` (0–2, default: 1.0). `1.0` starts\nthe copies just outside the corners.",

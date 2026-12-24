@@ -1282,16 +1282,38 @@ fn composite_corner_converge(
             });
         let scaled_ref = scaled.as_ref().unwrap_or(image);
 
+        // Show a crisp border around each moving copy, fading into the copy
+        // as it reaches its settled position so the final merged image has no
+        // border at all.
+        let border_fraction = state.converge_border.clamp(0.0, 0.25) as f32;
+        let border_alpha = smoothstep(0.0, 0.25, local) as f32;
+        let bordered: Option<RgbaImage> = if border_fraction > 0.0 && border_alpha > 1e-4 {
+            let mut with_border = scaled_ref.clone();
+            let border_width = ((target_width.min(target_height) as f32 * border_fraction)
+                .round()
+                .max(1.0)) as u32;
+            paint_border(
+                &mut with_border,
+                border_width,
+                state.converge_border_color,
+                border_alpha,
+            );
+            Some(with_border)
+        } else {
+            None
+        };
+        let bordered_ref = bordered.as_ref().unwrap_or(scaled_ref);
+
         let angle = rotation_sign * state.converge_rotation * local;
         let rotated: Option<RgbaImage> = (angle.abs() > 1e-6).then(|| {
             rotate_about_center_no_crop(
-                scaled_ref,
+                bordered_ref,
                 angle.to_radians() as f32,
                 Interpolation::Bilinear,
                 Border::Constant(Rgba([0, 0, 0, 0])),
             )
         });
-        let copy = rotated.as_ref().unwrap_or(scaled_ref);
+        let copy = rotated.as_ref().unwrap_or(bordered_ref);
 
         let copy_width = f64::from(copy.width());
         let copy_height = f64::from(copy.height());
@@ -1310,6 +1332,49 @@ fn composite_corner_converge(
             copy_alpha,
             &AnimationState::default(),
         );
+    }
+}
+
+/// Paint an inset border of `width` pixels around `image` in place, blending
+/// `color` over the existing pixels with `alpha`.
+fn paint_border(image: &mut RgbaImage, width: u32, color: Rgba<u8>, alpha: f32) {
+    let image_width = image.width();
+    let image_height = image.height();
+    if image_width == 0 || image_height == 0 {
+        return;
+    }
+    let width = width
+        .min(image_width.div_ceil(2))
+        .min(image_height.div_ceil(2));
+    if width == 0 {
+        return;
+    }
+    let alpha = alpha.clamp(0.0, 1.0) * f32::from(color[3]) / 255.0;
+    if alpha <= 0.0 {
+        return;
+    }
+
+    for y in 0..image_height {
+        let horizontal = y < width || y >= image_height - width;
+        for x in 0..image_width {
+            if !horizontal && x >= width && x < image_width - width {
+                continue;
+            }
+            let pixel = image.get_pixel_mut(x, y);
+            let destination_alpha = f32::from(pixel[3]) / 255.0;
+            let output_alpha = alpha + destination_alpha * (1.0 - alpha);
+            if output_alpha <= 0.0 {
+                continue;
+            }
+            for channel in 0..3 {
+                let source = f32::from(color[channel]) * alpha;
+                let destination = f32::from(pixel[channel]) * destination_alpha;
+                pixel[channel] = ((source + destination * (1.0 - alpha)) / output_alpha)
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
+            }
+            pixel[3] = (output_alpha * 255.0).round().clamp(0.0, 255.0) as u8;
+        }
     }
 }
 

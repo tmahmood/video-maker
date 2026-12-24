@@ -68,6 +68,8 @@ fn schema_covers_nested_config_and_animation_types() {
         "converge_distance",
         "converge_rotation",
         "converge_stagger",
+        "converge_border",
+        "converge_border_color",
         "converge_seed",
     ] {
         assert!(

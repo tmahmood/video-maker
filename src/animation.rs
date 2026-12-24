@@ -4,6 +4,8 @@
 //! they overlap. Each animation produces a small transform state that is
 //! applied to the image before it is composited onto the canvas.
 
+use image::Rgba;
+
 use crate::config::{
     easing_function, AnimationKind, Direction, ResolvedAnimation, ResolvedSubAnimation,
     SubAnimationMode,
@@ -97,6 +99,8 @@ pub struct AnimationState {
     pub converge_distance: f64,
     pub converge_rotation: f64,
     pub converge_stagger: f64,
+    pub converge_border: f64,
+    pub converge_border_color: Rgba<u8>,
     pub converge_seed: u64,
 }
 
@@ -166,6 +170,8 @@ impl Default for AnimationState {
             converge_distance: 1.0,
             converge_rotation: 15.0,
             converge_stagger: 0.15,
+            converge_border: 0.025,
+            converge_border_color: Rgba([255, 255, 255, 255]),
             converge_seed: 0,
         }
     }
@@ -237,6 +243,8 @@ impl AnimationState {
             converge_distance: self.converge_distance.clamp(0.0, 2.0),
             converge_rotation: self.converge_rotation.clamp(0.0, 180.0),
             converge_stagger: self.converge_stagger.clamp(0.0, 0.5),
+            converge_border: self.converge_border.clamp(0.0, 0.25),
+            converge_border_color: self.converge_border_color,
             converge_seed: self.converge_seed,
         }
     }
@@ -467,6 +475,8 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
                 state.converge_distance = animation.converge_distance as f64;
                 state.converge_rotation = animation.converge_rotation as f64;
                 state.converge_stagger = animation.converge_stagger as f64;
+                state.converge_border = animation.converge_border as f64;
+                state.converge_border_color = animation.converge_border_color;
                 state.converge_seed = animation.converge_seed;
             }
         }
@@ -541,6 +551,8 @@ mod tests {
             converge_distance: 1.0,
             converge_rotation: 15.0,
             converge_stagger: 0.15,
+            converge_border: 0.025,
+            converge_border_color: Rgba([255, 255, 255, 255]),
             converge_seed: 0,
         }
     }
@@ -1067,6 +1079,8 @@ mod tests {
         converge.converge_distance = 1.4;
         converge.converge_rotation = 40.0;
         converge.converge_stagger = 0.25;
+        converge.converge_border = 0.05;
+        converge.converge_border_color = Rgba([0, 255, 0, 255]);
         converge.converge_seed = 23;
 
         for (t, expected) in [(0.0, 0.0), (0.5, 0.25), (1.0, 0.5), (2.0, 1.0), (3.0, 1.0)] {
@@ -1077,6 +1091,8 @@ mod tests {
                 assert!((state.converge_distance - 1.4).abs() < 1e-6);
                 assert!((state.converge_rotation - 40.0).abs() < 1e-6);
                 assert!((state.converge_stagger - 0.25).abs() < 1e-6);
+                assert!((state.converge_border - 0.05).abs() < 1e-6);
+                assert_eq!(state.converge_border_color, Rgba([0, 255, 0, 255]));
                 assert_eq!(state.converge_seed, 23);
             }
         }
