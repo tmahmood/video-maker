@@ -352,8 +352,8 @@
 </main>
 
 <script>
-const ANIMATION_TYPES = ['fade', 'none', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'liquid-swirl', 'pixel', 'curtain', 'card-wipe', 'burn'];
-const SUB_TYPES = ['fade', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'liquid-swirl', 'pixel', 'curtain', 'card-wipe', 'burn'];
+const ANIMATION_TYPES = ['fade', 'none', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'liquid-swirl', 'pixel', 'curtain', 'card-wipe', 'burn', 'corner-converge'];
+const SUB_TYPES = ['fade', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'liquid-swirl', 'pixel', 'curtain', 'card-wipe', 'burn', 'corner-converge'];
 const EASINGS = [
   'linear', 'ease-in-sine', 'ease-out-sine', 'ease-in-out-sine',
   'ease-in-quad', 'ease-out-quad', 'ease-in-out-quad',
@@ -690,6 +690,33 @@ function burnOptionsEditor(getAnimation) {
 
   const sync = () => {
     box.hidden = (getAnimation()?.type ?? '') !== 'burn';
+  };
+  sync();
+  return { box, sync };
+}
+
+function cornerConvergeOptionsEditor(getAnimation) {
+  const current = () => getAnimation() || {};
+  const set = (key, value) => {
+    const animation = getAnimation();
+    if (!animation) return;
+    if (value === null || value === undefined || value === '') delete animation[key];
+    else animation[key] = value;
+  };
+
+  const box = h('div', { class: 'sweep-box' },
+    h('h4', { text: 'Corner converge' }),
+    h('div', { class: 'grid' },
+      field('Copy scale', numberControl(current().converge_scale, (value) => set('converge_scale', value), { min: '0.1', max: '3', step: '0.05', placeholder: '0.65' })),
+      field('Travel', numberControl(current().converge_distance, (value) => set('converge_distance', value), { min: '0', max: '2', step: '0.05', placeholder: '1.0' })),
+      field('Rotation (°)', numberControl(current().converge_rotation, (value) => set('converge_rotation', value), { min: '0', max: '180', step: '1', placeholder: '15' })),
+      field('Stagger', numberControl(current().converge_stagger, (value) => set('converge_stagger', value), { min: '0', max: '0.5', step: '0.01', placeholder: '0.15' })),
+      field('Seed', integerControl(current().converge_seed, (value) => set('converge_seed', value), { min: 0, placeholder: 'Random' }))
+    )
+  );
+
+  const sync = () => {
+    box.hidden = (getAnimation()?.type ?? '') !== 'corner-converge';
   };
   sync();
   return { box, sync };
@@ -1461,6 +1488,7 @@ function animationEditor(image, imageIndex, key, title) {
   const curtain = curtainOptionsEditor(() => image[key]);
   const cardWipe = cardWipeOptionsEditor(() => image[key]);
   const burn = burnOptionsEditor(() => image[key]);
+  const cornerConverge = cornerConvergeOptionsEditor(() => image[key]);
 
   const typeSelect = selectControl(
     [{ value: '', label: 'Default' }, ...ANIMATION_TYPES],
@@ -1480,6 +1508,7 @@ function animationEditor(image, imageIndex, key, title) {
       curtain.sync();
       cardWipe.sync();
       burn.sync();
+      cornerConverge.sync();
     }
   );
 
@@ -1499,6 +1528,7 @@ function animationEditor(image, imageIndex, key, title) {
   box.append(curtain.box);
   box.append(cardWipe.box);
   box.append(burn.box);
+  box.append(cornerConverge.box);
   return box;
 }
 
@@ -1524,6 +1554,7 @@ function subAnimationEditor(image, imageIndex) {
     const curtain = curtainOptionsEditor(() => sub);
     const cardWipe = cardWipeOptionsEditor(() => sub);
     const burn = burnOptionsEditor(() => sub);
+    const cornerConverge = cornerConvergeOptionsEditor(() => sub);
     const typeSelect = selectControl(SUB_TYPES, sub.type, (value) => {
       if (value) sub.type = value;
       sweep.sync();
@@ -1535,6 +1566,7 @@ function subAnimationEditor(image, imageIndex) {
       curtain.sync();
       cardWipe.sync();
       burn.sync();
+      cornerConverge.sync();
     });
     container.append(animationPreview(imageIndex, { kind: 'sub_animation', index }));
     container.append(h('div', { class: 'sub-row' },
@@ -1555,6 +1587,7 @@ function subAnimationEditor(image, imageIndex) {
     container.append(curtain.box);
     container.append(cardWipe.box);
     container.append(burn.box);
+    container.append(cornerConverge.box);
   });
   container.append(h('button', {
     class: 'ghost small',

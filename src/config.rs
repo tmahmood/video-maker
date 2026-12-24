@@ -470,6 +470,26 @@ pub struct AnimationConfig {
     /// Seed for reproducible `burn` front shapes and ember flicker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub burn_seed: Option<u64>,
+    /// Initial scale of each of the four corner copies for `corner-converge`
+    /// (0.1–3.0, default: 0.65). Copies grow to 1.0 as they meet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub converge_scale: Option<f32>,
+    /// Travel distance of each copy as a fraction of the fully off-screen
+    /// corner distance for `corner-converge` (0–2, default: 1.0). `1.0` starts
+    /// the copies just outside the corners.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub converge_distance: Option<f32>,
+    /// Maximum rotation of each corner copy for `corner-converge` in degrees
+    /// (0–180, default: 15).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub converge_rotation: Option<f32>,
+    /// Per-copy timing stagger for `corner-converge` as a fraction of the
+    /// transition (0–0.5, default: 0.15). `0` moves all four copies together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub converge_stagger: Option<f32>,
+    /// Seed for the reproducible `corner-converge` copy stagger.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub converge_seed: Option<u64>,
 }
 
 /// One additional animation inside an image section, timed from that image's
@@ -690,6 +710,10 @@ pub enum AnimationKind {
     /// charred paper and a glowing ember line. On exit the next image appears
     /// behind the front; once the fire crosses the image the veil is gone.
     Burn,
+    /// Bring four copies of the image in from the four corners so they
+    /// converge and merge into one picture; on exit the copies separate from
+    /// the image towards the corners.
+    CornerConverge,
 }
 
 /// Direction used by `slide`, `curtain`, `card-wipe` and `burn`. For `slide`,
@@ -890,6 +914,11 @@ pub struct ResolvedAnimation {
     pub burn_embers: f32,
     pub burn_glow: f32,
     pub burn_seed: u64,
+    pub converge_scale: f32,
+    pub converge_distance: f32,
+    pub converge_rotation: f32,
+    pub converge_stagger: f32,
+    pub converge_seed: u64,
 }
 
 impl ResolvedAnimation {
@@ -1563,7 +1592,7 @@ impl UserConfig {
 #
 # Optional animation sections (one per image):
 #   [images.entry] / [images.exit]
-#   type      = \"none\" | \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"liquid-swirl\" | \"pixel\" | \"curtain\" | \"card-wipe\" | \"burn\"
+#   type      = \"none\" | \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"liquid-swirl\" | \"pixel\" | \"curtain\" | \"card-wipe\" | \"burn\" | \"corner-converge\"
 #   duration  = seconds
 #   easing    = \"linear\" | \"ease-in-out-cubic\" | \"ease-out-back\" | ...
 #   direction = \"left\" | \"right\" | \"up\" | \"down\"   (slide, curtain, card-wipe, burn)
@@ -1606,10 +1635,15 @@ impl UserConfig {
 #   burn_embers = 0.03                                (burn ember-line width fraction)
 #   burn_glow = 1.0                                   (burn ember glow intensity, 0..2)
 #   burn_seed = 42                                    (optional reproducible seed)
+#   converge_scale = 0.65                             (corner-converge copy start scale, 0.1..3)
+#   converge_distance = 1.0                           (corner-converge travel fraction, 0..2)
+#   converge_rotation = 15                            (corner-converge copy rotation in degrees, 0..180)
+#   converge_stagger = 0.15                           (corner-converge per-copy timing stagger, 0..0.5)
+#   converge_seed = 42                                (optional reproducible seed)
 #
 # Optional sub-animations (repeatable, start is relative to this image):
 #   [[images.sub_animations]]
-#   type      = \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"liquid-swirl\" | \"pixel\" | \"curtain\" | \"card-wipe\" | \"burn\"
+#   type      = \"fade\" | \"slide\" | \"zoom-in\" | \"zoom-out\" | \"rotate\" | \"circular-sweep\" | \"break-away\" | \"liquid-streaks\" | \"liquid-drops\" | \"liquid-swirl\" | \"pixel\" | \"curtain\" | \"card-wipe\" | \"burn\" | \"corner-converge\"
 #   start     = 0.0        # seconds from the start of this image
 #   duration  = 0.5
 #   mode      = \"pulse\"    # pulse | in | out
@@ -1632,6 +1666,11 @@ impl UserConfig {
 #   burn_embers = 0.03     (burn only)
 #   burn_glow = 1.0        (burn only)
 #   burn_seed = 42         (optional reproducible seed)
+#   converge_scale = 0.65  (corner-converge only)
+#   converge_distance = 1.0 (corner-converge only)
+#   converge_rotation = 15 (corner-converge only)
+#   converge_stagger = 0.15 (corner-converge only)
+#   converge_seed = 42     (optional reproducible seed)
 #
 # Optional effects sections:
 #   [effects]              # applied to ALL images, after each image's effects
@@ -1939,6 +1978,22 @@ fn resolve_animation(
     if !burn_glow.is_finite() || !(0.0..=2.0).contains(&burn_glow) {
         bail!("{label}: burn_glow must be between 0 and 2");
     }
+    let converge_scale = config.and_then(|c| c.converge_scale).unwrap_or(0.65);
+    if !converge_scale.is_finite() || !(0.1..=3.0).contains(&converge_scale) {
+        bail!("{label}: converge_scale must be between 0.1 and 3");
+    }
+    let converge_distance = config.and_then(|c| c.converge_distance).unwrap_or(1.0);
+    if !converge_distance.is_finite() || !(0.0..=2.0).contains(&converge_distance) {
+        bail!("{label}: converge_distance must be between 0 and 2");
+    }
+    let converge_rotation = config.and_then(|c| c.converge_rotation).unwrap_or(15.0);
+    if !converge_rotation.is_finite() || !(0.0..=180.0).contains(&converge_rotation) {
+        bail!("{label}: converge_rotation must be between 0 and 180 degrees");
+    }
+    let converge_stagger = config.and_then(|c| c.converge_stagger).unwrap_or(0.15);
+    if !converge_stagger.is_finite() || !(0.0..=0.5).contains(&converge_stagger) {
+        bail!("{label}: converge_stagger must be between 0 and 0.5");
+    }
 
     Ok(ResolvedAnimation {
         kind,
@@ -1997,6 +2052,13 @@ fn resolve_animation(
         burn_glow,
         burn_seed: config
             .and_then(|c| c.burn_seed)
+            .unwrap_or_else(|| derived_seed(label)),
+        converge_scale,
+        converge_distance,
+        converge_rotation,
+        converge_stagger,
+        converge_seed: config
+            .and_then(|c| c.converge_seed)
             .unwrap_or_else(|| derived_seed(label)),
     })
 }
@@ -3438,6 +3500,84 @@ mod tests {
         assert_eq!(image.exit.direction, Direction::Up);
         assert_eq!(image.exit.burn_seed, 9);
         assert_eq!(image.sub_animations[0].animation.burn_char, 0.2);
+    }
+
+    #[test]
+    fn corner_converge_defaults_overrides_and_validation() {
+        let resolve = |text| {
+            let config: AnimationConfig = parse_toml(text).unwrap();
+            resolve_animation(
+                Some(&config),
+                AnimationKind::CornerConverge,
+                &app(),
+                2.0,
+                "entry",
+            )
+        };
+        let defaults = resolve("").unwrap();
+        assert_eq!(defaults.kind, AnimationKind::CornerConverge);
+        assert_eq!(defaults.converge_scale, 0.65);
+        assert_eq!(defaults.converge_distance, 1.0);
+        assert_eq!(defaults.converge_rotation, 15.0);
+        assert_eq!(defaults.converge_stagger, 0.15);
+        assert_ne!(defaults.converge_seed, 0);
+
+        let configured = resolve(
+            "converge_scale = 0.5\nconverge_distance = 1.5\nconverge_rotation = 45\n\
+             converge_stagger = 0.3\nconverge_seed = 77",
+        )
+        .unwrap();
+        assert_eq!(configured.converge_scale, 0.5);
+        assert_eq!(configured.converge_distance, 1.5);
+        assert_eq!(configured.converge_rotation, 45.0);
+        assert_eq!(configured.converge_stagger, 0.3);
+        assert_eq!(configured.converge_seed, 77);
+
+        for invalid in [
+            "converge_scale = 0.09",
+            "converge_scale = 3.1",
+            "converge_distance = -0.1",
+            "converge_distance = 2.1",
+            "converge_rotation = -1",
+            "converge_rotation = 181",
+            "converge_stagger = -0.01",
+            "converge_stagger = 0.51",
+        ] {
+            let config: AnimationConfig = parse_toml(invalid).unwrap();
+            let error = resolve_animation(
+                Some(&config),
+                AnimationKind::CornerConverge,
+                &app(),
+                2.0,
+                "entry",
+            )
+            .unwrap_err()
+            .to_string();
+            assert!(
+                error.contains("converge_"),
+                "{invalid}: expected a corner-converge option error, got {error}"
+            );
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.png"), b"x").unwrap();
+        let config: UserConfig = parse_toml(
+            "[[images]]\npath = \"a.png\"\nduration = 3.0\n\
+             [images.entry]\ntype = \"corner-converge\"\nconverge_scale = 0.5\n\
+             [images.exit]\ntype = \"corner-converge\"\nconverge_distance = 0.8\nconverge_seed = 9\n\
+             [[images.sub_animations]]\ntype = \"corner-converge\"\nstart = 0.5\nconverge_rotation = 30\n",
+        )
+        .unwrap();
+        let resolved = config
+            .resolve(&app(), dir.path().join("usrcfg.toml"))
+            .unwrap();
+        let image = &resolved.images[0];
+        assert_eq!(image.entry.kind, AnimationKind::CornerConverge);
+        assert_eq!(image.entry.converge_scale, 0.5);
+        assert_eq!(image.exit.direction, Direction::Left);
+        assert_eq!(image.exit.converge_distance, 0.8);
+        assert_eq!(image.exit.converge_seed, 9);
+        assert_eq!(image.sub_animations[0].animation.converge_rotation, 30.0);
     }
 
     #[test]

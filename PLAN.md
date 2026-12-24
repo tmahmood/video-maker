@@ -1235,6 +1235,41 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   and integration tests cover the ragged front, char band, glowing embers,
   all travel directions, endpoints and next-image backdrop reveal.
 
+### CR-048 — Corner converge transition
+
+- **Status:** done on `feature/corner-converge`.
+- **Request:** add a transition effect where multiple copies of an image come
+  from different corners and converge into a single image.
+- **Design:**
+  - New `corner-converge` animation kind usable for entries, exits and
+    sub-animations.
+  - Entry starts four copies off-screen at the four canvas corners and moves
+    them inward along their diagonals while scaling up, straightening from an
+    alternating rotation and overlapping into one exact image at completion.
+  - Exit reverses the motion: the image separates into four copies that shrink
+    and travel towards the corners, revealing the next image behind them.
+  - Options: `converge_scale` (0.1–3, default `0.65`), `converge_distance`
+    (0–2, default `1.0`), `converge_rotation` (0–180°, default `15`),
+    `converge_stagger` (0–0.5, default `0.15`) and `converge_seed`.
+  - Sub-animations support `in`, `out` and `pulse` through the shared
+    convergence state; stray or overlapping instances keep the least settled
+    state.
+  - Web UI exposes the corner-converge options; init hints, README and schema
+    are updated.
+- **Tasks:**
+  - [x] Add `corner-converge` config fields, kind, resolution, validation, docs and `init` hints.
+  - [x] Add convergence state/evaluation with entry/exit/sub-animation support.
+  - [x] Implement the four-copy converging/separating compositor and backdrop reveal.
+  - [x] Expose corner-converge options in the web UI.
+  - [x] Add unit, integration and schema tests.
+  - [x] Run fmt, clippy, tests, rustdoc, JS syntax check and final render check.
+- **Verification:** 131 unit tests, 35 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`),
+  web JS syntax check and `git diff --check` pass. A 640x360 30-fps CLI render
+  with a corner-converge entry and exit was inspected: copies enter from the
+  four corners, converge into the exact image, and separate on exit to reveal
+  the next image.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

@@ -778,6 +778,7 @@ fn render_frame_with_motion(
         || state.curtain <= 0.0
         || state.card_wipe <= 0.0
         || state.burn <= 0.0
+        || state.corner_converge <= 0.0
     {
         return;
     }
@@ -842,6 +843,8 @@ fn render_frame_with_motion(
         composite_broken(canvas, transformed, x, y, state.opacity as f32, state);
     } else if state.card_wipe < 1.0 - 1e-9 {
         composite_card_wipe(canvas, transformed, x, y, state.opacity as f32, state);
+    } else if state.corner_converge < 1.0 - 1e-9 {
+        composite_corner_converge(canvas, transformed, x, y, state.opacity as f32, state);
     } else {
         composite(canvas, transformed, x, y, state.opacity as f32, state);
     }
@@ -1203,6 +1206,108 @@ fn composite_card_wipe(
             bbox_x,
             bbox_y,
             card.alpha,
+            &AnimationState::default(),
+        );
+    }
+}
+
+/// Composite four copies of the image converging from (or separating towards)
+/// the four canvas corners for the `corner-converge` transition.
+///
+/// `state.corner_converge` runs from `0` (copies fully off-screen at the
+/// corners) to `1` (one untouched image at the centre). Each copy starts at
+/// `converge_scale`, rotates by an alternating amount and travels along the
+/// diagonal from its corner. A seeded per-copy offset lets the copies arrive
+/// slightly out of step. At `corner_converge == 1` the caller uses the normal
+/// compositor, so the settled image is pixel-identical.
+fn composite_corner_converge(
+    canvas: &mut RgbaImage,
+    image: &RgbaImage,
+    x: i64,
+    y: i64,
+    opacity: f32,
+    state: &AnimationState,
+) {
+    let convergence = state.corner_converge.clamp(0.0, 1.0);
+    let dispersion = 1.0 - convergence;
+    let opacity = opacity.clamp(0.0, 1.0);
+    if dispersion <= 0.0
+        || dispersion >= 1.0
+        || opacity <= 0.0
+        || image.width() == 0
+        || image.height() == 0
+    {
+        return;
+    }
+
+    // Composite the copies so that when all four overlap at the centre they
+    // add up to the requested opacity instead of over-darkening the settled
+    // frame when another animation (such as fade) is combined with this one.
+    let copy_alpha = if opacity >= 1.0 - f32::EPSILON {
+        1.0
+    } else {
+        (1.0 - (1.0 - f64::from(opacity)).powf(0.25)) as f32
+    };
+
+    let centre_x = x as f64 + f64::from(image.width()) / 2.0;
+    let centre_y = y as f64 + f64::from(image.height()) / 2.0;
+    let stagger = state.converge_stagger.clamp(0.0, 0.5);
+    const CORNERS: [(f64, f64, f64); 4] = [
+        (-1.0, -1.0, 1.0),
+        (1.0, -1.0, -1.0),
+        (1.0, 1.0, 1.0),
+        (-1.0, 1.0, -1.0),
+    ];
+
+    for (index, (corner_x, corner_y, rotation_sign)) in CORNERS.into_iter().enumerate() {
+        let seed = state
+            .converge_seed
+            .wrapping_add((index as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15))
+            ^ 0x243f_6a88_85a3_08d3;
+        let offset = stagger * random_fraction(seed);
+        // Copies with a larger offset settle at the centre earlier (entry) and
+        // wait there longer before departing (exit). Both endpoints are exact.
+        let local = if dispersion <= offset {
+            0.0
+        } else {
+            ((dispersion - offset) / (1.0 - offset)).clamp(0.0, 1.0)
+        };
+
+        let local_scale = 1.0 + (state.converge_scale - 1.0) * local;
+        let target_width = (f64::from(image.width()) * local_scale).round().max(1.0) as u32;
+        let target_height = (f64::from(image.height()) * local_scale).round().max(1.0) as u32;
+        let scaled: Option<RgbaImage> =
+            ((target_width, target_height) != (image.width(), image.height())).then(|| {
+                image::imageops::resize(image, target_width, target_height, FilterType::Triangle)
+            });
+        let scaled_ref = scaled.as_ref().unwrap_or(image);
+
+        let angle = rotation_sign * state.converge_rotation * local;
+        let rotated: Option<RgbaImage> = (angle.abs() > 1e-6).then(|| {
+            rotate_about_center_no_crop(
+                scaled_ref,
+                angle.to_radians() as f32,
+                Interpolation::Bilinear,
+                Border::Constant(Rgba([0, 0, 0, 0])),
+            )
+        });
+        let copy = rotated.as_ref().unwrap_or(scaled_ref);
+
+        let copy_width = f64::from(copy.width());
+        let copy_height = f64::from(copy.height());
+        let travel_x = (f64::from(canvas.width()) + copy_width) / 2.0;
+        let travel_y = (f64::from(canvas.height()) + copy_height) / 2.0;
+        let copy_centre_x = centre_x + corner_x * local * state.converge_distance * travel_x;
+        let copy_centre_y = centre_y + corner_y * local * state.converge_distance * travel_y;
+        let target_x = (copy_centre_x - copy_width / 2.0).round() as i64;
+        let target_y = (copy_centre_y - copy_height / 2.0).round() as i64;
+
+        composite(
+            canvas,
+            copy,
+            target_x,
+            target_y,
+            copy_alpha,
             &AnimationState::default(),
         );
     }

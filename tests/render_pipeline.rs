@@ -733,6 +733,157 @@ fn burn_exit_reveals_next_image_with_char_and_embers_until_the_veil_is_gone() {
 }
 
 #[test]
+fn corner_converge_copies_come_from_the_corners_and_merge_into_one_image() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 80, 60, [255, 0, 0]);
+    let path = dir.path().join("usrcfg.toml");
+    let render = |options: &str, time: f64| {
+        std::fs::write(
+            &path,
+            format!(
+                r##"
+                [output]
+                width = 80
+                height = 60
+                background = "#000000"
+                [[images]]
+                path = "a.png"
+                duration = 2.0
+                fit = "stretch"
+                [images.entry]
+                type = "corner-converge"
+                duration = 1.0
+                easing = "linear"
+                {options}
+                [images.exit]
+                type = "none"
+            "##
+            ),
+        )
+        .unwrap();
+        let config = animation_builder::UserConfig::load(&path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, time)
+            .unwrap()
+    };
+    let is_red = |frame: &RgbaImage, x: u32, y: u32| frame.get_pixel(x, y).0 == [255, 0, 0, 255];
+    let is_black = |frame: &RgbaImage, x: u32, y: u32| frame.get_pixel(x, y).0 == [0, 0, 0, 255];
+    let base = "converge_stagger = 0\nconverge_seed = 7";
+
+    assert!(render(base, 0.0)
+        .pixels()
+        .all(|pixel| pixel.0 == [0, 0, 0, 255]));
+
+    // Early on, four small copies sit in the four corners and the middle is
+    // still empty.
+    let early = render(base, 0.25);
+    for (x, y) in [(3, 3), (76, 3), (3, 56), (76, 56)] {
+        assert!(is_red(&early, x, y), "corner ({x}, {y}) should show a copy");
+    }
+    assert!(is_black(&early, 40, 30), "the centre should still be empty");
+
+    // Halfway the four copies have moved in from the corners, leaving a black
+    // cross between them.
+    let middle = render(base, 0.5);
+    for (x, y) in [(5, 5), (74, 5), (5, 54), (74, 54)] {
+        assert!(
+            is_red(&middle, x, y),
+            "corner ({x}, {y}) should show a copy"
+        );
+    }
+    for (x, y) in [(40, 30), (40, 10), (10, 30)] {
+        assert!(is_black(&middle, x, y), "gap ({x}, {y}) should be black");
+    }
+    assert_eq!(middle, render(base, 0.5));
+
+    // Later the copies overlap and cover the centre, then settle into the
+    // exact image.
+    let late = render(base, 0.65);
+    assert!(is_red(&late, 40, 30));
+    assert_eq!(
+        render(base, 1.0),
+        RgbaImage::from_pixel(80, 60, Rgba([255, 0, 0, 255]))
+    );
+    assert!(is_red(&render(base, 1.5), 40, 30));
+
+    for alternative in [
+        "converge_scale = 1.3\nconverge_stagger = 0\nconverge_seed = 7",
+        "converge_distance = 0.4\nconverge_stagger = 0\nconverge_seed = 7",
+        "converge_rotation = 45\nconverge_stagger = 0\nconverge_seed = 7",
+        "converge_stagger = 0.35\nconverge_seed = 7",
+    ] {
+        assert_ne!(
+            middle,
+            render(alternative, 0.5),
+            "option did not affect rendering: {alternative}"
+        );
+    }
+    assert_ne!(
+        render("converge_stagger = 0.35\nconverge_seed = 7", 0.45),
+        render("converge_stagger = 0.35\nconverge_seed = 8", 0.45),
+        "the stagger seed should reorder the copies"
+    );
+}
+
+#[test]
+fn corner_converge_exit_separates_copies_to_reveal_the_next_image() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 80, 60, [255, 0, 0]);
+    make_sized_image(&dir.path().join("b.png"), 80, 60, [0, 0, 255]);
+    let path = dir.path().join("usrcfg.toml");
+    std::fs::write(
+        &path,
+        r##"
+        [output]
+        width = 80
+        height = 60
+        background = "#000000"
+        [[images]]
+        path = "a.png"
+        duration = 2.0
+        fit = "stretch"
+        [images.entry]
+        type = "none"
+        [images.exit]
+        type = "corner-converge"
+        duration = 1.0
+        easing = "linear"
+        converge_stagger = 0
+        converge_seed = 5
+        [[images]]
+        path = "b.png"
+        duration = 1.0
+        fit = "stretch"
+        [images.entry]
+        type = "none"
+        [images.exit]
+        type = "none"
+        "##,
+    )
+    .unwrap();
+    let config = animation_builder::UserConfig::load(&path).unwrap();
+    let preview = |time: f64| {
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, time)
+            .unwrap()
+    };
+    let red = Rgba([255, 0, 0, 255]);
+    let blue = Rgba([0, 0, 255, 255]);
+
+    assert!(preview(1.0).pixels().all(|pixel| pixel.0 == red.0));
+    let middle = preview(1.5);
+    // The outgoing copies sit in the corners while the next image shows
+    // through the cross-shaped gap.
+    for (x, y) in [(5, 5), (74, 5), (5, 54), (74, 54)] {
+        assert_eq!(middle.get_pixel(x, y).0, red.0);
+    }
+    for (x, y) in [(40, 30), (40, 10), (10, 30)] {
+        assert_eq!(middle.get_pixel(x, y).0, blue.0);
+    }
+    assert!(preview(2.0).pixels().all(|pixel| pixel.0 == blue.0));
+}
+
+#[test]
 fn configured_wedges_change_sweep_rendering() {
     let dir = tempfile::tempdir().unwrap();
     make_image(&dir.path().join("a.png"), [255, 0, 0]);

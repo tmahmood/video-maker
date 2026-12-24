@@ -109,8 +109,9 @@ session templates, and each session gets its own directory for uploaded images,
   angle, drop size, swirl twist and seeds), the pixel options (block width and
   height), the curtain options (blur and edge softness), the card-wipe options
   (columns, rows, depth, scatter, 3D tilt and seed), the burn options
-  (raggedness, char band, ember width, glow and seed) and the shimmer options
-  (band width, blur sigma and angle);
+  (raggedness, char band, ember width, glow and seed), the corner-converge
+  options (copy scale, travel, rotation, stagger and seed) and the shimmer
+  options (band width, blur sigma and angle);
 - toggle an inline looping GIF preview at the top of any entry, exit or
   sub-animation section using the current settings, including unsaved edits;
   visible previews refresh automatically when settings change;
@@ -190,7 +191,7 @@ duration = 3.0              # seconds
 fit = "contain"             # contain | cover | stretch
 
 [images.entry]
-type = "slide"              # none | fade | slide | zoom-in | zoom-out | rotate | circular-sweep | break-away | liquid-streaks | liquid-drops | liquid-swirl | pixel | curtain | card-wipe | burn
+type = "slide"              # none | fade | slide | zoom-in | zoom-out | rotate | circular-sweep | break-away | liquid-streaks | liquid-drops | liquid-swirl | pixel | curtain | card-wipe | burn | corner-converge
 direction = "left"          # left | right | up | down (slide, curtain, card-wipe and burn)
 duration = 0.8
 easing = "ease-out-cubic"
@@ -250,7 +251,7 @@ path = "photos/02.jpg"
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `type` | `none`, `fade`, `slide`, `zoom-in`, `zoom-out`, `rotate`, `circular-sweep`, `break-away`, `liquid-streaks`, `liquid-drops`, `liquid-swirl`, `pixel`, `curtain`, `card-wipe`, `burn` | app config |
+| `type` | `none`, `fade`, `slide`, `zoom-in`, `zoom-out`, `rotate`, `circular-sweep`, `break-away`, `liquid-streaks`, `liquid-drops`, `liquid-swirl`, `pixel`, `curtain`, `card-wipe`, `burn`, `corner-converge` | app config |
 | `duration` | Animation length in seconds | app config |
 | `easing` | Easing name (see below) | app config |
 | `direction` | `left`, `right`, `up`, `down` for `slide`, `curtain`, the start side of the `card-wipe` wave and the travel direction of the `burn` front (`up` starts at the bottom and reaches the top) | `left` |
@@ -293,6 +294,11 @@ path = "photos/02.jpg"
 | `burn_embers` | Width of the glowing ember line during `burn` as a fraction of the image dimension (0.005–0.15) | `0.03` |
 | `burn_glow` | Brightness of the glowing ember line during `burn` (0–2) | `1` |
 | `burn_seed` | Seed for reproducible `burn` front shapes and ember flicker | derived from image and animation position |
+| `converge_scale` | Start scale of each corner copy for `corner-converge` (0.1–3.0) | `0.65` |
+| `converge_distance` | Copy travel as a fraction of the fully off-screen corner distance for `corner-converge` (0–2) | `1.0` |
+| `converge_rotation` | Maximum rotation of each copy for `corner-converge` in degrees (0–180) | `15` |
+| `converge_stagger` | Per-copy timing stagger for `corner-converge` as a fraction of the transition (0–0.5; `0` moves all copies together) | `0.15` |
+| `converge_seed` | Seed for reproducible `corner-converge` copy timing | derived from image and animation position |
 
 Animation behaviour:
 
@@ -352,6 +358,14 @@ Animation behaviour:
   the boundary. On exit the next image appears behind the consumed edge; once
   the fire crosses the whole image the veil is gone. On entry the same front
   reveals the image itself, and it also works as a sub-animation.
+- `corner-converge` — brings four full copies of the image in from the four
+  corners. Each copy starts scaled to `converge_scale`, rotated and positioned
+  along its corner diagonal, then grows, straightens and slides inward until all
+  four overlap as a single, pixel-exact image. `converge_distance` controls how
+  far outside the corners they begin, while `converge_stagger` and
+  `converge_seed` let the copies arrive slightly out of step. On exit the same
+  motion reverses: the single image separates into four copies that shrink and
+  leave towards the corners, revealing the next image behind them.
 - `none` — no animation. Its duration is forced to zero.
 
 For a sweep with a reproducible random pattern:
@@ -528,6 +542,26 @@ burn_seed = 42         # optional; change for another front pattern
 also be used for entries and sub-animations. `burn_seed` defaults from the
 image and animation position. Set `direction = "up"` to burn from bottom to
 top, or use `left`, `right` and `down` for the other travel directions.
+
+A corner-converge transition brings four copies of the image in from the
+corners to form one picture:
+
+```toml
+[images.entry]
+type = "corner-converge"
+duration = 1.0
+converge_scale = 0.65   # each copy starts at this scale (0.1–3)
+converge_distance = 1.0 # travel as a fraction of off-screen (0–2; 1 = from outside)
+converge_rotation = 15  # maximum copy rotation in degrees (0–180)
+converge_stagger = 0.15 # per-copy timing variation (0–0.5; 0 = in lockstep)
+converge_seed = 42      # optional; change which copies move out of step
+```
+
+On `entry` the four copies converge and merge into the exact image. On `exit`
+the image separates back into copies that leave towards the four corners,
+revealing the next image. It also works for sub-animations; `in` converges from
+the corners, `out` disperses to them and `pulse` converges and disperses within
+the window. `converge_seed` defaults from the image and animation position.
 
 Entry and exit animations are combined if they overlap. A warning is logged
 when the sum of their durations exceeds the image duration; each animation is
@@ -935,9 +969,10 @@ no temporary frame files are created.
    the exit's own timing or duration. During a crossfade, both adjacent slots
    are rendered and their canvases are blended. During a carousel transition,
    the previous, current and next images are rendered as zooming/sliding cards.
-4. Apply motion, scale/rotation/translation/opacity, animated masks
-   (circular-sweep, liquid-streaks, liquid-drops, liquid-swirl, pixel,
-   curtain, 3D card-wipe and burn) and alpha-composite the image over the next image (fitted with
+4. Apply motion, scale/rotation/translation/opacity, animated masks and
+   formations (circular-sweep, liquid-streaks, liquid-drops, liquid-swirl,
+   pixel, curtain, 3D card-wipe, burn and corner-converge) and
+   alpha-composite the image over the next image (fitted with
    `cover` and optionally blurred for a circular-sweep or curtain transition)
    while its exit animation runs, or over the configured background during
    entry and hold (and for the last image), then write the raw RGBA frame to
@@ -967,7 +1002,7 @@ cleanly otherwise.
   continuous motion is configured separately with `[motion]` / `[images.motion]`.
 - The web UI edits the common usrcfg fields. It exposes entry, exit and
   sub-animation types including the circular-sweep, break-away, liquid-streaks,
-  liquid-drops, liquid-swirl, pixel, curtain, card-wipe and burn options and all motion kinds,
-  but not raw TOML editing or the
+  liquid-drops, liquid-swirl, pixel, curtain, card-wipe, burn and
+  corner-converge options and all motion kinds, but not raw TOML editing or the
   `zoom-in`/`zoom-out` scale, `rotate` degrees and `slide` distance options;
   download the generated `usrcfg.toml` for those.

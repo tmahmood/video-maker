@@ -90,6 +90,14 @@ pub struct AnimationState {
     pub burn_glow: f64,
     pub burn_seed: u64,
     pub burn_exit: bool,
+    /// Fraction of a `corner-converge` image settled into one picture
+    /// (1 = single image in place, 0 = copies fully off-screen at the corners).
+    pub corner_converge: f64,
+    pub converge_scale: f64,
+    pub converge_distance: f64,
+    pub converge_rotation: f64,
+    pub converge_stagger: f64,
+    pub converge_seed: u64,
 }
 
 impl Default for AnimationState {
@@ -153,6 +161,12 @@ impl Default for AnimationState {
             burn_glow: 1.0,
             burn_seed: 0,
             burn_exit: false,
+            corner_converge: 1.0,
+            converge_scale: 0.65,
+            converge_distance: 1.0,
+            converge_rotation: 15.0,
+            converge_stagger: 0.15,
+            converge_seed: 0,
         }
     }
 }
@@ -218,6 +232,12 @@ impl AnimationState {
             burn_glow: self.burn_glow.clamp(0.0, 2.0),
             burn_seed: self.burn_seed,
             burn_exit: self.burn_exit,
+            corner_converge: self.corner_converge.clamp(0.0, 1.0),
+            converge_scale: self.converge_scale.clamp(0.1, 3.0),
+            converge_distance: self.converge_distance.clamp(0.0, 2.0),
+            converge_rotation: self.converge_rotation.clamp(0.0, 180.0),
+            converge_stagger: self.converge_stagger.clamp(0.0, 0.5),
+            converge_seed: self.converge_seed,
         }
     }
 }
@@ -439,6 +459,17 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
                 state.burn_exit = !entry;
             }
         }
+        AnimationKind::CornerConverge => {
+            let visible = (if entry { eased } else { 1.0 - eased }).clamp(0.0, 1.0);
+            if visible < state.corner_converge {
+                state.corner_converge = visible;
+                state.converge_scale = animation.converge_scale as f64;
+                state.converge_distance = animation.converge_distance as f64;
+                state.converge_rotation = animation.converge_rotation as f64;
+                state.converge_stagger = animation.converge_stagger as f64;
+                state.converge_seed = animation.converge_seed;
+            }
+        }
     }
 }
 
@@ -506,6 +537,11 @@ mod tests {
             burn_embers: 0.03,
             burn_glow: 1.0,
             burn_seed: 0,
+            converge_scale: 0.65,
+            converge_distance: 1.0,
+            converge_rotation: 15.0,
+            converge_stagger: 0.15,
+            converge_seed: 0,
         }
     }
 
@@ -1018,6 +1054,61 @@ mod tests {
                     (state.burn - expected).abs() < 1e-9,
                     "{mode:?} at {t}: expected {expected}, got {}",
                     state.burn
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn corner_converge_entry_exit_and_sub_animation_modes() {
+        let none = animation(AnimationKind::None, 0.0);
+        let mut converge = animation(AnimationKind::CornerConverge, 2.0);
+        converge.converge_scale = 0.5;
+        converge.converge_distance = 1.4;
+        converge.converge_rotation = 40.0;
+        converge.converge_stagger = 0.25;
+        converge.converge_seed = 23;
+
+        for (t, expected) in [(0.0, 0.0), (0.5, 0.25), (1.0, 0.5), (2.0, 1.0), (3.0, 1.0)] {
+            let state = evaluate(&converge, &none, &[], t, 4.0);
+            assert!((state.corner_converge - expected).abs() < 1e-9);
+            if t > 0.0 && t < 2.0 {
+                assert!((state.converge_scale - 0.5).abs() < 1e-6);
+                assert!((state.converge_distance - 1.4).abs() < 1e-6);
+                assert!((state.converge_rotation - 40.0).abs() < 1e-6);
+                assert!((state.converge_stagger - 0.25).abs() < 1e-6);
+                assert_eq!(state.converge_seed, 23);
+            }
+        }
+        for (t, expected) in [(0.0, 1.0), (2.0, 1.0), (2.5, 0.75), (3.0, 0.5), (4.0, 0.0)] {
+            let state = evaluate(&none, &converge, &[], t, 4.0);
+            assert!((state.corner_converge - expected).abs() < 1e-9);
+            if t > 2.0 && t < 4.0 {
+                assert_eq!(state.converge_seed, 23);
+                assert!((state.converge_scale - 0.5).abs() < 1e-6);
+            }
+        }
+
+        // Overlapping converge animations keep the least settled state.
+        let mut shorter_exit = converge.clone();
+        shorter_exit.duration = 1.0;
+        shorter_exit.converge_seed = 99;
+        let state = evaluate(&converge, &shorter_exit, &[], 1.5, 2.0);
+        assert!((state.corner_converge - 0.5).abs() < 1e-9);
+        assert_eq!(state.converge_seed, 99);
+
+        for (mode, expected) in [
+            (SubAnimationMode::In, [1.0, 0.0, 0.5, 1.0, 1.0]),
+            (SubAnimationMode::Out, [1.0, 1.0, 0.5, 0.0, 0.0]),
+            (SubAnimationMode::Pulse, [1.0, 1.0, 0.0, 1.0, 1.0]),
+        ] {
+            let sub = [sub_animation(AnimationKind::CornerConverge, 1.0, mode)];
+            for (t, expected) in [0.5, 1.0, 1.5, 2.0, 2.5].into_iter().zip(expected) {
+                let state = evaluate(&none, &none, &sub, t, 3.0);
+                assert!(
+                    (state.corner_converge - expected).abs() < 1e-9,
+                    "{mode:?} at {t}: expected {expected}, got {}",
+                    state.corner_converge
                 );
             }
         }

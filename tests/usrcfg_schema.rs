@@ -37,6 +37,7 @@ fn schema_covers_nested_config_and_animation_types() {
     assert!(kinds.contains("curtain"));
     assert!(kinds.contains("card-wipe"));
     assert!(kinds.contains("burn"));
+    assert!(kinds.contains("corner-converge"));
     for property in [
         "streak_count",
         "streak_angle",
@@ -63,6 +64,11 @@ fn schema_covers_nested_config_and_animation_types() {
         "burn_embers",
         "burn_glow",
         "burn_seed",
+        "converge_scale",
+        "converge_distance",
+        "converge_rotation",
+        "converge_stagger",
+        "converge_seed",
     ] {
         assert!(
             schema["$defs"]["AnimationConfig"]["properties"][property].is_object(),
