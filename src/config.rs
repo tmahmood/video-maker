@@ -543,13 +543,14 @@ pub struct AnimationConfig {
     /// transition (0–0.5, default: 0.15). `0` moves all four copies together.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub converge_stagger: Option<f32>,
-    /// Border width around each moving `corner-converge` copy as a fraction of
-    /// the copy's shorter side (0–0.25, default: 0.025). `0` disables the
-    /// border; it fades out as the copies settle into one image.
+    /// Border width around each moving `corner-converge` copy and the optional
+    /// center image as a fraction of its shorter side (0–0.25, default: 0.025).
+    /// `0` disables the border; it fades out as the copies settle into one
+    /// image.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub converge_border: Option<f32>,
-    /// CSS colour of the moving `corner-converge` copy borders (default:
-    /// `#ffffff`).
+    /// CSS colour of the `corner-converge` copy and center image borders
+    /// (default: `#ffffff`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub converge_border_color: Option<String>,
     /// Seed for the reproducible `corner-converge` copy stagger.
@@ -1828,8 +1829,8 @@ impl UserConfig {
 #   converge_distance = 1.0                           (corner-converge travel fraction, 0..2)
 #   converge_rotation = 15                            (corner-converge copy rotation in degrees, 0..180)
 #   converge_stagger = 0.15                           (corner-converge per-copy timing stagger, 0..0.5)
-#   converge_border = 0.025                           (corner-converge moving-copy border fraction, 0..0.25)
-#   converge_border_color = \"#ffffff\"               (corner-converge moving-copy border colour)
+#   converge_border = 0.025                           (corner-converge copy/center border fraction, 0..0.25)
+#   converge_border_color = \"#ffffff\"               (corner-converge copy/center border colour)
 #   converge_seed = 42                                (optional reproducible seed)
 #
 # Optional sub-animations (repeatable, start is relative to this image):
@@ -1863,8 +1864,8 @@ impl UserConfig {
 #   converge_distance = 1.0 (corner-converge only)
 #   converge_rotation = 15 (corner-converge only)
 #   converge_stagger = 0.15 (corner-converge only)
-#   converge_border = 0.025 (corner-converge only; 0 disables)
-#   converge_border_color = \"#ffffff\" (corner-converge only)
+#   converge_border = 0.025 (corner-converge copy/center only; 0 disables)
+#   converge_border_color = \"#ffffff\" (corner-converge copy/center only)
 #   converge_seed = 42     (optional reproducible seed)
 #
 # Optional effects sections:

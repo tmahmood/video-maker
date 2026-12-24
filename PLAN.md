@@ -1398,6 +1398,32 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   fly in behind it, the center image grows to fill the frame, and on exit it
   shrinks and fades out while the copies separate to reveal the next image.
 
+### CR-053 — Border on the corner converge center image
+
+- **Status:** done on `feature/corner-converge-center-border`.
+- **Request:** add a border to the main image too.
+- **Design:**
+  - Apply the existing `converge_border` width and `converge_border_color`
+    to the centered main image when `converge_center_image` is enabled.
+  - The center border follows the same easing as the copy borders: strongest
+    while the image is scaled down and fading out as it grows to fill the
+    frame, so the settled image stays borderless and pixel-identical.
+  - Keep the center border independent of copy stagger/rotation and document
+    that the border options cover both copies and the center image.
+- **Tasks:**
+  - [x] Share border painting between the moving copies and the center image.
+  - [x] Draw and fade the center image border during convergence and exit.
+  - [x] Update README and config docs for the shared border options.
+  - [x] Update integration coverage for the bordered center image.
+  - [x] Run fmt, clippy, tests, rustdoc, JS syntax check and render check.
+- **Verification:** 137 unit tests, 39 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`),
+  web JS syntax check and `git diff --check` pass. A 480x270 20-fps render with
+  `converge_center_image = true` and `converge_border = 0.025` was inspected:
+  the centered image carries a white border while scaled down, the border
+  fades as it grows to fill the frame, and it is borderless at the settled
+  frame and when `converge_border = 0`.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

@@ -1612,8 +1612,9 @@ fn composite_card_wipe(
 ///
 /// When `converge_center_image` is enabled, an upright centered copy is drawn
 /// in front of the moving copies. It starts at `converge_scale` and grows to
-/// fill the frame as convergence completes. On exits and `out` sub-animations
-/// it shrinks and fades out so the backdrop is fully revealed at the end.
+/// fill the frame as convergence completes, carrying the same border as the
+/// moving copies while it is scaled down. On exits and `out` sub-animations it
+/// shrinks and fades out so the backdrop is fully revealed at the end.
 fn composite_corner_converge(
     canvas: &mut RgbaImage,
     image: &RgbaImage,
@@ -1699,21 +1700,12 @@ fn composite_corner_converge(
             // border at all.
             let border_fraction = state.converge_border.clamp(0.0, 0.25) as f32;
             let border_alpha = smoothstep(0.0, 0.25, local) as f32;
-            let bordered: Option<RgbaImage> = if border_fraction > 0.0 && border_alpha > 1e-4 {
-                let mut with_border = scaled_ref.clone();
-                let border_width = ((target_width.min(target_height) as f32 * border_fraction)
-                    .round()
-                    .max(1.0)) as u32;
-                paint_border(
-                    &mut with_border,
-                    border_width,
-                    state.converge_border_color,
-                    border_alpha,
-                );
-                Some(with_border)
-            } else {
-                None
-            };
+            let bordered = with_border(
+                scaled_ref,
+                border_fraction,
+                state.converge_border_color,
+                border_alpha,
+            );
             let bordered_ref = bordered.as_ref().unwrap_or(scaled_ref);
 
             let angle = rotation_sign * state.converge_rotation * local;
@@ -1755,7 +1747,18 @@ fn composite_corner_converge(
             ((target_width, target_height) != (image.width(), image.height())).then(|| {
                 image::imageops::resize(image, target_width, target_height, FilterType::Triangle)
             });
-        let center = scaled.as_ref().unwrap_or(image);
+        let scaled_ref = scaled.as_ref().unwrap_or(image);
+        // Give the main center image the same border as the moving copies; it
+        // fades away as the image grows to fill the frame.
+        let border_fraction = state.converge_border.clamp(0.0, 0.25) as f32;
+        let border_alpha = smoothstep(0.0, 0.25, dispersion) as f32;
+        let bordered = with_border(
+            scaled_ref,
+            border_fraction,
+            state.converge_border_color,
+            border_alpha,
+        );
+        let center = bordered.as_ref().unwrap_or(scaled_ref);
         let target_x = (centre_x - f64::from(center.width()) / 2.0).round() as i64;
         let target_y = (centre_y - f64::from(center.height()) / 2.0).round() as i64;
         composite(
@@ -1767,6 +1770,25 @@ fn composite_corner_converge(
             &AnimationState::default(),
         );
     }
+}
+
+/// Return a copy of `image` with an inset border painted around it, or `None`
+/// when the border is disabled or fully transparent.
+fn with_border(
+    image: &RgbaImage,
+    border_fraction: f32,
+    color: Rgba<u8>,
+    alpha: f32,
+) -> Option<RgbaImage> {
+    if border_fraction <= 0.0 || alpha <= 1e-4 {
+        return None;
+    }
+    let mut bordered = image.clone();
+    let border_width = ((image.width().min(image.height()) as f32 * border_fraction)
+        .round()
+        .max(1.0)) as u32;
+    paint_border(&mut bordered, border_width, color, alpha);
+    Some(bordered)
 }
 
 /// Paint an inset border of `width` pixels around `image` in place, blending

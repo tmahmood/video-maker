@@ -313,8 +313,8 @@ path = "photos/02.jpg"
 | `converge_distance` | Copy travel as a fraction of the fully off-screen corner distance for `corner-converge` (0–2) | `1.0` |
 | `converge_rotation` | Maximum rotation of each copy for `corner-converge` in degrees (0–180) | `15` |
 | `converge_stagger` | Per-copy timing stagger for `corner-converge` as a fraction of the transition (0–0.5; `0` moves all copies together) | `0.15` |
-| `converge_border` | Border width around each moving `corner-converge` copy as a fraction of its shorter side (0–0.25; `0` disables) | `0.025` |
-| `converge_border_color` | CSS colour of the moving `corner-converge` copy borders | `#ffffff` |
+| `converge_border` | Border width around each moving `corner-converge` copy and the center image as a fraction of its shorter side (0–0.25; `0` disables) | `0.025` |
+| `converge_border_color` | CSS colour of the `corner-converge` copy and center image borders | `#ffffff` |
 | `converge_seed` | Seed for reproducible `corner-converge` copy timing | derived from image and animation position |
 
 Animation behaviour:
@@ -387,9 +387,10 @@ Animation behaviour:
   `converge_seed` let the copies arrive slightly out of step. With
   `converge_center_image = true`, an upright center copy starts scaled to
   `converge_scale` in front of the corner copies; the copies fly in behind it
-  and the center image grows to fill the screen as they converge. On exit the
-  same motion reverses: the single image separates into four bordered copies
-  that shrink and leave towards the corners, while the center image shrinks and
+  and the center image grows to fill the screen as they converge, carrying the
+  same border that fades away as the image reaches full size. On exit the same
+  motion reverses: the single image separates into four bordered copies that
+  shrink and leave towards the corners, while the center image shrinks and
   fades out to reveal the next image behind them.
 - `none` — no animation. Its duration is forced to zero.
 
@@ -581,8 +582,8 @@ converge_center_image = true # show a center image in front of the copies
 converge_distance = 1.0 # travel as a fraction of off-screen (0–2; 1 = from outside)
 converge_rotation = 15  # maximum copy rotation in degrees (0–180)
 converge_stagger = 0.15 # per-copy timing variation (0–0.5; 0 = in lockstep)
-converge_border = 0.025 # moving-copy border width fraction (0–0.25; 0 = off)
-converge_border_color = "#ffffff" # CSS colour of the moving-copy border
+converge_border = 0.025 # copy and center border width fraction (0–0.25; 0 = off)
+converge_border_color = "#ffffff" # CSS colour of the copy and center border
 converge_seed = 42      # optional; change which copies move out of step
 ```
 

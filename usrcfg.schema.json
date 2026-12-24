@@ -241,7 +241,7 @@
           "minimum": 0
         },
         "converge_border": {
-          "description": "Border width around each moving `corner-converge` copy as a fraction of\nthe copy's shorter side (0–0.25, default: 0.025). `0` disables the\nborder; it fades out as the copies settle into one image.",
+          "description": "Border width around each moving `corner-converge` copy and the optional\ncenter image as a fraction of its shorter side (0–0.25, default: 0.025).\n`0` disables the border; it fades out as the copies settle into one\nimage.",
           "type": [
             "number",
             "null"
@@ -249,7 +249,7 @@
           "format": "float"
         },
         "converge_border_color": {
-          "description": "CSS colour of the moving `corner-converge` copy borders (default:\n`#ffffff`).",
+          "description": "CSS colour of the `corner-converge` copy and center image borders\n(default: `#ffffff`).",
           "type": [
             "string",
             "null"
@@ -1588,7 +1588,7 @@
           "minimum": 0
         },
         "converge_border": {
-          "description": "Border width around each moving `corner-converge` copy as a fraction of\nthe copy's shorter side (0–0.25, default: 0.025). `0` disables the\nborder; it fades out as the copies settle into one image.",
+          "description": "Border width around each moving `corner-converge` copy and the optional\ncenter image as a fraction of its shorter side (0–0.25, default: 0.025).\n`0` disables the border; it fades out as the copies settle into one\nimage.",
           "type": [
             "number",
             "null"
@@ -1596,7 +1596,7 @@
           "format": "float"
         },
         "converge_border_color": {
-          "description": "CSS colour of the moving `corner-converge` copy borders (default:\n`#ffffff`).",
+          "description": "CSS colour of the `corner-converge` copy and center image borders\n(default: `#ffffff`).",
           "type": [
             "string",
             "null"

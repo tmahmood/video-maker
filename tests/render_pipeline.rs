@@ -887,32 +887,56 @@ fn corner_converge_center_image_sits_in_front_and_grows_to_fill() {
             .unwrap()
     };
     let is_red = |frame: &RgbaImage, x: u32, y: u32| frame.get_pixel(x, y).0 == [255, 0, 0, 255];
+    let is_green = |frame: &RgbaImage, x: u32, y: u32| frame.get_pixel(x, y).0 == [0, 255, 0, 255];
     let is_black = |frame: &RgbaImage, x: u32, y: u32| frame.get_pixel(x, y).0 == [0, 0, 0, 255];
     let options = "converge_scale = 0.5\nconverge_center_image = true\n\
                    converge_stagger = 0\nconverge_rotation = 0\n\
                    converge_distance = 1.0\nconverge_seed = 7\n\
                    converge_border = 0.08\nconverge_border_color = \"#00ff00\"";
 
-    // The transition starts with a scaled-down upright image at the center.
+    // The transition starts with a scaled-down upright image at the center,
+    // carrying the same green border as the moving copies.
     let start = render(options, 0.0);
     assert!(is_red(&start, 40, 30));
-    assert!(is_black(&start, 12, 30));
+    assert!(is_green(&start, 20, 30));
+    assert!(is_green(&start, 40, 15));
+    assert!(is_black(&start, 19, 30));
+    assert!(is_black(&start, 40, 14));
     assert!(is_black(&start, 12, 12));
 
-    // At halfway the center image has grown into the gap between the copies.
+    // With the border disabled the scaled center image is borderless.
+    let borderless_start = render(
+        "converge_scale = 0.5\nconverge_center_image = true\n\
+         converge_stagger = 0\nconverge_rotation = 0\n\
+         converge_distance = 1.0\nconverge_seed = 7\nconverge_border = 0",
+        0.0,
+    );
+    assert!(!borderless_start
+        .pixels()
+        .any(|pixel| pixel.0 == [0, 255, 0, 255]));
+    assert!(is_red(&borderless_start, 20, 30));
+
+    // At halfway the center image has grown into the gap between the copies
+    // and its border has moved out with its edge.
     let middle = render(options, 0.5);
-    assert!(is_red(&middle, 12, 30));
+    assert!(is_green(&middle, 10, 30));
+    assert!(is_green(&middle, 40, 8));
+    assert!(is_red(&middle, 14, 30));
     assert!(is_red(&middle, 40, 30));
-    // Copies and their green borders sit behind the center image: borders are
-    // visible outside it but never show through its interior.
-    let green_inside = (12..69)
-        .flat_map(|x| (10..51).map(move |y| (x, y)))
-        .filter(|(x, y)| middle.get_pixel(*x, *y).0 == [0, 255, 0, 255])
+    // Copies and their green borders sit behind the center image: its opaque
+    // interior hides any copy borders underneath.
+    let green_inside = (14..66)
+        .flat_map(|x| (12..49).map(move |y| (x, y)))
+        .filter(|(x, y)| is_green(&middle, *x, *y))
         .count();
     assert_eq!(green_inside, 0, "center image should be drawn on top");
+
+    // Close to settling the center border fades into the red image.
+    let fading = render(options, 0.95);
+    let border = fading.get_pixel(1, 30).0;
     assert!(
-        middle.pixels().any(|pixel| pixel.0 == [0, 255, 0, 255]),
-        "moving copies should still show their border outside the center"
+        border[0] > 200 && border[1] > 5 && border[1] < 80 && border[2] == 0,
+        "expected a fading green border on the center image, got {border:?}"
     );
 
     // The default (option off) has no center image at the start, and the
