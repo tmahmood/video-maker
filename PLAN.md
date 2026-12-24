@@ -1299,6 +1299,45 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   was inspected: moving copies have crisp white borders, the borders fade as
   the copies settle, and the final image is borderless.
 
+### CR-050 — Grid showcase global effect
+
+- **Status:** done on `feature/grid-showcase`.
+- **Request:** add a global effect where images are displayed in a grid layout
+  on a black background, each slowly zooms in to fill the whole screen, stays
+  for a set period, then the next image slides in.
+- **Design:**
+  - New optional top-level `[showcase]` section that replaces the normal image
+    timeline while enabled. Canvas is black, images are laid out in an
+    automatic grid (columns/rows derived from the image count) with a
+    configurable gap, and each grid tile uses the image's source aspect.
+  - Timeline: grid overview for `grid_duration`; for each image a slow zoom
+    from its grid cell to a cover-fitted fullscreen frame over `zoom_duration`,
+    a fullscreen hold for `stay_duration`, then a slide of the current image
+    out in `direction` while the grid (containing the next image) slides in
+    over `slide_duration`; the last image ends on its fullscreen hold.
+  - Options: `enabled`, `grid_duration` (default `1.5`), `zoom_duration`
+    (default `3.0`), `stay_duration` (default `2.0`), `slide_duration`
+    (default `0.8`), `direction` (default `left`), `easing` (default
+    `ease-in-out-cubic`) and `grid_gap` (default `0.02` as a fraction of the
+    shorter canvas side).
+  - Per-image animations, motion and `[transition]` are bypassed while the
+    showcase is active; per-image/global static effects and watermark are still
+    respected. Grid tiles contain-fit each image into its cell, while the
+    fullscreen zoom and hold cover-fit it to fill the canvas without stretching.
+- **Tasks:**
+  - [x] Add showcase config/resolved types, validation, timeline helpers, docs and `init` hints.
+  - [x] Implement grid layout, thumbnail preparation and showcase frame renderer.
+  - [x] Expose showcase controls in the web UI.
+  - [x] Update README, crate docs, schema and tests.
+  - [x] Run fmt, clippy, tests, rustdoc, JS syntax check and render check.
+- **Verification:** 137 unit tests, 37 integration tests, 3 schema tests and 1
+  doctest pass; formatting, Clippy (`-D warnings`), rustdoc (`-D warnings`),
+  web JS syntax check and `git diff --check` pass. A 640x360 12-fps render with
+  four mixed-aspect images was inspected: the grid is black with contained
+  tiles, each tile zooms to fullscreen without stretching, the hold stays
+  fullscreen, and the slide moves the current image out while the next grid
+  enters.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

@@ -48,6 +48,17 @@
       "$ref": "#/$defs/OutputConfig",
       "default": {}
     },
+    "showcase": {
+      "description": "Optional global grid showcase effect. When present and enabled, it\nreplaces the normal image timeline with a grid overview followed by a\nslow zoom-and-stay sequence on a black background.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ShowcaseConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "transition": {
       "description": "Transitions between image slots. See [`TransitionConfig`].",
       "$ref": "#/$defs/TransitionConfig"
@@ -1332,6 +1343,81 @@
           "minItems": 2
         }
       ]
+    },
+    "ShowcaseConfig": {
+      "description": "Global grid showcase settings. When the `[showcase]` section is present (and\nnot disabled with `enabled = false`) the normal image timeline is replaced\nby a grid of all images on a black background, followed by a slow zoom of\neach image to fullscreen, a hold, and a slide back to the grid before the\nnext image zooms in.",
+      "type": "object",
+      "properties": {
+        "direction": {
+          "description": "Direction the current fullscreen image slides out towards\n(`left`, `right`, `up`, `down`). Defaults to `left`; the grid enters\nfrom the opposite side.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Direction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "easing": {
+          "description": "Easing applied to the zoom and slide phases. Defaults to\n`ease-in-out-cubic`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Easing"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "enabled": {
+          "description": "Whether the showcase effect is active. A present `[showcase]` section\nenables it by default; set `false` to disable it without removing the\nsettings.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "grid_duration": {
+          "description": "Seconds the complete grid is shown before the first image zooms in.\nDefaults to `1.5`; `0` skips the grid-only introduction.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "grid_gap": {
+          "description": "Gap between grid cells and around the grid as a fraction of the shorter\ncanvas side (`0.0..=0.4`). Defaults to `0.02`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "slide_duration": {
+          "description": "Seconds the current image slides out while the grid returns for the next\nimage. Defaults to `0.8`; `0` switches instantly.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "stay_duration": {
+          "description": "Seconds each fullscreen image stays in place. Defaults to `2.0`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "zoom_duration": {
+          "description": "Seconds each image takes to zoom from its grid cell to fullscreen.\nDefaults to `3.0`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      }
     },
     "SubAnimationConfig": {
       "description": "One additional animation inside an image section, timed from that image's\nstart.",

@@ -99,6 +99,22 @@ fn schema_covers_nested_config_and_animation_types() {
     assert!(schema["$defs"]["TransitionConfig"]["properties"]["carousel_duration"].is_object());
     assert!(schema["$defs"]["TransitionConfig"]["properties"]["direction"].is_object());
     assert!(schema["$defs"]["TransitionConfig"]["properties"]["scale"].is_object());
+    assert!(schema["properties"]["showcase"].is_object());
+    for property in [
+        "enabled",
+        "grid_duration",
+        "zoom_duration",
+        "stay_duration",
+        "slide_duration",
+        "direction",
+        "easing",
+        "grid_gap",
+    ] {
+        assert!(
+            schema["$defs"]["ShowcaseConfig"]["properties"][property].is_object(),
+            "ShowcaseConfig missing {property}"
+        );
+    }
     assert!(schema["$defs"]["WatermarkConfig"]["properties"]["letter_spacing"].is_object());
     assert!(schema["$defs"]["WatermarkConfig"]["properties"]["x"].is_object());
     assert!(schema["$defs"]["WatermarkConfig"]["properties"]["y"].is_object());

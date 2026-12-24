@@ -15,7 +15,7 @@ use crate::animation::AnimationState;
 use crate::app_config::AppConfig;
 use crate::config::{
     easing_function, Direction, Fit, ResolvedConfig, ResolvedEffects, ResolvedImage,
-    ResolvedMotion, ResolvedOutput,
+    ResolvedMotion, ResolvedOutput, ResolvedShowcase, ShowcaseFrameCounts,
 };
 use crate::effects;
 use crate::ffmpeg::{self, VideoEncoder};
@@ -68,6 +68,10 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
             motion = ?image.motion,
             "image"
         );
+    }
+
+    if let Some(showcase) = config.showcase {
+        return render_showcase(config, app, showcase, started);
     }
 
     let frames_per_image = config.frames_per_image();
@@ -241,6 +245,370 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
     })
 }
 
+/// Timeline phase at a given frame of the grid showcase.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ShowcasePhase {
+    Grid,
+    Zoom { index: usize, local: u64 },
+    Stay { index: usize, local: u64 },
+    Slide { index: usize, local: u64 },
+}
+
+/// Determine the showcase phase for a frame index.
+fn showcase_phase(
+    frame_index: u64,
+    counts: ShowcaseFrameCounts,
+    image_count: usize,
+) -> ShowcasePhase {
+    if frame_index < counts.grid {
+        return ShowcasePhase::Grid;
+    }
+    let mut cursor = counts.grid;
+    for index in 0..image_count {
+        if frame_index < cursor + counts.zoom {
+            return ShowcasePhase::Zoom {
+                index,
+                local: frame_index - cursor,
+            };
+        }
+        cursor += counts.zoom;
+        if frame_index < cursor + counts.stay {
+            return ShowcasePhase::Stay {
+                index,
+                local: frame_index - cursor,
+            };
+        }
+        cursor += counts.stay;
+        if index + 1 < image_count {
+            if frame_index < cursor + counts.slide {
+                return ShowcasePhase::Slide {
+                    index,
+                    local: frame_index - cursor,
+                };
+            }
+            cursor += counts.slide;
+        }
+    }
+    ShowcasePhase::Grid
+}
+
+/// A rectangle in canvas pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct ShowcaseRect {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+impl ShowcaseRect {
+    fn lerp(self, other: Self, t: f64) -> Self {
+        let lerp = |a: f64, b: f64| a + (b - a) * t;
+        Self {
+            x: lerp(self.x, other.x),
+            y: lerp(self.y, other.y),
+            width: lerp(self.width, other.width),
+            height: lerp(self.height, other.height),
+        }
+    }
+}
+
+/// Automatic grid layout for the showcase. Columns/rows are derived from the
+/// image count, so each cell scales with the number of images; the last row is
+/// centred when it is not full.
+struct ShowcaseGrid {
+    columns: u32,
+    rows: u32,
+    cells: Vec<ShowcaseRect>,
+}
+
+impl ShowcaseGrid {
+    fn new(width: u32, height: u32, image_count: usize, gap_fraction: f32) -> Self {
+        let count = image_count.max(1);
+        let columns = (count as f64).sqrt().ceil().max(1.0) as u32;
+        let rows = count.div_ceil(columns as usize).max(1) as u32;
+        let canvas_width = f64::from(width);
+        let canvas_height = f64::from(height);
+        let requested_gap =
+            canvas_width.min(canvas_height) * f64::from(gap_fraction.clamp(0.0, 0.4));
+        let gap = requested_gap
+            .min(canvas_width / f64::from(columns + 1) * 0.45)
+            .min(canvas_height / f64::from(rows + 1) * 0.45)
+            .max(0.0);
+        let cell_width =
+            ((canvas_width - gap * f64::from(columns + 1)) / f64::from(columns)).max(1.0);
+        let cell_height = ((canvas_height - gap * f64::from(rows + 1)) / f64::from(rows)).max(1.0);
+
+        let mut cells = Vec::with_capacity(count);
+        for index in 0..count {
+            let row = (index as u32) / columns;
+            let column = (index as u32) % columns;
+            let row_count = ((count - row as usize * columns as usize) as u32).min(columns);
+            let leading = f64::from(columns - row_count) * (cell_width + gap) / 2.0;
+            cells.push(ShowcaseRect {
+                x: gap + leading + f64::from(column) * (cell_width + gap),
+                y: gap + f64::from(row) * (cell_height + gap),
+                width: cell_width,
+                height: cell_height,
+            });
+        }
+
+        Self {
+            columns,
+            rows,
+            cells,
+        }
+    }
+
+    fn cell(&self, index: usize) -> ShowcaseRect {
+        self.cells[index]
+    }
+}
+
+/// Render the grid showcase timeline to video.
+fn render_showcase(
+    config: &ResolvedConfig,
+    app: &AppConfig,
+    showcase: ResolvedShowcase,
+    started: Instant,
+) -> Result<RenderReport> {
+    let counts = showcase.frame_counts(config.output.fps, config.images.len());
+    let total_frames = counts.total;
+    let mut encoder = VideoEncoder::start(&config.output, &app.ffmpeg)?;
+    let watermark = config.watermark.as_ref().map(Watermark::load).transpose()?;
+
+    let grid = ShowcaseGrid::new(
+        config.output.width,
+        config.output.height,
+        config.images.len(),
+        showcase.grid_gap,
+    );
+    let black = Rgba([0, 0, 0, 255]);
+    let mut grid_canvas = RgbaImage::from_pixel(config.output.width, config.output.height, black);
+    let mut tile_rects = Vec::with_capacity(config.images.len());
+    for (index, image) in config.images.iter().enumerate() {
+        let cell = grid.cell(index);
+        let cell_width = cell.width.round().max(1.0) as u32;
+        let cell_height = cell.height.round().max(1.0) as u32;
+        let thumbnail =
+            prepare_showcase_thumbnail(image, cell_width, cell_height, &config.global_effects)
+                .with_context(|| {
+                    format!(
+                        "failed to prepare showcase thumbnail for {}",
+                        image.path.display()
+                    )
+                })?;
+        let x = (cell.x + (cell.width - f64::from(thumbnail.width())) / 2.0).round();
+        let y = (cell.y + (cell.height - f64::from(thumbnail.height())) / 2.0).round();
+        composite(
+            &mut grid_canvas,
+            &thumbnail,
+            x as i64,
+            y as i64,
+            1.0,
+            &AnimationState::default(),
+        );
+        tile_rects.push(ShowcaseRect {
+            x,
+            y,
+            width: f64::from(thumbnail.width()),
+            height: f64::from(thumbnail.height()),
+        });
+    }
+
+    tracing::info!(
+        columns = grid.columns,
+        rows = grid.rows,
+        grid_frames = counts.grid,
+        zoom_frames = counts.zoom,
+        stay_frames = counts.stay,
+        slide_frames = counts.slide,
+        total_frames,
+        "grid showcase geometry"
+    );
+
+    let mut canvas = RgbaImage::from_pixel(config.output.width, config.output.height, black);
+    let mut prepared_images: Vec<(usize, PreparedImage)> = Vec::with_capacity(2);
+    let mut rendered_frames = 0u64;
+    let mut next_progress = 5u64;
+    let render_started = Instant::now();
+    let fullscreen = ShowcaseRect {
+        x: 0.0,
+        y: 0.0,
+        width: f64::from(config.output.width),
+        height: f64::from(config.output.height),
+    };
+
+    for frame_index in 0..total_frames {
+        match showcase_phase(frame_index, counts, config.images.len()) {
+            ShowcasePhase::Grid => {
+                canvas.as_mut().copy_from_slice(grid_canvas.as_raw());
+            }
+            ShowcasePhase::Zoom { index, local } => {
+                ensure_prepared(config, &mut prepared_images, index)?;
+                let backdrop = &prepared_at(&prepared_images, index).backdrop;
+                let progress = if counts.zoom <= 1 {
+                    1.0
+                } else {
+                    (local + 1) as f64 / counts.zoom as f64
+                };
+                let eased = easing_function(showcase.easing)(progress.clamp(0.0, 1.0) as f32)
+                    .clamp(0.0, 1.0) as f64;
+                // Blend in the cover-fitted backdrop during the first few percent
+                // of the zoom so a tile whose aspect differs from the canvas
+                // changes crop smoothly instead of popping.
+                let fade = (progress / 0.08).clamp(0.0, 1.0);
+                let opacity = (fade * fade * (3.0 - 2.0 * fade)) as f32;
+                canvas.as_mut().copy_from_slice(grid_canvas.as_raw());
+                composite_showcase_zoom(
+                    &mut canvas,
+                    backdrop,
+                    tile_rects[index],
+                    fullscreen,
+                    eased,
+                    opacity,
+                );
+            }
+            ShowcasePhase::Stay { index, .. } => {
+                ensure_prepared(config, &mut prepared_images, index)?;
+                let backdrop = &prepared_at(&prepared_images, index).backdrop;
+                canvas.pixels_mut().for_each(|pixel| *pixel = black);
+                composite(&mut canvas, backdrop, 0, 0, 1.0, &AnimationState::default());
+            }
+            ShowcasePhase::Slide { index, local } => {
+                ensure_prepared(config, &mut prepared_images, index)?;
+                let backdrop = &prepared_at(&prepared_images, index).backdrop;
+                let progress = if counts.slide <= 1 {
+                    1.0
+                } else {
+                    (local + 1) as f64 / counts.slide as f64
+                };
+                let eased = easing_function(showcase.easing)(progress.clamp(0.0, 1.0) as f32)
+                    .clamp(0.0, 1.0) as f64;
+                let (dir_x, dir_y) = match showcase.direction {
+                    Direction::Left => (-1.0, 0.0),
+                    Direction::Right => (1.0, 0.0),
+                    Direction::Up => (0.0, -1.0),
+                    Direction::Down => (0.0, 1.0),
+                };
+                let width = f64::from(config.output.width);
+                let height = f64::from(config.output.height);
+                let current_x = (dir_x * eased * width).round() as i64;
+                let current_y = (dir_y * eased * height).round() as i64;
+                let grid_x = (-dir_x * (1.0 - eased) * width).round() as i64;
+                let grid_y = (-dir_y * (1.0 - eased) * height).round() as i64;
+                canvas.pixels_mut().for_each(|pixel| *pixel = black);
+                composite(
+                    &mut canvas,
+                    &grid_canvas,
+                    grid_x,
+                    grid_y,
+                    1.0,
+                    &AnimationState::default(),
+                );
+                composite(
+                    &mut canvas,
+                    backdrop,
+                    current_x,
+                    current_y,
+                    1.0,
+                    &AnimationState::default(),
+                );
+            }
+        }
+
+        if let Some(watermark) = &watermark {
+            watermark.draw(&mut canvas);
+        }
+
+        encoder
+            .write_frame(&canvas)
+            .with_context(|| format!("failed to encode frame {rendered_frames}"))?;
+
+        rendered_frames += 1;
+        let percent = rendered_frames * 100 / total_frames;
+        if percent >= next_progress {
+            tracing::info!(frame = rendered_frames, total_frames, percent, "rendering");
+            next_progress = (percent / 5 + 1) * 5;
+        }
+    }
+
+    tracing::info!(
+        frames = rendered_frames,
+        elapsed_ms = render_started.elapsed().as_millis() as u64,
+        "frames rendered"
+    );
+
+    encoder.finish()?;
+
+    let file_size_bytes = std::fs::metadata(&config.output.path)
+        .map(|metadata| metadata.len())
+        .unwrap_or(0);
+    let duration = Duration::from_secs_f64(rendered_frames as f64 / config.output.fps as f64);
+    let (encoded_width, encoded_height) = encoded_dimensions(&config.output);
+
+    tracing::info!(
+        output = %config.output.path.display(),
+        frames = rendered_frames,
+        file_size_bytes,
+        elapsed_ms = started.elapsed().as_millis() as u64,
+        "render complete"
+    );
+
+    Ok(RenderReport {
+        output_path: config.output.path.clone(),
+        width: encoded_width,
+        height: encoded_height,
+        fps: config.output.fps,
+        image_count: config.images.len(),
+        frames: rendered_frames,
+        duration,
+        file_size_bytes,
+        elapsed: started.elapsed(),
+    })
+}
+
+/// Composite one frame of an image zooming from its grid tile to fullscreen.
+///
+/// The cover-fitted backdrop is scaled uniformly to cover the interpolated
+/// rectangle and then cropped to it, so the image never stretches as the tile
+/// aspect transitions to the canvas aspect.
+fn composite_showcase_zoom(
+    canvas: &mut RgbaImage,
+    backdrop: &RgbaImage,
+    start: ShowcaseRect,
+    end: ShowcaseRect,
+    progress: f64,
+    opacity: f32,
+) {
+    if opacity <= 0.0 || backdrop.width() == 0 || backdrop.height() == 0 {
+        return;
+    }
+    let rect = start.lerp(end, progress);
+    let width = rect.width.round().max(1.0) as u32;
+    let height = rect.height.round().max(1.0) as u32;
+    let x = rect.x.round() as i64;
+    let y = rect.y.round() as i64;
+    if width == backdrop.width() && height == backdrop.height() {
+        composite(canvas, backdrop, x, y, opacity, &AnimationState::default());
+        return;
+    }
+    let scale = (f64::from(width) / f64::from(backdrop.width()))
+        .max(f64::from(height) / f64::from(backdrop.height()));
+    let scaled_width = (f64::from(backdrop.width()) * scale).ceil().max(1.0) as u32;
+    let scaled_height = (f64::from(backdrop.height()) * scale).ceil().max(1.0) as u32;
+    let scaled =
+        image::imageops::resize(backdrop, scaled_width, scaled_height, FilterType::Triangle);
+    let crop_x = scaled_width.saturating_sub(width) / 2;
+    let crop_y = scaled_height.saturating_sub(height) / 2;
+    if crop_x == 0 && crop_y == 0 && scaled_width == width && scaled_height == height {
+        composite(canvas, &scaled, x, y, opacity, &AnimationState::default());
+        return;
+    }
+    let cropped = image::imageops::crop_imm(&scaled, crop_x, crop_y, width, height).to_image();
+    composite(canvas, &cropped, x, y, opacity, &AnimationState::default());
+}
+
 /// Actual encoded dimensions. H.264/VP9 need even dimensions, so the odd
 /// canvas is rounded down to even, matching the ffmpeg scale filter.
 fn encoded_dimensions(output: &ResolvedOutput) -> (u32, u32) {
@@ -280,12 +648,8 @@ pub fn prepare_image(
     Ok(prepare_image_variants(image, output, global_effects)?.foreground)
 }
 
-/// Prepare the configured view and the cover-fit backdrop from one decode.
-fn prepare_image_variants(
-    image: &ResolvedImage,
-    output: &ResolvedOutput,
-    global_effects: &ResolvedEffects,
-) -> Result<PreparedImage> {
+/// Decode an image file into an RGBA buffer.
+fn decode_image(image: &ResolvedImage) -> Result<RgbaImage> {
     let reader = image::ImageReader::open(&image.path)
         .with_context(|| format!("failed to open image {}", image.path.display()))?
         .with_guessed_format()
@@ -300,11 +664,36 @@ fn prepare_image_variants(
         height = source.height(),
         "image loaded"
     );
+    Ok(source)
+}
+
+/// Prepare the configured view and the cover-fit backdrop from one decode.
+fn prepare_image_variants(
+    image: &ResolvedImage,
+    output: &ResolvedOutput,
+    global_effects: &ResolvedEffects,
+) -> Result<PreparedImage> {
+    let source = decode_image(image)?;
 
     Ok(PreparedImage {
         foreground: fit_and_apply(&source, image.fit, image, output, global_effects),
         backdrop: fit_and_apply(&source, Fit::Cover, image, output, global_effects),
     })
+}
+
+/// Build a grid thumbnail for the showcase effect: contain-fit the source
+/// image into one grid cell and apply its static effects.
+fn prepare_showcase_thumbnail(
+    image: &ResolvedImage,
+    width: u32,
+    height: u32,
+    global_effects: &ResolvedEffects,
+) -> Result<RgbaImage> {
+    let source = decode_image(image)?;
+    let mut thumbnail = fit_image(&source, Fit::Contain, width, height);
+    effects::apply(&mut thumbnail, &image.effects);
+    effects::apply(&mut thumbnail, global_effects);
+    Ok(thumbnail)
 }
 
 fn fit_and_apply(
@@ -2822,6 +3211,148 @@ mod tests {
         render_frame_with_backdrop(&mut canvas, &base, &visible, &output, Some(&backdrop));
         assert_eq!(canvas.get_pixel(0, 0).0, [0, 255, 0, 255]);
         assert_eq!(canvas.get_pixel(5, 5).0, [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn showcase_grid_sizes_cells_from_image_count_and_centres_last_row() {
+        let four = ShowcaseGrid::new(200, 200, 4, 0.0);
+        assert_eq!((four.columns, four.rows), (2, 2));
+        assert_eq!(
+            four.cell(0),
+            ShowcaseRect {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 100.0
+            }
+        );
+        assert_eq!(four.cell(3).x, 100.0);
+        assert_eq!(four.cell(3).y, 100.0);
+
+        let two = ShowcaseGrid::new(200, 200, 2, 0.0);
+        assert_eq!((two.columns, two.rows), (2, 1));
+        assert_eq!(two.cell(0).width, 100.0);
+        assert_eq!(two.cell(0).height, 200.0);
+
+        let three = ShowcaseGrid::new(200, 200, 3, 0.0);
+        assert_eq!((three.columns, three.rows), (2, 2));
+        assert_eq!(three.cell(2).x, 50.0);
+        assert_eq!(three.cell(2).y, 100.0);
+
+        let gapped = ShowcaseGrid::new(200, 100, 4, 0.1);
+        assert_eq!((gapped.columns, gapped.rows), (2, 2));
+        for cell in &gapped.cells {
+            assert!(cell.x >= 0.0 && cell.y >= 0.0);
+            assert!(cell.x + cell.width <= 200.0);
+            assert!(cell.y + cell.height <= 100.0);
+        }
+        assert!(gapped.cell(0).width < 100.0);
+    }
+
+    #[test]
+    fn showcase_phase_walks_grid_zoom_stay_and_slide() {
+        let counts = ShowcaseFrameCounts {
+            grid: 5,
+            zoom: 10,
+            stay: 5,
+            slide: 3,
+            total: 56,
+        };
+        assert_eq!(showcase_phase(0, counts, 3), ShowcasePhase::Grid);
+        assert_eq!(showcase_phase(4, counts, 3), ShowcasePhase::Grid);
+        assert_eq!(
+            showcase_phase(5, counts, 3),
+            ShowcasePhase::Zoom { index: 0, local: 0 }
+        );
+        assert_eq!(
+            showcase_phase(14, counts, 3),
+            ShowcasePhase::Zoom { index: 0, local: 9 }
+        );
+        assert_eq!(
+            showcase_phase(15, counts, 3),
+            ShowcasePhase::Stay { index: 0, local: 0 }
+        );
+        assert_eq!(
+            showcase_phase(20, counts, 3),
+            ShowcasePhase::Slide { index: 0, local: 0 }
+        );
+        assert_eq!(
+            showcase_phase(23, counts, 3),
+            ShowcasePhase::Zoom { index: 1, local: 0 }
+        );
+        // The last image stays fullscreen and has no slide-out phase.
+        assert_eq!(
+            showcase_phase(55, counts, 3),
+            ShowcasePhase::Stay { index: 2, local: 4 }
+        );
+    }
+
+    #[test]
+    fn showcase_zoom_fills_the_canvas_at_completion() {
+        let backdrop = image(80, 60, Rgba([255, 0, 0, 255]));
+        let start = ShowcaseRect {
+            x: 20.0,
+            y: 15.0,
+            width: 20.0,
+            height: 15.0,
+        };
+        let end = ShowcaseRect {
+            x: 0.0,
+            y: 0.0,
+            width: 80.0,
+            height: 60.0,
+        };
+        let mut canvas = image(80, 60, Rgba([0, 0, 255, 255]));
+        composite_showcase_zoom(&mut canvas, &backdrop, start, end, 1.0, 1.0);
+        assert!(canvas
+            .pixels()
+            .all(|pixel| *pixel == Rgba([255, 0, 0, 255])));
+
+        let mut canvas = image(80, 60, Rgba([0, 0, 255, 255]));
+        composite_showcase_zoom(&mut canvas, &backdrop, start, end, 0.0, 1.0);
+        assert_eq!(canvas.get_pixel(0, 0).0, [0, 0, 255, 255]);
+        assert_eq!(canvas.get_pixel(30, 20).0, [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn showcase_zoom_preserves_aspect_ratio_and_stays_inside_its_tile() {
+        // A 2:1 backdrop zooming into a narrow portrait tile must be cropped
+        // rather than squashed, and must not spill outside the target rect.
+        let backdrop = RgbaImage::from_fn(80, 40, |x, _| {
+            if x < 20 {
+                Rgba([255, 0, 0, 255])
+            } else if x < 60 {
+                Rgba([0, 255, 0, 255])
+            } else {
+                Rgba([0, 0, 255, 255])
+            }
+        });
+        let start = ShowcaseRect {
+            x: 30.0,
+            y: 20.0,
+            width: 20.0,
+            height: 20.0,
+        };
+        let end = ShowcaseRect {
+            x: 0.0,
+            y: 0.0,
+            width: 80.0,
+            height: 40.0,
+        };
+        let mut canvas = image(80, 40, Rgba([0, 0, 0, 255]));
+        composite_showcase_zoom(&mut canvas, &backdrop, start, end, 0.0, 1.0);
+        // Cover-scaling the 2:1 backdrop to the square tile crops one quarter
+        // from each side, leaving only the centre green band in the tile.
+        for (x, y) in [(32, 22), (40, 30), (47, 37)] {
+            assert_eq!(canvas.get_pixel(x, y).0, [0, 255, 0, 255]);
+        }
+        assert_eq!(canvas.get_pixel(50, 30).0, [0, 0, 0, 255]);
+        assert_eq!(canvas.get_pixel(29, 30).0, [0, 0, 0, 255]);
+        assert_eq!(canvas.get_pixel(40, 19).0, [0, 0, 0, 255]);
+
+        let mut canvas = image(80, 40, Rgba([0, 0, 0, 255]));
+        composite_showcase_zoom(&mut canvas, &backdrop, start, end, 1.0, 0.0);
+        assert!(canvas.pixels().all(|pixel| *pixel == Rgba([0, 0, 0, 255])));
     }
 
     #[test]

@@ -48,9 +48,10 @@ pub use app_config::AppConfig;
 pub use config::{
     AnimationConfig, AnimationKind, CarouselConfig, CrossfadeConfig, Direction, Easing,
     EffectsConfig, Fit, ImageConfig, InitOptions, InitReport, MotionConfig, MotionKind,
-    OutputConfig, ResolvedAnimation, ResolvedConfig, ResolvedMotion, ResolvedSubAnimation,
-    ResolvedTransition, ResolvedWatermark, RippleCount, SubAnimationConfig, SubAnimationMode,
-    TransitionConfig, UserConfig, WatermarkConfig, WatermarkPosition,
+    OutputConfig, ResolvedAnimation, ResolvedConfig, ResolvedMotion, ResolvedShowcase,
+    ResolvedSubAnimation, ResolvedTransition, ResolvedWatermark, RippleCount, ShowcaseConfig,
+    ShowcaseFrameCounts, SubAnimationConfig, SubAnimationMode, TransitionConfig, UserConfig,
+    WatermarkConfig, WatermarkPosition,
 };
 pub use render::{render_preview_frame, save_preview_png, RenderReport};
 pub use web::{serve as serve_web, WebOptions};

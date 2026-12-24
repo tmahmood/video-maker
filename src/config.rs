@@ -100,6 +100,11 @@ pub struct UserConfig {
     /// Optional text watermark drawn on every frame.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watermark: Option<WatermarkConfig>,
+    /// Optional global grid showcase effect. When present and enabled, it
+    /// replaces the normal image timeline with a grid overview followed by a
+    /// slow zoom-and-stay sequence on a black background.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub showcase: Option<ShowcaseConfig>,
     #[serde(default)]
     pub images: Vec<ImageConfig>,
 }
@@ -156,6 +161,48 @@ impl TransitionConfig {
             && self.scale.is_none()
             && self.easing.is_none()
     }
+}
+
+/// Global grid showcase settings. When the `[showcase]` section is present (and
+/// not disabled with `enabled = false`) the normal image timeline is replaced
+/// by a grid of all images on a black background, followed by a slow zoom of
+/// each image to fullscreen, a hold, and a slide back to the grid before the
+/// next image zooms in.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+pub struct ShowcaseConfig {
+    /// Whether the showcase effect is active. A present `[showcase]` section
+    /// enables it by default; set `false` to disable it without removing the
+    /// settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    /// Seconds the complete grid is shown before the first image zooms in.
+    /// Defaults to `1.5`; `0` skips the grid-only introduction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_duration: Option<f64>,
+    /// Seconds each image takes to zoom from its grid cell to fullscreen.
+    /// Defaults to `3.0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zoom_duration: Option<f64>,
+    /// Seconds each fullscreen image stays in place. Defaults to `2.0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stay_duration: Option<f64>,
+    /// Seconds the current image slides out while the grid returns for the next
+    /// image. Defaults to `0.8`; `0` switches instantly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slide_duration: Option<f64>,
+    /// Direction the current fullscreen image slides out towards
+    /// (`left`, `right`, `up`, `down`). Defaults to `left`; the grid enters
+    /// from the opposite side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<Direction>,
+    /// Easing applied to the zoom and slide phases. Defaults to
+    /// `ease-in-out-cubic`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub easing: Option<Easing>,
+    /// Gap between grid cells and around the grid as a fraction of the shorter
+    /// canvas side (`0.0..=0.4`). Defaults to `0.02`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_gap: Option<f32>,
 }
 
 /// A text watermark drawn over every video frame.
@@ -859,6 +906,61 @@ pub struct ResolvedTransition {
     pub carousel_easing: Easing,
 }
 
+/// Fully resolved global grid showcase settings.
+#[derive(Debug, Clone, Copy)]
+pub struct ResolvedShowcase {
+    /// Seconds the complete grid is shown before the first zoom.
+    pub grid_duration: f64,
+    /// Seconds each image takes to zoom from its grid cell to fullscreen.
+    pub zoom_duration: f64,
+    /// Seconds each fullscreen image stays in place.
+    pub stay_duration: f64,
+    /// Seconds the slide transition to the next image takes.
+    pub slide_duration: f64,
+    /// Direction the current fullscreen image slides out towards.
+    pub direction: Direction,
+    /// Easing applied to zoom and slide phases.
+    pub easing: Easing,
+    /// Grid gap as a fraction of the shorter canvas side.
+    pub grid_gap: f32,
+}
+
+/// Frame counts for the phases of the grid showcase timeline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShowcaseFrameCounts {
+    /// Frames showing only the grid introduction.
+    pub grid: u64,
+    /// Frames for each image's zoom from its grid cell to fullscreen.
+    pub zoom: u64,
+    /// Frames each fullscreen image stays in place.
+    pub stay: u64,
+    /// Frames for each slide transition between images.
+    pub slide: u64,
+    /// Total frames in the showcase timeline.
+    pub total: u64,
+}
+
+impl ResolvedShowcase {
+    /// Frame counts for a showcase with `image_count` images at `fps`.
+    pub fn frame_counts(&self, fps: u32, image_count: usize) -> ShowcaseFrameCounts {
+        let scale = fps as f64;
+        let grid = (self.grid_duration * scale).round().max(0.0) as u64;
+        let zoom = ((self.zoom_duration * scale).round() as u64).max(1);
+        let stay = (self.stay_duration * scale).round().max(0.0) as u64;
+        let slide = (self.slide_duration * scale).round().max(0.0) as u64;
+        let images = image_count as u64;
+        let slides = images.saturating_sub(1);
+        let total = grid + images * (zoom + stay) + slides * slide;
+        ShowcaseFrameCounts {
+            grid,
+            zoom,
+            stay,
+            slide,
+            total,
+        }
+    }
+}
+
 /// Fully resolved text watermark.
 #[derive(Debug, Clone)]
 pub struct ResolvedWatermark {
@@ -1093,6 +1195,9 @@ pub struct ResolvedConfig {
     pub global_motion: ResolvedMotion,
     /// Optional text watermark drawn on every frame.
     pub watermark: Option<ResolvedWatermark>,
+    /// Optional global grid showcase effect. When set it replaces the normal
+    /// image timeline.
+    pub showcase: Option<ResolvedShowcase>,
     pub images: Vec<ResolvedImage>,
 }
 
@@ -1100,6 +1205,13 @@ impl ResolvedConfig {
     /// Duration of the encoded video, including frame rounding and overlaps.
     pub fn total_duration_seconds(&self) -> f64 {
         self.total_frames() as f64 / self.output.fps as f64
+    }
+
+    /// Frame counts for the grid showcase timeline, or `None` when the normal
+    /// image timeline is active.
+    pub fn showcase_frames(&self) -> Option<ShowcaseFrameCounts> {
+        self.showcase
+            .map(|showcase| showcase.frame_counts(self.output.fps, self.images.len()))
     }
 
     /// Number of frames rendered for each image. Rounding is done per image so
@@ -1141,6 +1253,9 @@ impl ResolvedConfig {
 
     /// Total number of encoded frames after accounting for transition overlap.
     pub fn total_frames(&self) -> u64 {
+        if let Some(frames) = self.showcase_frames() {
+            return frames.total;
+        }
         let frames = self.frames_per_image();
         let overlaps = self.transition_overlap_frames();
         let mut total = 0u64;
@@ -1345,6 +1460,54 @@ impl UserConfig {
             bail!("transition.scale must be between 0.1 and 0.95 (got {carousel_scale})");
         }
 
+        let showcase = match self.showcase.as_ref() {
+            None => None,
+            Some(config) if config.enabled == Some(false) => None,
+            Some(config) => {
+                let grid_duration = config.grid_duration.unwrap_or(1.5);
+                if !grid_duration.is_finite() || grid_duration < 0.0 {
+                    bail!("showcase.grid_duration must be zero or a positive number of seconds");
+                }
+                let zoom_duration = config.zoom_duration.unwrap_or(3.0);
+                if !zoom_duration.is_finite() || zoom_duration <= 0.0 {
+                    bail!("showcase.zoom_duration must be a positive number of seconds");
+                }
+                let stay_duration = config.stay_duration.unwrap_or(2.0);
+                if !stay_duration.is_finite() || stay_duration < 0.0 {
+                    bail!("showcase.stay_duration must be zero or a positive number of seconds");
+                }
+                let slide_duration = config.slide_duration.unwrap_or(0.8);
+                if !slide_duration.is_finite() || slide_duration < 0.0 {
+                    bail!("showcase.slide_duration must be zero or a positive number of seconds");
+                }
+                let direction = config.direction.unwrap_or(Direction::Left);
+                let easing = config.easing.unwrap_or(Easing::EaseInOutCubic);
+                let grid_gap = config.grid_gap.unwrap_or(0.02);
+                if !grid_gap.is_finite() || !(0.0..=0.4).contains(&grid_gap) {
+                    bail!("showcase.grid_gap must be between 0.0 and 0.4 (got {grid_gap})");
+                }
+                tracing::info!(
+                    grid_duration,
+                    zoom_duration,
+                    stay_duration,
+                    slide_duration,
+                    direction = ?direction,
+                    easing = ?easing,
+                    grid_gap,
+                    "grid showcase enabled"
+                );
+                Some(ResolvedShowcase {
+                    grid_duration,
+                    zoom_duration,
+                    stay_duration,
+                    slide_duration,
+                    direction,
+                    easing,
+                    grid_gap,
+                })
+            }
+        };
+
         let mut images = Vec::with_capacity(self.images.len());
         for (index, image) in self.images.iter().enumerate() {
             let label = format!("image #{} ({})", index + 1, image.path.display());
@@ -1468,6 +1631,7 @@ impl UserConfig {
             global_effects,
             global_motion,
             watermark,
+            showcase,
             images,
         })
     }
@@ -1585,6 +1749,7 @@ impl UserConfig {
             transition: TransitionConfig::default(),
             motion: None,
             watermark: None,
+            showcase: None,
             images,
         };
 
@@ -1731,6 +1896,17 @@ impl UserConfig {
 #   direction = \"left\"      # carousel slide direction: left | right | up | down
 #   scale = 0.65            # carousel zoom-out scale (0.1..0.95)
 #   easing    = \"linear\"    # any easing name
+#
+# Optional global grid showcase effect (replaces the normal image timeline):
+#   [showcase]
+#   enabled = true          # optional; a present section is enabled by default
+#   grid_duration = 1.5     # seconds the initial grid is shown
+#   zoom_duration = 3.0     # seconds each image zooms from its grid cell to fullscreen
+#   stay_duration = 2.0     # seconds each fullscreen image stays in place
+#   slide_duration = 0.8    # seconds the slide to the next image takes
+#   direction = \"left\"      # slide-out direction: left | right | up | down
+#   easing = \"ease-in-out-cubic\" # zoom and slide easing
+#   grid_gap = 0.02         # gap fraction of the shorter canvas side (0..0.4)
 #
 # Optional text watermark drawn on every frame:
 #   [watermark]
@@ -3688,6 +3864,111 @@ mod tests {
         assert_eq!(image.entry.sweep_blur, 4.0);
         assert_eq!(image.exit.sweep_blur, 20.0);
         assert_eq!(image.sub_animations[0].animation.sweep_blur, 9.0);
+    }
+
+    #[test]
+    fn showcase_defaults_overrides_and_timeline() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["a.png", "b.png", "c.png"] {
+            std::fs::write(dir.path().join(name), b"x").unwrap();
+        }
+        let path = dir.path().join("usrcfg.toml");
+        let images = "[[images]]\npath = 'a.png'\n\
+                      [[images]]\npath = 'b.png'\n\
+                      [[images]]\npath = 'c.png'\n";
+
+        let config: UserConfig =
+            parse_toml(&format!("[output]\nfps = 10\n[showcase]\n{images}")).unwrap();
+        let resolved = config.resolve(&app(), &path).unwrap();
+        let showcase = resolved.showcase.unwrap();
+        assert_eq!(showcase.grid_duration, 1.5);
+        assert_eq!(showcase.zoom_duration, 3.0);
+        assert_eq!(showcase.stay_duration, 2.0);
+        assert_eq!(showcase.slide_duration, 0.8);
+        assert_eq!(showcase.direction, Direction::Left);
+        assert_eq!(showcase.easing, Easing::EaseInOutCubic);
+        assert_eq!(showcase.grid_gap, 0.02);
+        let counts = resolved.showcase_frames().unwrap();
+        assert_eq!(
+            counts,
+            ShowcaseFrameCounts {
+                grid: 15,
+                zoom: 30,
+                stay: 20,
+                slide: 8,
+                total: 15 + 3 * (30 + 20) + 2 * 8,
+            }
+        );
+        assert_eq!(resolved.total_frames(), counts.total);
+        assert_eq!(
+            resolved.total_duration_seconds(),
+            counts.total as f64 / 10.0
+        );
+
+        let config: UserConfig = parse_toml(&format!(
+            "[output]\nfps = 10\n[showcase]\n\
+             grid_duration = 0.5\nzoom_duration = 1.0\nstay_duration = 0.5\n\
+             slide_duration = 0.25\ndirection = 'right'\neasing = 'linear'\n\
+             grid_gap = 0.05\n{images}"
+        ))
+        .unwrap();
+        let resolved = config.resolve(&app(), &path).unwrap();
+        let showcase = resolved.showcase.unwrap();
+        assert_eq!(showcase.grid_duration, 0.5);
+        assert_eq!(showcase.zoom_duration, 1.0);
+        assert_eq!(showcase.stay_duration, 0.5);
+        assert_eq!(showcase.slide_duration, 0.25);
+        assert_eq!(showcase.direction, Direction::Right);
+        assert_eq!(showcase.easing, Easing::Linear);
+        assert_eq!(showcase.grid_gap, 0.05);
+        assert_eq!(
+            resolved.showcase_frames().unwrap(),
+            ShowcaseFrameCounts {
+                grid: 5,
+                zoom: 10,
+                stay: 5,
+                slide: 3,
+                total: 56,
+            }
+        );
+
+        let disabled: UserConfig =
+            parse_toml(&format!("[showcase]\nenabled = false\n{images}")).unwrap();
+        let resolved = disabled.resolve(&app(), &path).unwrap();
+        assert!(resolved.showcase.is_none());
+        assert!(resolved.showcase_frames().is_none());
+        assert_eq!(resolved.total_frames(), 3 * 3 * 30);
+    }
+
+    #[test]
+    fn showcase_rejects_invalid_values() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.png"), b"x").unwrap();
+        let path = dir.path().join("usrcfg.toml");
+        let resolve = |extra: &str| {
+            let config: UserConfig = parse_toml(&format!(
+                "[showcase]\n{extra}\n[[images]]\npath = 'a.png'\n"
+            ))
+            .unwrap();
+            config.resolve(&app(), &path)
+        };
+        for extra in [
+            "grid_duration = -0.1",
+            "grid_duration = nan",
+            "zoom_duration = 0",
+            "zoom_duration = -1",
+            "zoom_duration = inf",
+            "stay_duration = -1",
+            "slide_duration = -1",
+            "grid_gap = -0.01",
+            "grid_gap = 0.41",
+        ] {
+            let error = resolve(extra).unwrap_err().to_string();
+            assert!(
+                error.contains("showcase."),
+                "{extra}: expected showcase validation error, got {error}"
+            );
+        }
     }
 
     #[test]

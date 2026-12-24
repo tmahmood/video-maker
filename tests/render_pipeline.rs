@@ -1,9 +1,12 @@
 //! End-to-end tests for the render pipeline and the CLI's init command.
 
+use std::fs::File;
+use std::io::BufReader;
 use std::process::Command;
 
 use animation_builder::{AppConfig, Engine};
-use image::{Rgba, RgbaImage};
+use image::codecs::gif::GifDecoder;
+use image::{AnimationDecoder, Rgba, RgbaImage};
 
 fn ffmpeg_available() -> bool {
     Command::new("ffmpeg")
@@ -2476,6 +2479,93 @@ fn ripple_motion_radiates_from_the_configured_centre() {
         0.5,
     );
     assert_eq!(coordinates, centered);
+}
+
+#[test]
+fn grid_showcase_renders_grid_zoom_stay_and_slide_timeline() {
+    if !ffmpeg_available() {
+        eprintln!("skipping render test: ffmpeg not available");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 80, 60, [255, 0, 0]);
+    make_sized_image(&dir.path().join("b.png"), 80, 60, [0, 255, 0]);
+    make_sized_image(&dir.path().join("c.png"), 80, 60, [0, 0, 255]);
+    let usrcfg = r##"
+        [output]
+        path = "out.gif"
+        width = 80
+        height = 60
+        fps = 10
+        background = "#ffffff"
+
+        [showcase]
+        grid_duration = 0.2
+        zoom_duration = 0.4
+        stay_duration = 0.2
+        slide_duration = 0.2
+        direction = "left"
+        easing = "linear"
+        grid_gap = 0.0
+
+        [[images]]
+        path = "a.png"
+        [[images]]
+        path = "b.png"
+        [[images]]
+        path = "c.png"
+    "##;
+    let path = dir.path().join("usrcfg.toml");
+    std::fs::write(&path, usrcfg).unwrap();
+    let report = Engine::with_defaults().render_file(&path).unwrap();
+    assert_eq!(report.frames, 24);
+    assert_eq!(report.image_count, 3);
+
+    let decoder = GifDecoder::new(BufReader::new(
+        File::open(dir.path().join("out.gif")).unwrap(),
+    ))
+    .unwrap();
+    let frames: Vec<RgbaImage> = decoder
+        .into_frames()
+        .collect_frames()
+        .unwrap()
+        .into_iter()
+        .map(|frame| frame.into_buffer())
+        .collect();
+    assert_eq!(frames.len(), 24);
+    let black = Rgba([0, 0, 0, 255]);
+
+    // Frame 0 is the complete grid on a black background, overriding the white
+    // output background. Three images form a 2x2 grid with the last row centred.
+    let grid = &frames[0];
+    assert!(is_dominant(grid.get_pixel(5, 5), 0));
+    assert!(is_dominant(grid.get_pixel(45, 5), 1));
+    assert!(is_dominant(grid.get_pixel(30, 45), 2));
+    assert_eq!(grid.get_pixel(5, 45).0, black.0);
+    assert_eq!(grid.get_pixel(70, 45).0, black.0);
+
+    // Zoom local 0 is a quarter of the way; local 3 reaches fullscreen red and
+    // the following two stay frames remain red.
+    assert_ne!(frames[2].get_pixel(70, 50).0, [255, 0, 0, 255]);
+    for frame in &frames[5..8] {
+        assert!(is_dominant(frame.get_pixel(40, 30), 0));
+    }
+
+    // Slide from image 0 to the grid: after half the slide the red current
+    // image has moved left and the grid enters from the right.
+    let slide = &frames[8];
+    assert!(is_dominant(slide.get_pixel(20, 30), 0));
+    assert_eq!(slide.get_pixel(50, 45).0, black.0);
+    assert!(is_dominant(slide.get_pixel(70, 45), 2));
+
+    // Image 1 zooms to fullscreen green, holds, then slides to the grid; image
+    // 2 zooms to fullscreen blue and the video ends on its fullscreen hold.
+    for frame in &frames[13..16] {
+        assert!(is_dominant(frame.get_pixel(40, 30), 1));
+    }
+    for frame in &frames[21..24] {
+        assert!(is_dominant(frame.get_pixel(40, 30), 2));
+    }
 }
 
 #[test]

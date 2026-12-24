@@ -1135,6 +1135,9 @@ fn isolate_preview_config(
     let Some(target) = config.images.get(image_index).cloned() else {
         bail!("image index is out of range");
     };
+    // Animation previews show one entry/exit/sub-animation in isolation, so
+    // the global showcase timeline must not replace the previewed slot.
+    config.showcase = None;
     config.images = vec![target];
     let image = &mut config.images[0];
 
@@ -1434,6 +1437,7 @@ fn default_config() -> UserConfig {
         transition: TransitionConfig::default(),
         motion: None,
         watermark: None,
+        showcase: None,
         images: Vec::new(),
     }
 }

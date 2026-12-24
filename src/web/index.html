@@ -261,6 +261,40 @@
     </div>
 
     <div class="card">
+      <h2>Grid showcase</h2>
+      <p class="muted" style="margin-top:0">A global effect that shows every image in an automatic grid on a black background, then slowly zooms each image to fullscreen, holds it, and slides to the next. While enabled it replaces the normal image timeline (per-image durations, animations, motion and transitions).</p>
+      <div class="grid">
+        <label class="field">Grid showcase
+          <select id="showcase-enabled">
+            <option value="off">Off</option>
+            <option value="on">On</option>
+          </select>
+        </label>
+        <label class="field">Grid duration (s)
+          <input id="showcase-grid-duration" type="number" min="0" step="0.1" placeholder="1.5">
+        </label>
+        <label class="field">Zoom duration (s)
+          <input id="showcase-zoom-duration" type="number" min="0.1" step="0.1" placeholder="3.0">
+        </label>
+        <label class="field">Stay duration (s)
+          <input id="showcase-stay-duration" type="number" min="0" step="0.1" placeholder="2.0">
+        </label>
+        <label class="field">Slide duration (s)
+          <input id="showcase-slide-duration" type="number" min="0" step="0.1" placeholder="0.8">
+        </label>
+        <label class="field">Slide direction
+          <select id="showcase-direction"></select>
+        </label>
+        <label class="field">Grid gap
+          <input id="showcase-gap" type="number" min="0" max="0.4" step="0.01" placeholder="0.02">
+        </label>
+        <label class="field">Showcase easing
+          <select id="showcase-easing"></select>
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
       <h2>Watermark</h2>
       <div class="grid">
         <label class="field">Text
@@ -1089,6 +1123,7 @@ function renderEditor() {
   $('#session-template-hint').hidden = editingTemplate || !session.template_pending_image;
   renderTemplateImage();
   renderTransition();
+  renderShowcase();
   renderWatermark();
   renderGlobalEffects();
   renderGlobalMotion();
@@ -1191,6 +1226,85 @@ function renderTransition() {
   easingSelect.onchange = () => {
     config.transition ||= {};
     bindNullable(config.transition, 'easing', easingSelect.value || null);
+  };
+}
+
+function renderShowcase() {
+  const showcase = config.showcase;
+  const enabled = Boolean(showcase) && showcase.enabled !== false;
+  const enabledSelect = $('#showcase-enabled');
+  enabledSelect.value = enabled ? 'on' : 'off';
+  const gridDurationInput = $('#showcase-grid-duration');
+  const zoomDurationInput = $('#showcase-zoom-duration');
+  const stayDurationInput = $('#showcase-stay-duration');
+  const slideDurationInput = $('#showcase-slide-duration');
+  const directionSelect = $('#showcase-direction');
+  const gapInput = $('#showcase-gap');
+  const easingSelect = $('#showcase-easing');
+
+  gridDurationInput.value = showcase?.grid_duration ?? '';
+  zoomDurationInput.value = showcase?.zoom_duration ?? '';
+  stayDurationInput.value = showcase?.stay_duration ?? '';
+  slideDurationInput.value = showcase?.slide_duration ?? '';
+  gapInput.value = showcase?.grid_gap ?? '';
+
+  directionSelect.replaceChildren();
+  for (const option of [{ value: '', label: 'Default (left)' }, ...DIRECTIONS]) {
+    const item = document.createElement('option');
+    item.value = typeof option === 'string' ? option : option.value;
+    item.textContent = typeof option === 'string' ? pretty(option) : option.label;
+    if ((showcase?.direction ?? '') === item.value) item.selected = true;
+    directionSelect.append(item);
+  }
+  easingSelect.replaceChildren();
+  for (const option of [{ value: '', label: 'Default (ease-in-out-cubic)' }, ...EASINGS]) {
+    const item = document.createElement('option');
+    item.value = typeof option === 'string' ? option : option.value;
+    item.textContent = typeof option === 'string' ? pretty(option) : option.label;
+    if ((showcase?.easing ?? '') === item.value) item.selected = true;
+    easingSelect.append(item);
+  }
+
+  for (const control of [gridDurationInput, zoomDurationInput, stayDurationInput, slideDurationInput, gapInput, directionSelect, easingSelect]) {
+    control.disabled = !enabled;
+  }
+
+  const ensure = () => {
+    config.showcase ||= {};
+    config.showcase.enabled = true;
+  };
+  enabledSelect.onchange = () => {
+    config.showcase ||= {};
+    config.showcase.enabled = enabledSelect.value === 'on';
+    renderShowcase();
+  };
+  gridDurationInput.oninput = () => {
+    ensure();
+    bindNullable(config.showcase, 'grid_duration', gridDurationInput.value === '' ? null : Number(gridDurationInput.value));
+  };
+  zoomDurationInput.oninput = () => {
+    ensure();
+    bindNullable(config.showcase, 'zoom_duration', zoomDurationInput.value === '' ? null : Number(zoomDurationInput.value));
+  };
+  stayDurationInput.oninput = () => {
+    ensure();
+    bindNullable(config.showcase, 'stay_duration', stayDurationInput.value === '' ? null : Number(stayDurationInput.value));
+  };
+  slideDurationInput.oninput = () => {
+    ensure();
+    bindNullable(config.showcase, 'slide_duration', slideDurationInput.value === '' ? null : Number(slideDurationInput.value));
+  };
+  gapInput.oninput = () => {
+    ensure();
+    bindNullable(config.showcase, 'grid_gap', gapInput.value === '' ? null : Number(gapInput.value));
+  };
+  directionSelect.onchange = () => {
+    ensure();
+    bindNullable(config.showcase, 'direction', directionSelect.value || null);
+  };
+  easingSelect.onchange = () => {
+    ensure();
+    bindNullable(config.showcase, 'easing', easingSelect.value || null);
   };
 }
 

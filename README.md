@@ -98,7 +98,7 @@ session templates, and each session gets its own directory for uploaded images,
 - upload images and reorder or remove them; the first uploaded image sets the
   video size (later images keep it, and you can still edit it);
 - edit output size, FPS, background and container, crossfade, carousel
-  transition, global motion and global effects;
+  transition, grid showcase, global motion and global effects;
 - add an optional text watermark with position, size, letter spacing, colour,
   opacity, margin, and an embedded or uploaded font;
 - edit per-image duration, fit, entry/exit animations, continuous motion,
@@ -164,6 +164,18 @@ vignette = 0.1
 crossfade = true
 # carousel = true
 # direction = "left"
+
+# Optional global grid showcase effect. Replaces the normal image timeline:
+# all images are shown in an automatic grid on black, then each image slowly
+# zooms to fullscreen, stays, and slides away as the grid returns for the next.
+# [showcase]
+# grid_duration = 1.5      # seconds the initial grid is shown
+# zoom_duration = 3.0      # seconds each image zooms to fullscreen
+# stay_duration = 2.0      # seconds each fullscreen image stays
+# slide_duration = 0.8     # seconds the slide to the next image takes
+# direction = "left"       # left | right | up | down
+# easing = "ease-in-out-cubic"
+# grid_gap = 0.02          # gap fraction of the shorter canvas side
 
 # Optional continuous motion applied while every image is displayed. It is
 # not an entry/exit animation. A per-image [images.motion] overrides it.
@@ -693,6 +705,60 @@ the exit. The exit animation keeps its configured start time and full duration.
 A `contain`-fitted image moves and distorts inside its letterboxed area; motion
 does not fill the letterbox.
 
+### `[showcase]` — global grid showcase
+
+The optional top-level `[showcase]` section replaces the normal image timeline
+with a global grid showcase effect. It works on a black background regardless
+of `[output].background`:
+
+```toml
+[showcase]
+enabled = true             # optional; a present section is enabled by default
+grid_duration = 1.5        # seconds the initial grid is shown
+zoom_duration = 3.0        # seconds each image zooms from its grid cell
+stay_duration = 2.0        # seconds each fullscreen image stays
+slide_duration = 0.8       # seconds the slide to the next image takes
+direction = "left"         # left | right | up | down
+easing = "ease-in-out-cubic"
+grid_gap = 0.02            # gap fraction of the shorter canvas side (0..0.4)
+```
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `enabled` | Active when `true`; a present `[showcase]` section is enabled unless set to `false` | `true` |
+| `grid_duration` | Seconds the complete grid is shown before the first image zooms in (`0` skips the grid-only intro) | `1.5` |
+| `zoom_duration` | Seconds each image takes to zoom from its grid cell to fullscreen | `3.0` |
+| `stay_duration` | Seconds each fullscreen image stays in place | `2.0` |
+| `slide_duration` | Seconds the current image takes to slide out while the grid returns for the next image (`0` switches instantly) | `0.8` |
+| `direction` | Direction the fullscreen image slides out towards (`left`, `right`, `up` or `down`); the grid enters from the opposite side | `left` |
+| `easing` | Easing applied to the zoom and slide phases | `ease-in-out-cubic` |
+| `grid_gap` | Gap between grid cells and around the grid as a fraction of the shorter canvas side (`0.0..=0.4`) | `0.02` |
+
+Timeline when enabled:
+
+1. All images are laid out in an automatic grid on black for `grid_duration`.
+   Columns and rows are derived from the image count (`ceil(sqrt(count))`
+   columns), so cell size depends on how many images there are. The last,
+   partially filled row is centred, and every tile uses the image's source
+   aspect ratio contain-fitted inside its cell.
+2. For each image in order, its grid tile slowly zooms to fill the whole screen
+   over `zoom_duration` while the grid stays visible behind and around it. The
+   fullscreen frame is cover-fitted so it fills the canvas, and the tile grows
+   with the configured `easing`.
+3. The fullscreen image stays in place for `stay_duration`.
+4. If another image follows, the fullscreen image slides out towards `direction`
+   while the grid slides in from the opposite side over `slide_duration`. The
+   next image's grid tile is then ready to zoom in. The final image ends on its
+   fullscreen hold.
+
+Static effects (`[effects]` and `[images.effects]`) are applied to both the grid
+thumbnails and the fullscreen image, and `[watermark]` is still drawn on every
+frame. While the showcase is active it bypasses per-image `duration`,
+`entry`/`exit`/`sub_animations`, continuous `[motion]` and `[transition]`
+settings. The total video is
+`grid_duration + n * (zoom_duration + stay_duration) + (n - 1) * slide_duration`
+with each phase rounded to frames automatically.
+
 ### `[transition]` — crossfade and carousel between slots
 
 Transitions overlap the end of one image slot with the start of the next.
@@ -975,6 +1041,8 @@ no temporary frame files are created.
    the exit's own timing or duration. During a crossfade, both adjacent slots
    are rendered and their canvases are blended. During a carousel transition,
    the previous, current and next images are rendered as zooming/sliding cards.
+   When `[showcase]` is enabled, the frame timeline instead follows the grid
+   overview, zoom, stay and slide phases described above on a black canvas.
 4. Apply motion, scale/rotation/translation/opacity, animated masks and
    formations (circular-sweep, liquid-streaks, liquid-drops, liquid-swirl,
    pixel, curtain, 3D card-wipe, burn and corner-converge) and
