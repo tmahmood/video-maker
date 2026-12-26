@@ -1554,6 +1554,66 @@ fn is_dominant(pixel: &Rgba<u8>, channel: usize) -> bool {
 }
 
 #[test]
+fn disable_crossfade_render_cuts_only_the_outgoing_boundary() {
+    if !ffmpeg_available() {
+        eprintln!("skipping render test: ffmpeg not available");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 80, 60, [255, 0, 0]);
+    make_sized_image(&dir.path().join("b.png"), 80, 60, [0, 255, 0]);
+    make_sized_image(&dir.path().join("c.png"), 80, 60, [0, 0, 255]);
+    let path = dir.path().join("usrcfg.toml");
+    std::fs::write(
+        &path,
+        r#"
+        [output]
+        path = "out.mp4"
+        width = 80
+        height = 60
+        fps = 10
+        [transition]
+        crossfade = 0.4
+        [[images]]
+        path = "a.png"
+        duration = 1.0
+        disable_crossfade = true
+        [images.entry]
+        type = "none"
+        [images.exit]
+        type = "none"
+        [[images]]
+        path = "b.png"
+        duration = 1.0
+        [images.entry]
+        type = "none"
+        [images.exit]
+        type = "none"
+        [[images]]
+        path = "c.png"
+        duration = 1.0
+        [images.entry]
+        type = "none"
+        [images.exit]
+        type = "none"
+    "#,
+    )
+    .unwrap();
+    let report = Engine::with_defaults().render_file(&path).unwrap();
+    assert_eq!(report.frames, 26);
+    let frames = decode_video_frames(&dir.path().join("out.mp4"), 80, 60);
+    assert_eq!(frames.len(), 26);
+    assert!(is_dominant(frames[9].get_pixel(40, 30), 0));
+    assert!(is_dominant(frames[10].get_pixel(40, 30), 1));
+    let blend = frames[17].get_pixel(40, 30).0;
+    assert!(
+        blend[1] > 40 && blend[2] > 40,
+        "expected green/blue blend: {blend:?}"
+    );
+    assert!(is_dominant(frames[20].get_pixel(40, 30), 2));
+}
+
+#[test]
 fn carousel_transition_shows_neighbors_and_slides_in_the_set_direction() {
     if !ffmpeg_available() {
         eprintln!("skipping render test: ffmpeg not available");

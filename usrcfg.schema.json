@@ -973,6 +973,13 @@
             "$ref": "#/$defs/SubAnimationConfig"
           }
         },
+        "disable_crossfade": {
+          "description": "Cut directly from this image to the next image instead of crossfading\nthat boundary (default: false). Other boundaries keep their crossfade;\nignored on the last image and for carousel transitions.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "duration": {
           "description": "How long the image is visible, in seconds.",
           "type": [

@@ -1472,6 +1472,7 @@ fn new_image_config(path: PathBuf, app: &AppConfig) -> ImageConfig {
         path,
         duration: Some(app.defaults.duration),
         fit: Some(app.defaults.fit),
+        disable_crossfade: None,
         entry: Some(animation(app.defaults.entry)),
         exit: Some(animation(app.defaults.exit)),
         sub_animations: Vec::new(),

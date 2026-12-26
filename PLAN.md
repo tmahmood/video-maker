@@ -1449,6 +1449,30 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   visibly smaller than before and grows to fill the frame as the copies
   converge behind it.
 
+### CR-055 — Per-image disable-crossfade option
+
+- **Status:** done on `feature/image-disable-crossfade` (uncommitted).
+- **Request:** add an option to disable crossfade between next transition in
+  image config.
+- **Design:**
+  - Add optional boolean `disable_crossfade` to `[[images]]` (default `false`).
+    When true on an image, the boundary from that image to the next image is a
+    hard cut with zero crossfade frames while other boundaries keep their
+    configured crossfade.
+  - The flag applies to the outgoing image boundary (ignored on the last image)
+    and only affects crossfade, not carousel transitions. Expose a checkbox in
+    the web UI and update init hints, README, schema and tests.
+- **Tasks:**
+  - [x] Add `disable_crossfade` image config field and resolved flag.
+  - [x] Zero the crossfade frame count for disabled outgoing boundaries.
+  - [x] Expose the option in the web UI and update README/init hints/schema.
+  - [x] Add config and render integration coverage.
+  - [x] Run fmt, clippy, tests, rustdoc, JS syntax check and render check.
+- **Verification:** 185 unit and integration tests and 1 doctest pass; fmt,
+  Clippy (`-D warnings`), rustdoc (`-D warnings`), JavaScript syntax and
+  `git diff --check` pass. An ffmpeg render verifies a hard cut at the selected
+  boundary and a blended transition at the next boundary.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

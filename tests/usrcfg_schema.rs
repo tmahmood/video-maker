@@ -1,6 +1,25 @@
 use animation_builder::UserConfig;
 
 #[test]
+fn disable_crossfade_schema_is_optional_boolean() {
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../usrcfg.schema.json")).unwrap();
+    let image = &schema["$defs"]["ImageConfig"];
+    let property = &image["properties"]["disable_crossfade"];
+    assert!(property.is_object(), "missing disable_crossfade schema");
+    assert!(property["type"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|t| t == "boolean"));
+    assert!(!image["required"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|v| v == "disable_crossfade"));
+}
+
+#[test]
 fn committed_schema_matches_config_types() {
     let schema = schemars::generate::SchemaSettings::draft2020_12()
         .with(|settings| settings.contract = schemars::generate::Contract::Deserialize)

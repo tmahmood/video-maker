@@ -202,6 +202,7 @@ margin = 24
 path = "photos/01.jpg"
 duration = 3.0              # seconds
 fit = "contain"             # contain | cover | stretch
+# disable_crossfade = true  # hard cut from this image to the next
 
 [images.entry]
 type = "slide"              # none | fade | slide | zoom-in | zoom-out | rotate | circular-sweep | break-away | liquid-streaks | liquid-drops | liquid-swirl | pixel | curtain | card-wipe | burn | corner-converge
@@ -256,6 +257,7 @@ path = "photos/02.jpg"
 | `path` | Image path | required |
 | `duration` | Visible time in seconds | app config |
 | `fit` | `contain`, `cover` or `stretch` | app config |
+| `disable_crossfade` | Cut to the next image instead of crossfading; ignored on the last image and for carousel transitions | `false` |
 | `entry`, `exit`, `motion`, `effects`, `sub_animations` | Optional tables described below | app defaults (motion inherits `[motion]`) |
 
 ### Animation sections
@@ -806,6 +808,9 @@ easing = "ease-in-out-cubic"
 - Omitted `crossfade` and `carousel` inherit `defaults.crossfade` and
   `defaults.carousel` (both off by default).
 - `crossfade = 0.6` or `carousel = 0.6` sets an explicit duration.
+- Set `disable_crossfade = true` on an image to cut at its outgoing boundary;
+  other boundaries are unaffected. It has no effect on the last image or on
+  carousel transitions.
 - A transition is a true overlap: total video length is the sum of the image
   durations minus each transition. Two 3s images with a 0.5s crossfade produce
   5.5s of video.

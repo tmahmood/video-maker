@@ -305,6 +305,11 @@ pub struct ImageConfig {
     pub duration: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fit: Option<Fit>,
+    /// Cut directly from this image to the next image instead of crossfading
+    /// that boundary (default: false). Other boundaries keep their crossfade;
+    /// ignored on the last image and for carousel transitions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disable_crossfade: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<AnimationConfig>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1163,6 +1168,8 @@ pub struct ResolvedImage {
     pub path: PathBuf,
     pub duration: f64,
     pub fit: Fit,
+    /// Cut directly from this image to the next image instead of crossfading.
+    pub disable_crossfade: bool,
     pub entry: ResolvedAnimation,
     pub exit: ResolvedAnimation,
     /// Extra animations timed relative to this image's start.
@@ -1574,11 +1581,13 @@ impl UserConfig {
                 None => global_motion,
             };
             let fit = image.fit.unwrap_or(app.defaults.fit);
+            let disable_crossfade = image.disable_crossfade.unwrap_or(false);
 
             tracing::debug!(
                 image = %path.display(),
                 duration,
                 fit = ?fit,
+                disable_crossfade,
                 entry = ?entry.kind,
                 entry_duration = entry.duration,
                 exit = ?exit.kind,
@@ -1593,6 +1602,7 @@ impl UserConfig {
                 path,
                 duration,
                 fit,
+                disable_crossfade,
                 entry,
                 exit,
                 sub_animations,
@@ -1610,7 +1620,7 @@ impl UserConfig {
                 "crossfade enabled"
             );
         }
-        let carousel_frames = transition_frame_counts(&images, fps, carousel, "carousel");
+        let carousel_frames = transition_frame_counts(&images, fps, carousel, "carousel", |_| true);
         if carousel > 0.0 {
             tracing::info!(
                 carousel_seconds = carousel,
@@ -1745,6 +1755,7 @@ impl UserConfig {
                 path: relative,
                 duration: Some(duration),
                 fit: Some(app.defaults.fit),
+                disable_crossfade: None,
                 entry: build_animation(app.defaults.entry),
                 exit: build_animation(app.defaults.exit),
                 sub_animations: Vec::new(),
@@ -1781,6 +1792,7 @@ impl UserConfig {
 # Each [[images]] section supports:
 #   duration = seconds
 #   fit      = \"contain\" | \"cover\" | \"stretch\"
+#   disable_crossfade = false  (cut directly to the next image instead of crossfading)
 #
 # Optional animation sections (one per image):
 #   [images.entry] / [images.exit]
@@ -1971,20 +1983,23 @@ impl UserConfig {
 }
 
 /// Convert the requested crossfade duration into a number of overlapping frames
-/// per boundary.
+/// per boundary, honouring per-image `disable_crossfade` cut boundaries.
 fn crossfade_frame_counts(images: &[ResolvedImage], fps: u32, crossfade: f64) -> Vec<u64> {
-    transition_frame_counts(images, fps, crossfade, "crossfade")
+    transition_frame_counts(images, fps, crossfade, "crossfade", |index| {
+        !images[index].disable_crossfade
+    })
 }
 
 /// Convert a transition duration into a number of overlapping frames per
-/// boundary. The overlap is capped at half of the shorter adjacent slot so that
-/// two transitions can never touch and at most two images are blended in any
-/// frame.
+/// boundary. Boundaries rejected by `enabled` get zero overlap. The overlap is
+/// capped at half of the shorter adjacent slot so that two transitions can
+/// never touch and at most two images are blended in any frame.
 fn transition_frame_counts(
     images: &[ResolvedImage],
     fps: u32,
     seconds: f64,
     label: &str,
+    enabled: impl Fn(usize) -> bool,
 ) -> Vec<u64> {
     let count = images.len().saturating_sub(1);
     if seconds <= 0.0 || count == 0 {
@@ -2000,7 +2015,11 @@ fn transition_frame_counts(
     let mut clamped = 0usize;
     let counts: Vec<u64> = frames
         .windows(2)
-        .map(|pair| {
+        .enumerate()
+        .map(|(index, pair)| {
+            if !enabled(index) {
+                return 0;
+            }
             let limit = pair[0].min(pair[1]) / 2;
             if requested > limit {
                 clamped += 1;
