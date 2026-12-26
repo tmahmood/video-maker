@@ -1613,6 +1613,36 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   previews for entry, exit and motion, and rejected a negative motion start with
   a 400 validation error.
 
+### CR-061 — Slider controls instead of numeric inputs
+
+- **Status:** done on `feature/slider-controls`.
+- **Request:** replace numeric input fields in the web UI with sliders.
+- **Design:**
+  - Add a reusable slider control (`range` input plus value readout and
+    reset-to-default button) and route `numberControl`, `integerControl` and
+    all static numeric fields (output, transition, showcase, watermark) through
+    it. Optional/unset fields display their placeholder/default and reset back
+    to an omitted config value; required values clamp or keep a valid default.
+  - Widen slider bounds automatically when an existing config value falls
+    outside the default range, and derive timeline timing bounds from the
+    selected image's duration.
+  - Replace the ripple count/range text field with paired integer sliders and
+    keep all preview refresh, validation and timeline re-render behavior.
+- **Tasks:**
+  - [x] Add slider CSS, helper, reset behavior and focus preservation across
+    timeline rerenders.
+  - [x] Convert static settings and dynamic effect/motion/effects/node-graph,
+    timeline and ripple count numeric fields to sliders.
+  - [x] Update README and add regression coverage.
+  - [x] Run fmt, Clippy, tests, rustdoc, JS syntax, slider harness, diff check
+    and web smoke test; then merge to `main`.
+- **Verification:** 146 unit tests, 3 disable-crossfade tests, 1 node-graph
+  parity test, 41 render-pipeline tests, 4 schema tests and 1 doctest pass;
+  fmt, Clippy (`-D warnings`), rustdoc (`-D warnings`), JavaScript syntax,
+  slider helper harness and `git diff --check` pass. A served-UI HTTP smoke
+  test confirmed the page serves the slider markup with no number inputs and
+  the sessions/templates APIs return 200.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
