@@ -266,7 +266,7 @@ path = "photos/02.jpg"
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `type` | `none`, `fade`, `slide`, `zoom-in`, `zoom-out`, `rotate`, `circular-sweep`, `break-away`, `liquid-streaks`, `liquid-drops`, `liquid-swirl`, `pixel`, `curtain`, `card-wipe`, `burn`, `corner-converge` | app config |
+| `type` | `none`, `fade`, `slide`, `zoom-in`, `zoom-out`, `rotate`, `circular-sweep`, `break-away`, `liquid-streaks`, `liquid-drops`, `liquid-swirl`, `pixel`, `curtain`, `card-wipe`, `burn`, `corner-converge`, `node-graph` | app config |
 | `duration` | Animation length in seconds | app config |
 | `easing` | Easing name (see below) | app config |
 | `direction` | `left`, `right`, `up`, `down` for `slide`, `curtain`, the start side of the `card-wipe` wave and the travel direction of the `burn` front (`up` starts at the bottom and reaches the top) | `left` |
@@ -397,6 +397,77 @@ Animation behaviour:
   shrink and leave towards the corners, while the center image shrinks and
   fades out to reveal the next image behind them.
 - `none` — no animation. Its duration is forced to zero.
+- `node-graph` — evaluates a node graph from the animation's `node_graph`
+  (alias `graph`) section to produce the animation state. Graphs can reproduce
+  every built-in effect and compose new transitions from scalar and state
+  nodes; see [Node graphs](#node-graphs).
+
+### Node graphs
+
+`type = "node-graph"` gives full control over an entry, exit or sub-animation
+through a small directed node graph. Each node has a unique `id` and a `type`;
+`output` names the state-producing node whose result is applied to the image.
+The config format is:
+
+```toml
+[images.entry]
+type = "node-graph"
+duration = 1.2
+node_graph = { output = "result", nodes = [
+  { id = "t", type = "reveal" },
+  { id = "slide", type = "slide", direction = "left", inputs = { reveal = "t" } },
+  { id = "fade", type = "fade", inputs = { reveal = "t" } },
+  { id = "result", type = "merge", sources = ["slide", "fade"] },
+] }
+```
+
+`graph = { ... }` is accepted as an alias for `node_graph`, and the equivalent
+`[images.entry.node_graph]` table syntax also works. Nodes may be listed in any
+order: input references are resolved topologically, and unknown IDs, duplicate
+IDs, missing ports, type mismatches and cycles are rejected with an error
+naming the offending node. Nodes not reachable from `output` are allowed and
+still validated.
+
+Scalar nodes produce a number and state nodes produce an animation state:
+
+| Node type | Output | Description |
+| --- | --- | --- |
+| `reveal` | scalar | Oriented visibility after easing: `0` at the hidden end and `1` at the settled end, for entries, exits and sub-animations alike |
+| `progress` | scalar | Raw linear window progress from `0` to `1` |
+| `constant` | scalar | Fixed value from `value` (must be finite) |
+| `ease` | scalar | Applies `easing` to the scalar `input` port (default `ease-in-out-cubic`) |
+| `math` | scalar | Computes `op` over scalar ports: binary `a`/`b` (`add`, `subtract`, `multiply`, `divide`, `min`, `max`, `power`), unary `a` (`abs`, `sin`, `cos`, `tan`, `sqrt`, `floor`, `ceil`, `round`, `fract`, `negate`) or ternary `a`/`b`/`c` (`clamp`, `mix`, `smoothstep`) |
+| `transform` | state | Applies scalar ports `opacity`, `scale`, `rotation`, `offset_x` and `offset_y`, falling back to the same-named fields (defaults: `1, 1, 0, 0, 0`) |
+| `fade`, `slide`, `zoom`, `rotate`, `circular-sweep`, `break-away`, `liquid-streaks`, `liquid-drops`, `liquid-swirl`, `pixel`, `curtain`, `card-wipe`, `burn`, `corner-converge` | state | Built-in effect nodes. Each accepts an optional scalar `reveal` port (defaulting to the graph's `reveal`) and all tuning fields of the matching animation type; `zoom` uses `scale` and matches `zoom-in` (set `scale` above `1` for a `zoom-out`-style move) |
+| `merge` | state | Combines the state nodes listed in `sources` in order. Transforms compose and masks keep the least-visible contribution, matching overlapping native animations |
+
+Effect nodes do not have their own duration or easing; the outer animation
+supplies the timing and easing, while `reveal` selects the progress fed to
+each effect. When an effect omits a seed, it defaults to the same seed a native
+animation with the outer animation's label would derive, so a graph preset
+matches the built-in effect exactly. Every `AnimationKind` except
+`NodeGraph` has a matching graph preset available from Rust through
+`animation_builder::builtin_preset(kind)`; `NodeGraph` returns `None`.
+
+A custom transform that combines scale, fade, rotation and a sinusoidal drift:
+
+```toml
+[images.entry]
+type = "node-graph"
+duration = 1.0
+node_graph = { output = "result", nodes = [
+  { id = "rev", type = "reveal" },
+  { id = "prog", type = "progress" },
+  { id = "half", type = "constant", value = 0.5 },
+  { id = "one", type = "constant", value = 1.0 },
+  { id = "amp", type = "constant", value = 0.15 },
+  { id = "tau", type = "constant", value = 6.283185307179586 },
+  { id = "phase", type = "math", op = "multiply", inputs = { a = "prog", b = "tau" } },
+  { id = "wave", type = "math", op = "sin", inputs = { a = "phase" } },
+  { id = "drift", type = "math", op = "multiply", inputs = { a = "wave", b = "amp" } },
+  { id = "result", type = "transform", rotation = 10, inputs = { opacity = "rev", scale = "half", offset_x = "drift" } },
+] }
+```
 
 For a sweep with a reproducible random pattern:
 

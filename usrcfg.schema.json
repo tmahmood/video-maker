@@ -399,6 +399,17 @@
             }
           ]
         },
+        "graph": {
+          "description": "Node graph definition used by `type = \"node-graph\"`. `graph` is accepted\nas an alias. See the README's node graph section for node types.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeGraphConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "height": {
           "description": "Height of each pixel block for `pixel` in image pixels (default: 16).\n`height` is accepted as an alias.",
           "type": [
@@ -407,6 +418,17 @@
           ],
           "format": "uint32",
           "minimum": 0
+        },
+        "node_graph": {
+          "description": "Node graph definition used by `type = \"node-graph\"`. `graph` is accepted\nas an alias. See the README's node graph section for node types.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeGraphConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "pixel_height": {
           "description": "Height of each pixel block for `pixel` in image pixels (default: 16).\n`height` is accepted as an alias.",
@@ -585,6 +607,14 @@
               "blur"
             ]
           }
+        },
+        {
+          "not": {
+            "required": [
+              "node_graph",
+              "graph"
+            ]
+          }
         }
       ]
     },
@@ -670,6 +700,11 @@
           "description": "Bring four copies of the image in from the four corners so they\nconverge and merge into one picture; on exit the copies separate from\nthe image towards the corners.",
           "type": "string",
           "const": "corner-converge"
+        },
+        {
+          "description": "Evaluate a node graph from `node_graph` to produce the animation state.\nGraphs can reproduce every built-in effect and compose new transitions\nfrom scalar and state nodes.",
+          "type": "string",
+          "const": "node-graph"
         }
       ]
     },
@@ -962,6 +997,624 @@
         }
       ]
     },
+    "GraphNodeConfig": {
+      "description": "One node in a [`NodeGraphConfig`].\n\nEffect nodes accept the same tuning fields as [`AnimationConfig`]; a graph\nnode's `inputs` map connects ports such as `reveal` or math `a`/`b`/`c` to\nother node IDs. `transform` nodes use the `opacity`, `scale`, `rotation`,\n`offset_x` and `offset_y` ports, falling back to their same-named fields.",
+      "type": "object",
+      "properties": {
+        "break_columns": {
+          "description": "Break-away columns.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "break_distance": {
+          "description": "Break-away travel distance.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "break_rotation": {
+          "description": "Break-away rotation in degrees.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "break_rows": {
+          "description": "Break-away rows.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "break_seed": {
+          "description": "Break-away seed.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "burn_char": {
+          "description": "Burn char band width.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "burn_embers": {
+          "description": "Burn ember width.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "burn_fire_color": {
+          "description": "Burn flame/ember CSS colour.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "burn_glow": {
+          "description": "Burn ember brightness.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "burn_raggedness": {
+          "description": "Burn front raggedness.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "burn_seed": {
+          "description": "Burn seed.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "card_columns": {
+          "description": "Card-wipe columns.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "card_depth": {
+          "description": "Card-wipe start depth.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "card_distance": {
+          "description": "Card-wipe lateral scatter.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "card_rotation": {
+          "description": "Card-wipe maximum tilt in degrees.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "card_rows": {
+          "description": "Card-wipe rows.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "card_seed": {
+          "description": "Card-wipe seed.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "converge_border": {
+          "description": "Corner-converge copy/center border width fraction.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "converge_border_color": {
+          "description": "Corner-converge border CSS colour.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "converge_center_image": {
+          "description": "Show a centered image in front of the corner copies.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "converge_center_scale": {
+          "description": "Corner-converge center image start scale.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "converge_distance": {
+          "description": "Corner-converge copy travel distance.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "converge_rotation": {
+          "description": "Corner-converge copy rotation in degrees.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "converge_scale": {
+          "description": "Corner-converge start scale.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "converge_seed": {
+          "description": "Corner-converge seed.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "converge_stagger": {
+          "description": "Corner-converge copy timing stagger.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "curtain_blur": {
+          "description": "Curtain incoming-image blur sigma.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "curtain_softness": {
+          "description": "Curtain edge softness.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "degrees": {
+          "description": "Rotation amount in degrees for `rotate` (default: 12).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "direction": {
+          "description": "Direction for `slide`, `curtain`, `card-wipe` and `burn`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Direction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "distance": {
+          "description": "Slide distance for `slide` (default: 1.0).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "drop_count": {
+          "description": "Liquid-drops count.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "drop_seed": {
+          "description": "Liquid-drops seed.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "drop_size": {
+          "description": "Liquid-drops radius fraction.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "easing": {
+          "description": "Easing for an `ease` node (default: `ease-in-out-cubic`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Easing"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "description": "Unique node ID within the graph.",
+          "type": "string"
+        },
+        "inputs": {
+          "description": "Input connections: port name -> source node ID. Effect nodes accept an\noptional `reveal` port; `ease` accepts `input`; `math` accepts `a`, `b`\nand `c`; `transform` accepts `opacity`, `scale`, `rotation`, `offset_x`\nand `offset_y`.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "offset_x": {
+          "description": "Horizontal offset for a `transform` node.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "offset_y": {
+          "description": "Vertical offset for a `transform` node.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "op": {
+          "description": "Operation for a `math` node.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MathOp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "opacity": {
+          "description": "Default opacity for a `transform` node (default: 1).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "pixel_height": {
+          "description": "Pixel block height.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "pixel_width": {
+          "description": "Pixel block width.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "rotation": {
+          "description": "Rotation in degrees for a `transform` node.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "scale": {
+          "description": "Scale for a `zoom` or `transform` node.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "sources": {
+          "description": "Ordered state inputs for a `merge` node.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "streak_angle": {
+          "description": "Liquid-streaks flow angle in degrees.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "streak_count": {
+          "description": "Liquid-streaks stream count.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "streak_seed": {
+          "description": "Liquid-streaks seed.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "sweep_blur": {
+          "description": "Sweep incoming-image blur sigma.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "sweep_random_radius": {
+          "description": "Jagged growing radial edge for a circular sweep.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sweep_random_start": {
+          "description": "Randomize the starting angle of a circular sweep.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sweep_seed": {
+          "description": "Sweep seed.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "sweep_sideways": {
+          "description": "Grow a circular sweep edge sideways from one line.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sweep_vary_pace": {
+          "description": "Vary outward pacing of sweep wedges.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sweep_wedges": {
+          "description": "Number of sweep wedges/bands.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "swirl_count": {
+          "description": "Liquid-swirl arm count.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "swirl_seed": {
+          "description": "Liquid-swirl seed.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "swirl_twist": {
+          "description": "Liquid-swirl turns.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "type": {
+          "description": "Node type.",
+          "$ref": "#/$defs/GraphNodeKind"
+        },
+        "value": {
+          "description": "Value for a `constant` node.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "required": [
+        "id",
+        "type"
+      ]
+    },
+    "GraphNodeKind": {
+      "description": "Node types available to a node graph.",
+      "oneOf": [
+        {
+          "description": "Oriented reveal: 0 at the hidden end, 1 at the settled end (eased).",
+          "type": "string",
+          "const": "reveal"
+        },
+        {
+          "description": "Raw linear animation window progress from 0 to 1.",
+          "type": "string",
+          "const": "progress"
+        },
+        {
+          "description": "A fixed scalar value.",
+          "type": "string",
+          "const": "constant"
+        },
+        {
+          "description": "Apply an easing function to a scalar input.",
+          "type": "string",
+          "const": "ease"
+        },
+        {
+          "description": "Evaluate a scalar math operation on the inputs.",
+          "type": "string",
+          "const": "math"
+        },
+        {
+          "description": "Compose an animation state from scalar transform inputs.",
+          "type": "string",
+          "const": "transform"
+        },
+        {
+          "description": "Fade opacity from the reveal input.",
+          "type": "string",
+          "const": "fade"
+        },
+        {
+          "description": "Move the image from/to one side.",
+          "type": "string",
+          "const": "slide"
+        },
+        {
+          "description": "Scale the image around its centre while fading.",
+          "type": "string",
+          "const": "zoom"
+        },
+        {
+          "description": "Rotate the image while fading.",
+          "type": "string",
+          "const": "rotate"
+        },
+        {
+          "description": "Circular wipe mask.",
+          "type": "string",
+          "const": "circular-sweep"
+        },
+        {
+          "description": "Grid shatter/assemble.",
+          "type": "string",
+          "const": "break-away"
+        },
+        {
+          "description": "Parallel liquid streams.",
+          "type": "string",
+          "const": "liquid-streaks"
+        },
+        {
+          "description": "Growing liquid droplets.",
+          "type": "string",
+          "const": "liquid-drops"
+        },
+        {
+          "description": "Spiralling liquid arms.",
+          "type": "string",
+          "const": "liquid-swirl"
+        },
+        {
+          "description": "Pixel-block reveal.",
+          "type": "string",
+          "const": "pixel"
+        },
+        {
+          "description": "Soft-edged curtain wipe.",
+          "type": "string",
+          "const": "curtain"
+        },
+        {
+          "description": "3D grid of collecting cards.",
+          "type": "string",
+          "const": "card-wipe"
+        },
+        {
+          "description": "Ragged fire-front burn.",
+          "type": "string",
+          "const": "burn"
+        },
+        {
+          "description": "Four corner copies converging into one image.",
+          "type": "string",
+          "const": "corner-converge"
+        },
+        {
+          "description": "Combine state contributions in `sources` order.",
+          "type": "string",
+          "const": "merge"
+        }
+      ]
+    },
     "ImageConfig": {
       "description": "One image and its animation sections.",
       "type": "object",
@@ -1063,6 +1716,48 @@
       ],
       "required": [
         "path"
+      ]
+    },
+    "MathOp": {
+      "description": "Scalar operation for a `math` node.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "add",
+            "subtract",
+            "multiply",
+            "divide",
+            "min",
+            "max",
+            "power",
+            "abs",
+            "sin",
+            "cos",
+            "tan",
+            "sqrt",
+            "floor",
+            "ceil",
+            "round",
+            "fract",
+            "negate"
+          ]
+        },
+        {
+          "description": "Clamp `a` between `b` and `c`.",
+          "type": "string",
+          "const": "clamp"
+        },
+        {
+          "description": "Linear interpolation from `a` to `b` by `c`.",
+          "type": "string",
+          "const": "mix"
+        },
+        {
+          "description": "Smoothstep between edges `a` and `b` at `c`.",
+          "type": "string",
+          "const": "smoothstep"
+        }
       ]
     },
     "MotionConfig": {
@@ -1307,6 +2002,27 @@
           "type": "string",
           "const": "shimmer"
         }
+      ]
+    },
+    "NodeGraphConfig": {
+      "description": "A node graph definition attached to an animation (`[images.entry.node_graph]`).",
+      "type": "object",
+      "properties": {
+        "nodes": {
+          "description": "Nodes in arbitrary order. Input connections refer to node IDs and are\nresolved topologically.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/GraphNodeConfig"
+          }
+        },
+        "output": {
+          "description": "ID of the state-producing node whose output is the animation state.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "output"
       ]
     },
     "OutputConfig": {
@@ -1761,6 +2477,17 @@
             }
           ]
         },
+        "graph": {
+          "description": "Node graph definition used by `type = \"node-graph\"`. `graph` is accepted\nas an alias. See the README's node graph section for node types.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeGraphConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "height": {
           "description": "Height of each pixel block for `pixel` in image pixels (default: 16).\n`height` is accepted as an alias.",
           "type": [
@@ -1774,6 +2501,17 @@
           "description": "How the animation behaves during and after its window.",
           "$ref": "#/$defs/SubAnimationMode",
           "default": "pulse"
+        },
+        "node_graph": {
+          "description": "Node graph definition used by `type = \"node-graph\"`. `graph` is accepted\nas an alias. See the README's node graph section for node types.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeGraphConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "pixel_height": {
           "description": "Height of each pixel block for `pixel` in image pixels (default: 16).\n`height` is accepted as an alias.",
@@ -1961,6 +2699,14 @@
         {
           "not": {
             "required": [
+              "node_graph",
+              "graph"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
               "pixel_width",
               "width"
             ]
@@ -1979,6 +2725,14 @@
             "required": [
               "curtain_blur",
               "blur"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "node_graph",
+              "graph"
             ]
           }
         }

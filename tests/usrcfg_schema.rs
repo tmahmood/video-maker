@@ -117,6 +117,19 @@ fn schema_covers_nested_config_and_animation_types() {
     assert!(motion_kinds.contains("lens"));
     assert!(motion_kinds.contains("shimmer"));
     assert!(motion_kinds.contains("ripple"));
+    let kinds = schema["$defs"]["AnimationKind"]["oneOf"].to_string()
+        + &schema["$defs"]["AnimationKind"]["enum"].to_string();
+    assert!(kinds.contains("node-graph"));
+    assert!(schema["$defs"]["AnimationConfig"]["properties"]["node_graph"].is_object());
+    assert!(schema["$defs"]["NodeGraphConfig"]["properties"]["output"].is_object());
+    assert!(schema["$defs"]["NodeGraphConfig"]["properties"]["nodes"].is_object());
+    assert!(schema["$defs"]["GraphNodeConfig"]["properties"]["type"].is_object());
+    assert!(schema["$defs"]["GraphNodeConfig"]["properties"]["inputs"].is_object());
+    let node_types = schema["$defs"]["GraphNodeKind"]["oneOf"].to_string();
+    assert!(node_types.contains("corner-converge"));
+    assert!(node_types.contains("merge"));
+    let math_ops = schema["$defs"]["MathOp"]["oneOf"].to_string();
+    assert!(math_ops.contains("smoothstep"));
     assert!(schema["$defs"]["TransitionConfig"]["properties"]["carousel"].is_object());
     assert!(schema["$defs"]["TransitionConfig"]["properties"]["carousel_duration"].is_object());
     assert!(schema["$defs"]["TransitionConfig"]["properties"]["direction"].is_object());
@@ -189,6 +202,12 @@ fn schema_describes_serde_aliases() {
             &schema["$defs"]["SubAnimationConfig"],
             "curtain_blur",
             "blur",
+        ),
+        (&schema["$defs"]["AnimationConfig"], "node_graph", "graph"),
+        (
+            &schema["$defs"]["SubAnimationConfig"],
+            "node_graph",
+            "graph",
         ),
         (&schema["$defs"]["MotionConfig"], "shimmer_blur", "blur"),
         (

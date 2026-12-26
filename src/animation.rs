@@ -323,17 +323,44 @@ pub fn evaluate(
 fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f64, entry: bool) {
     let eased = easing_function(animation.easing)(progress as f32) as f64;
 
+    if animation.kind == AnimationKind::NodeGraph {
+        let reveal = if entry { eased } else { 1.0 - eased };
+        if let Some(graph) = animation.node_graph.as_deref() {
+            let contribution = crate::node_graph::evaluate(
+                graph,
+                crate::node_graph::GraphContext {
+                    progress,
+                    eased,
+                    reveal,
+                    entry,
+                },
+            );
+            merge_state(state, &contribution);
+        }
+        return;
+    }
+
+    let reveal = if entry { eased } else { 1.0 - eased };
+    apply_reveal(state, animation, reveal, entry);
+}
+
+/// Apply a concrete animation with an already-oriented reveal value: `0` is
+/// the animation's start state (fully hidden/off-screen) and `1` is its
+/// settled state. Entry and exit evaluate the same curve with opposite
+/// orientation, so node-graph effect nodes can reuse this directly.
+pub(crate) fn apply_reveal(
+    state: &mut AnimationState,
+    animation: &ResolvedAnimation,
+    reveal: f64,
+    entry: bool,
+) {
     match animation.kind {
-        AnimationKind::None => {}
+        AnimationKind::None | AnimationKind::NodeGraph => {}
         AnimationKind::Fade => {
-            if entry {
-                state.opacity *= eased;
-            } else {
-                state.opacity *= 1.0 - eased;
-            }
+            state.opacity *= reveal;
         }
         AnimationKind::CircularSweep => {
-            let visible = (if entry { eased } else { 1.0 - eased }).clamp(0.0, 1.0);
+            let visible = reveal.clamp(0.0, 1.0);
             if visible < state.circular_sweep {
                 state.circular_sweep = visible;
                 state.sweep_random_start = animation.sweep_random_start;
@@ -343,17 +370,16 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
                 state.sweep_wedges = animation.sweep_wedges;
                 state.sweep_seed = animation.sweep_seed;
                 state.sweep_exit = !entry;
-                let reveal = if entry { visible } else { 1.0 - visible };
-                let blur = animation.sweep_blur as f64 * (1.0 - reveal) * (1.0 - reveal);
+                let blur_reveal = if entry { visible } else { 1.0 - visible };
+                let blur = animation.sweep_blur as f64 * (1.0 - blur_reveal) * (1.0 - blur_reveal);
                 state.sweep_image_blur = if entry { blur } else { 0.0 };
                 state.sweep_backdrop_blur = if entry { 0.0 } else { blur };
             }
         }
         AnimationKind::Slide => {
-            // At `progress == 0` an entry animation is fully off-screen; at
-            // `progress == 1` it is in place. An exit animation does the
-            // reverse.
-            let amount = if entry { 1.0 - eased } else { eased } * animation.distance as f64;
+            // At `reveal == 0` the image is fully off-screen; at `reveal == 1`
+            // it is in place.
+            let amount = (1.0 - reveal) * animation.distance as f64;
 
             let (x, y) = match animation.direction {
                 Direction::Left => (-1.0, 0.0),
@@ -364,38 +390,19 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
             state.offset_x += x * amount;
             state.offset_y += y * amount;
         }
-        AnimationKind::ZoomIn => {
+        AnimationKind::ZoomIn | AnimationKind::ZoomOut => {
             let scale = animation.scale as f64;
-            if entry {
-                state.scale *= lerp(scale, 1.0, eased);
-                state.opacity *= eased;
-            } else {
-                state.scale *= lerp(1.0, scale, eased);
-                state.opacity *= 1.0 - eased;
-            }
-        }
-        AnimationKind::ZoomOut => {
-            let scale = animation.scale as f64;
-            if entry {
-                state.scale *= lerp(scale, 1.0, eased);
-                state.opacity *= eased;
-            } else {
-                state.scale *= lerp(1.0, scale, eased);
-                state.opacity *= 1.0 - eased;
-            }
+            state.scale *= lerp(scale, 1.0, reveal);
+            state.opacity *= reveal;
         }
         AnimationKind::Rotate => {
             let degrees = animation.degrees as f64;
-            if entry {
-                state.rotation_deg += lerp(-degrees, 0.0, eased);
-                state.opacity *= eased;
-            } else {
-                state.rotation_deg += lerp(0.0, degrees, eased);
-                state.opacity *= 1.0 - eased;
-            }
+            let signed = if entry { -degrees } else { degrees };
+            state.rotation_deg += signed * (1.0 - reveal);
+            state.opacity *= reveal;
         }
         AnimationKind::BreakAway => {
-            let strength = (if entry { 1.0 - eased } else { eased }).clamp(0.0, 1.0);
+            let strength = (1.0 - reveal).clamp(0.0, 1.0);
             if strength > state.break_away {
                 state.break_away = strength;
                 state.break_columns = animation.break_columns;
@@ -406,7 +413,7 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
             }
         }
         AnimationKind::LiquidStreaks => {
-            let visible = (if entry { eased } else { 1.0 - eased }).clamp(0.0, 1.0);
+            let visible = reveal.clamp(0.0, 1.0);
             if visible < state.liquid_streaks {
                 state.liquid_streaks = visible;
                 state.streak_count = animation.streak_count;
@@ -415,7 +422,7 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
             }
         }
         AnimationKind::LiquidDrops => {
-            let visible = (if entry { eased } else { 1.0 - eased }).clamp(0.0, 1.0);
+            let visible = reveal.clamp(0.0, 1.0);
             if visible < state.liquid_drops {
                 state.liquid_drops = visible;
                 state.drop_count = animation.drop_count;
@@ -424,7 +431,7 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
             }
         }
         AnimationKind::LiquidSwirl => {
-            let visible = (if entry { eased } else { 1.0 - eased }).clamp(0.0, 1.0);
+            let visible = reveal.clamp(0.0, 1.0);
             if visible < state.liquid_swirl {
                 state.liquid_swirl = visible;
                 state.swirl_count = animation.swirl_count;
@@ -433,7 +440,7 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
             }
         }
         AnimationKind::Pixel => {
-            let visible = (if entry { eased } else { 1.0 - eased }).clamp(0.0, 1.0);
+            let visible = reveal.clamp(0.0, 1.0);
             if visible < state.pixel {
                 state.pixel = visible;
                 state.pixel_width = animation.pixel_width;
@@ -441,20 +448,21 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
             }
         }
         AnimationKind::Curtain => {
-            let visible = (if entry { eased } else { 1.0 - eased }).clamp(0.0, 1.0);
+            let visible = reveal.clamp(0.0, 1.0);
             if visible < state.curtain {
                 state.curtain = visible;
                 state.curtain_direction = animation.direction;
                 state.curtain_softness = animation.curtain_softness as f64;
-                let reveal = if entry { visible } else { 1.0 - visible };
-                let blur = animation.curtain_blur as f64 * (1.0 - reveal) * (1.0 - reveal);
+                let blur_reveal = if entry { visible } else { 1.0 - visible };
+                let blur =
+                    animation.curtain_blur as f64 * (1.0 - blur_reveal) * (1.0 - blur_reveal);
                 state.curtain_image_blur = if entry { blur } else { 0.0 };
                 state.curtain_backdrop_blur = if entry { 0.0 } else { blur };
                 state.curtain_exit = !entry;
             }
         }
         AnimationKind::CardWipe => {
-            let visible = (if entry { eased } else { 1.0 - eased }).clamp(0.0, 1.0);
+            let visible = reveal.clamp(0.0, 1.0);
             if visible < state.card_wipe {
                 state.card_wipe = visible;
                 state.card_columns = animation.card_columns;
@@ -467,7 +475,7 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
             }
         }
         AnimationKind::Burn => {
-            let visible = (if entry { eased } else { 1.0 - eased }).clamp(0.0, 1.0);
+            let visible = reveal.clamp(0.0, 1.0);
             if visible < state.burn {
                 state.burn = visible;
                 state.burn_direction = animation.direction;
@@ -481,7 +489,7 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
             }
         }
         AnimationKind::CornerConverge => {
-            let visible = (if entry { eased } else { 1.0 - eased }).clamp(0.0, 1.0);
+            let visible = reveal.clamp(0.0, 1.0);
             if visible < state.corner_converge {
                 state.corner_converge = visible;
                 state.converge_scale = animation.converge_scale as f64;
@@ -496,6 +504,103 @@ fn apply(state: &mut AnimationState, animation: &ResolvedAnimation, progress: f6
                 state.converge_seed = animation.converge_seed;
             }
         }
+    }
+}
+
+/// Combine an animation state contribution into `state` using the same rules
+/// as sequential animation evaluation: transforms compose, while masks keep
+/// the least-visible animation and take that animation's parameters.
+pub(crate) fn merge_state(state: &mut AnimationState, contribution: &AnimationState) {
+    state.opacity *= contribution.opacity;
+    state.scale *= contribution.scale;
+    state.rotation_deg += contribution.rotation_deg;
+    state.offset_x += contribution.offset_x;
+    state.offset_y += contribution.offset_y;
+
+    if contribution.circular_sweep < state.circular_sweep {
+        state.circular_sweep = contribution.circular_sweep;
+        state.sweep_random_start = contribution.sweep_random_start;
+        state.sweep_random_radius = contribution.sweep_random_radius;
+        state.sweep_sideways = contribution.sweep_sideways;
+        state.sweep_vary_pace = contribution.sweep_vary_pace;
+        state.sweep_wedges = contribution.sweep_wedges;
+        state.sweep_seed = contribution.sweep_seed;
+        state.sweep_exit = contribution.sweep_exit;
+        state.sweep_image_blur = contribution.sweep_image_blur;
+        state.sweep_backdrop_blur = contribution.sweep_backdrop_blur;
+    }
+    if contribution.break_away > state.break_away {
+        state.break_away = contribution.break_away;
+        state.break_columns = contribution.break_columns;
+        state.break_rows = contribution.break_rows;
+        state.break_distance = contribution.break_distance;
+        state.break_rotation = contribution.break_rotation;
+        state.break_seed = contribution.break_seed;
+    }
+    if contribution.liquid_streaks < state.liquid_streaks {
+        state.liquid_streaks = contribution.liquid_streaks;
+        state.streak_count = contribution.streak_count;
+        state.streak_angle = contribution.streak_angle;
+        state.streak_seed = contribution.streak_seed;
+    }
+    if contribution.liquid_drops < state.liquid_drops {
+        state.liquid_drops = contribution.liquid_drops;
+        state.drop_count = contribution.drop_count;
+        state.drop_size = contribution.drop_size;
+        state.drop_seed = contribution.drop_seed;
+    }
+    if contribution.liquid_swirl < state.liquid_swirl {
+        state.liquid_swirl = contribution.liquid_swirl;
+        state.swirl_count = contribution.swirl_count;
+        state.swirl_twist = contribution.swirl_twist;
+        state.swirl_seed = contribution.swirl_seed;
+    }
+    if contribution.pixel < state.pixel {
+        state.pixel = contribution.pixel;
+        state.pixel_width = contribution.pixel_width;
+        state.pixel_height = contribution.pixel_height;
+    }
+    if contribution.curtain < state.curtain {
+        state.curtain = contribution.curtain;
+        state.curtain_direction = contribution.curtain_direction;
+        state.curtain_softness = contribution.curtain_softness;
+        state.curtain_image_blur = contribution.curtain_image_blur;
+        state.curtain_backdrop_blur = contribution.curtain_backdrop_blur;
+        state.curtain_exit = contribution.curtain_exit;
+    }
+    if contribution.card_wipe < state.card_wipe {
+        state.card_wipe = contribution.card_wipe;
+        state.card_columns = contribution.card_columns;
+        state.card_rows = contribution.card_rows;
+        state.card_depth = contribution.card_depth;
+        state.card_rotation = contribution.card_rotation;
+        state.card_distance = contribution.card_distance;
+        state.card_direction = contribution.card_direction;
+        state.card_seed = contribution.card_seed;
+    }
+    if contribution.burn < state.burn {
+        state.burn = contribution.burn;
+        state.burn_direction = contribution.burn_direction;
+        state.burn_raggedness = contribution.burn_raggedness;
+        state.burn_char = contribution.burn_char;
+        state.burn_embers = contribution.burn_embers;
+        state.burn_glow = contribution.burn_glow;
+        state.burn_fire_color = contribution.burn_fire_color;
+        state.burn_seed = contribution.burn_seed;
+        state.burn_exit = contribution.burn_exit;
+    }
+    if contribution.corner_converge < state.corner_converge {
+        state.corner_converge = contribution.corner_converge;
+        state.converge_scale = contribution.converge_scale;
+        state.converge_center_image = contribution.converge_center_image;
+        state.converge_center_scale = contribution.converge_center_scale;
+        state.converge_distance = contribution.converge_distance;
+        state.converge_rotation = contribution.converge_rotation;
+        state.converge_stagger = contribution.converge_stagger;
+        state.converge_border = contribution.converge_border;
+        state.converge_border_color = contribution.converge_border_color;
+        state.converge_exit = contribution.converge_exit;
+        state.converge_seed = contribution.converge_seed;
     }
 }
 
@@ -573,6 +678,7 @@ mod tests {
             converge_border: 0.025,
             converge_border_color: Rgba([255, 255, 255, 255]),
             converge_seed: 0,
+            node_graph: None,
         }
     }
 

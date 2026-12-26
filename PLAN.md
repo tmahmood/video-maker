@@ -1473,6 +1473,40 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   `git diff --check` pass. An ffmpeg render verifies a hard cut at the selected
   boundary and a blended transition at the next boundary.
 
+### CR-056 — Node-based transition graphs
+
+- **Status:** done on `feature/node-graph-transitions` (ready to merge).
+- **Request:** build a node-based system for creating transition effects in
+  `animation_builder` that can reimplement all existing transition/animation
+  effects.
+- **Design:**
+  - Add a serializable `node_graph` (alias `graph`) definition to animation
+    configs and a new `AnimationKind::NodeGraph` entry/exit/sub-animation type.
+  - Compile node lists into a validated, topologically ordered graph
+    (`src/node_graph.rs`), rejecting missing/duplicate IDs, unknown ports,
+    scalar/state mismatches and cycles with messages naming the node.
+  - Provide scalar source nodes (`reveal`, `progress`, `constant`), scalar
+    processing (`ease`, math operations), state-producing `transform` and
+    effect nodes matching every built-in transition, and a `merge` node whose
+    composition matches overlapping native animations.
+  - Evaluate compiled graphs in `animation::apply` so entries, exits and
+    `in`/`out`/`pulse` sub-animations share the existing state/render path.
+  - Preserve native parity including derived default seeds through the outer
+    animation label; expose `builtin_preset(kind)` for every built-in kind.
+- **Tasks:**
+  - [x] Add `NodeGraphConfig`/`GraphNodeConfig` types, validation, compilation and evaluator.
+  - [x] Integrate `AnimationKind::NodeGraph` into config resolution and animation evaluation.
+  - [x] Implement scalar math/easing, transform, merge and effect nodes for all 16 built-in kinds.
+  - [x] Add built-in graph presets for every existing animation kind and default-seed parity.
+  - [x] Update README, init hints, schema and schema tests.
+  - [x] Add unit tests for validation, custom graphs and merge semantics, plus state and real-render parity across all effects and modes.
+  - [x] Run fmt, clippy, tests, rustdoc, and an ffmpeg render check.
+- **Verification:** 143 unit tests, 3 schema tests, 1 node-graph render parity
+  test, 40 render-pipeline tests, 4 disable-crossfade tests and 1 doctest pass;
+  fmt, Clippy (`-D warnings`), rustdoc (`-D warnings`) and `git diff --check`
+  pass. An ffmpeg render with node-graph entry/exit transitions produced a
+  1920x1080 20-fps 48-frame video.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

@@ -36,6 +36,7 @@ pub mod effects;
 pub mod ffmpeg;
 pub mod logging;
 pub mod motion;
+pub mod node_graph;
 pub mod render;
 pub mod watermark;
 pub mod web;
@@ -53,6 +54,7 @@ pub use config::{
     ShowcaseFrameCounts, SubAnimationConfig, SubAnimationMode, TransitionConfig, UserConfig,
     WatermarkConfig, WatermarkPosition,
 };
+pub use node_graph::{builtin_preset, GraphNodeConfig, GraphNodeKind, MathOp, NodeGraphConfig};
 pub use render::{render_preview_frame, save_preview_png, RenderReport};
 pub use web::{serve as serve_web, WebOptions};
 
