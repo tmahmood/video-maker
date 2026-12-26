@@ -113,9 +113,15 @@ session templates, and each session gets its own directory for uploaded images,
   corner-converge options (copy scale, center image, travel, rotation, stagger,
   border width/colour and seed) and the shimmer options (band width, blur sigma
   and angle);
+- build and edit `node-graph` animations for entries, exits and sub-animations:
+  add, remove and rename scalar, state, effect and merge nodes; connect ports
+  and state sources; choose the output node; load presets for every built-in
+  effect; drag node cards on a connection canvas; and preview the result with
+  inline validation errors;
 - toggle an inline looping GIF preview at the top of any entry, exit or
   sub-animation section using the current settings, including unsaved edits;
-  visible previews refresh automatically when settings change;
+  visible previews refresh automatically when settings change; node-graph
+  animations open their preview automatically;
 - render the video, preview it in the browser and download it, or download the
   generated `usrcfg.toml`.
 
@@ -1171,6 +1177,8 @@ cleanly otherwise.
 - The web UI edits the common usrcfg fields. It exposes entry, exit and
   sub-animation types including the circular-sweep, break-away, liquid-streaks,
   liquid-drops, liquid-swirl, pixel, curtain, card-wipe, burn and
-  corner-converge options and all motion kinds, but not raw TOML editing or the
-  `zoom-in`/`zoom-out` scale, `rotate` degrees and `slide` distance options;
-  download the generated `usrcfg.toml` for those.
+  corner-converge options and all motion kinds, plus a node graph editor for
+  `node-graph` animations. Raw TOML editing is not available, and non-graph
+  animations do not expose `zoom-in`/`zoom-out` scale, `rotate` degrees and
+  `slide` distance directly; use a node graph or download the generated
+  `usrcfg.toml` for those.

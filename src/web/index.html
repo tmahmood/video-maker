@@ -171,6 +171,60 @@
   video { width: 100%; max-height: 70vh; border-radius: 12px; background: #000; margin-bottom: 10px; }
   .empty { padding: 24px 12px; text-align: center; color: var(--muted); }
   [hidden] { display: none !important; }
+
+  .node-graph-editor { margin-top: 10px; }
+  .node-graph-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 8px; }
+  .node-graph-toolbar .field { min-width: 150px; flex: 1 1 160px; }
+  .node-graph-toolbar button { min-height: 42px; }
+  .node-graph-hint { margin: 0 0 8px; font-size: .8rem; }
+  .node-graph-stage {
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background:
+      radial-gradient(circle at 1px 1px, #2a303c 1px, transparent 1px) 0 0 / 20px 20px,
+      #0d1015;
+    max-height: 680px;
+  }
+  .node-graph-canvas { position: relative; min-width: 100%; min-height: 240px; }
+  .node-graph-edges { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+  .node-edge { fill: none; stroke: var(--accent); stroke-width: 2; opacity: .8; }
+  .node-edge-label { fill: var(--muted); font-size: 10px; font-family: system-ui, sans-serif; }
+  .node-card {
+    position: absolute;
+    width: 300px;
+    background: #151a22;
+    border: 1px solid #384151;
+    border-radius: 10px;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, .32);
+    font-size: .8rem;
+  }
+  .node-card.dragging { box-shadow: 0 12px 30px rgba(0, 0, 0, .55); border-color: var(--accent); z-index: 5; }
+  .node-card-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 8px;
+    background: #1e2532;
+    border-bottom: 1px solid #303949;
+    border-radius: 9px 9px 0 0;
+  }
+  .node-drag-handle { cursor: grab; color: var(--muted); touch-action: none; user-select: none; padding: 2px; }
+  .node-drag-handle:active { cursor: grabbing; }
+  .node-card-header .node-id-input { min-height: 32px; padding: 4px 7px; font-size: .8rem; font-weight: 600; flex: 1; min-width: 0; }
+  .node-card-header select { min-height: 32px; padding: 4px 6px; font-size: .78rem; width: 130px; flex: 0 0 auto; }
+  .node-card-header .node-remove { min-height: 30px; padding: 2px 7px; flex: 0 0 auto; }
+  .node-card-body { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+  .node-card input, .node-card select { min-height: 32px; padding: 5px 7px; font-size: .78rem; border-radius: 7px; }
+  .node-card .field { font-size: .74rem; gap: 3px; }
+  .node-card .grid { grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 7px; }
+  .node-card .sweep-box { margin-top: 2px; padding-top: 8px; }
+  .node-card .sweep-box h4 { font-size: .68rem; margin-bottom: 6px; }
+  .node-port-row { display: grid; grid-template-columns: minmax(0, 1fr) 78px; gap: 4px; }
+  .node-sources { display: flex; flex-direction: column; gap: 5px; }
+  .node-source-row { display: grid; grid-template-columns: minmax(0, 1fr) 32px; gap: 4px; }
+  .node-source-row button { min-height: 32px; padding: 2px 6px; }
+  .node-graph-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; }
   @media (max-width: 520px) {
     main { padding: 12px; }
     .actions button, .actions .button { flex-basis: 100%; }
@@ -386,8 +440,15 @@
 </main>
 
 <script>
-const ANIMATION_TYPES = ['fade', 'none', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'liquid-swirl', 'pixel', 'curtain', 'card-wipe', 'burn', 'corner-converge'];
-const SUB_TYPES = ['fade', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'liquid-swirl', 'pixel', 'curtain', 'card-wipe', 'burn', 'corner-converge'];
+const ANIMATION_TYPES = ['fade', 'none', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'liquid-swirl', 'pixel', 'curtain', 'card-wipe', 'burn', 'corner-converge', 'node-graph'];
+const SUB_TYPES = ['fade', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'liquid-swirl', 'pixel', 'curtain', 'card-wipe', 'burn', 'corner-converge', 'node-graph'];
+const NODE_GRAPH_TYPES = ['reveal', 'progress', 'constant', 'ease', 'math', 'transform', 'fade', 'slide', 'zoom', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'liquid-swirl', 'pixel', 'curtain', 'card-wipe', 'burn', 'corner-converge', 'merge'];
+const NODE_GRAPH_SCALAR_TYPES = new Set(['reveal', 'progress', 'constant', 'ease', 'math']);
+const NODE_GRAPH_STATE_TYPES = new Set(['transform', 'fade', 'slide', 'zoom', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'liquid-swirl', 'pixel', 'curtain', 'card-wipe', 'burn', 'corner-converge', 'merge']);
+const NODE_GRAPH_EFFECT_TYPES = new Set(['fade', 'slide', 'zoom', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'liquid-swirl', 'pixel', 'curtain', 'card-wipe', 'burn', 'corner-converge']);
+const NODE_GRAPH_PRESETS = ['none', 'fade', 'slide', 'zoom-in', 'zoom-out', 'rotate', 'circular-sweep', 'break-away', 'liquid-streaks', 'liquid-drops', 'liquid-swirl', 'pixel', 'curtain', 'card-wipe', 'burn', 'corner-converge'];
+const MATH_OPS = ['add', 'subtract', 'multiply', 'divide', 'min', 'max', 'power', 'abs', 'sin', 'cos', 'tan', 'sqrt', 'floor', 'ceil', 'round', 'fract', 'negate', 'clamp', 'mix', 'smoothstep'];
+const nodeGraphPositions = new Map();
 const EASINGS = [
   'linear', 'ease-in-sine', 'ease-out-sine', 'ease-in-out-sine',
   'ease-in-quad', 'ease-out-quad', 'ease-in-out-quad',
@@ -767,24 +828,640 @@ function cornerConvergeOptionsEditor(getAnimation) {
   return { box, sync };
 }
 
-function animationPreview(imageIndex, animation) {
+function mathOpPorts(op) {
+  if (['add', 'subtract', 'multiply', 'divide', 'min', 'max', 'power'].includes(op)) return ['a', 'b'];
+  if (['clamp', 'mix', 'smoothstep'].includes(op)) return ['a', 'b', 'c'];
+  return ['a'];
+}
+
+function isScalarNodeType(type) {
+  return NODE_GRAPH_SCALAR_TYPES.has(type);
+}
+
+function isStateNodeType(type) {
+  return NODE_GRAPH_STATE_TYPES.has(type);
+}
+
+function scalarNodeIds(graph) {
+  return (graph.nodes || []).filter((node) => isScalarNodeType(node.type)).map((node) => node.id);
+}
+
+function stateNodeIds(graph) {
+  return (graph.nodes || []).filter((node) => isStateNodeType(node.type)).map((node) => node.id);
+}
+
+function uniqueNodeId(graph, type) {
+  const base = type.replace(/-/g, '_');
+  const ids = new Set((graph.nodes || []).map((node) => node.id));
+  if (!ids.has(base)) return base;
+  let suffix = 2;
+  while (ids.has(`${base}_${suffix}`)) suffix++;
+  return `${base}_${suffix}`;
+}
+
+function nodeGraphPreset(kind) {
+  if (kind === 'none') {
+    return {
+      output: 'effect',
+      nodes: [{ id: 'effect', type: 'transform', opacity: 1, scale: 1, rotation: 0, offset_x: 0, offset_y: 0 }]
+    };
+  }
+  const nodeType = kind.startsWith('zoom-') ? 'zoom' : kind;
+  const effect = { id: 'effect', type: nodeType, inputs: { reveal: 'reveal' } };
+  if (kind === 'zoom-out') effect.scale = 1.35;
+  return {
+    output: 'effect',
+    nodes: [{ id: 'reveal', type: 'reveal' }, effect]
+  };
+}
+
+function ensureNodeGraph(animation) {
+  if (!animation) return null;
+  if (!animation.node_graph || typeof animation.node_graph !== 'object') {
+    animation.node_graph = nodeGraphPreset('fade');
+  }
+  const graph = animation.node_graph;
+  if (!Array.isArray(graph.nodes)) graph.nodes = [];
+  if (typeof graph.output !== 'string') graph.output = '';
+  return graph;
+}
+
+function defaultNodeForType(graph, id, type) {
+  const node = { id, type };
+  if (type === 'constant') {
+    node.value = 0;
+  } else if (type === 'ease') {
+    node.easing = 'ease-in-out-cubic';
+    const sources = scalarNodeIds(graph).filter((source) => source !== id);
+    if (sources.length) node.inputs = { input: sources[0] };
+  } else if (type === 'math') {
+    node.op = 'add';
+    const sources = scalarNodeIds(graph).filter((source) => source !== id);
+    if (sources.length) node.inputs = { a: sources[0], b: sources[Math.min(1, sources.length - 1)] };
+  } else if (type === 'merge') {
+    const sources = stateNodeIds(graph).filter((source) => source !== id);
+    if (sources.length) node.sources = [sources[0]];
+  }
+  return node;
+}
+
+function sanitizeGraphRefs(graph) {
+  const scalars = new Set(scalarNodeIds(graph));
+  const states = new Set(stateNodeIds(graph));
+  for (const node of graph.nodes || []) {
+    if (node.inputs && typeof node.inputs === 'object') {
+      for (const [port, source] of Object.entries(node.inputs)) {
+        if (!scalars.has(source)) delete node.inputs[port];
+      }
+    }
+    if (node.type === 'merge' && Array.isArray(node.sources)) {
+      node.sources = node.sources.filter((source) => source !== node.id && states.has(source));
+    }
+  }
+  if (!graph.output || !states.has(graph.output)) graph.output = stateNodeIds(graph)[0] || '';
+}
+
+function svgElement(tag, attrs = {}) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  return node;
+}
+
+function nodeGraphEditor(getAnimation, scope) {
+  const box = h('div', { class: 'node-graph-editor' });
+  let built = false;
+  let currentGraph = null;
+  let canvas = null;
+  let stage = null;
+  let edgesSvg = null;
+  let cards = new Map();
+
+  const positionPrefix = `${scope}|`;
+  const positionKey = (id) => `${positionPrefix}${id}`;
+  const clearPositions = () => {
+    for (const key of Array.from(nodeGraphPositions.keys())) {
+      if (key.startsWith(positionPrefix)) nodeGraphPositions.delete(key);
+    }
+  };
+  const refreshPreview = () => scheduleAnimationPreviewRefresh();
+
+  function updateEdges() {
+    if (!edgesSvg || !currentGraph) return;
+    while (edgesSvg.firstChild) edgesSvg.removeChild(edgesSvg.firstChild);
+    const incoming = new Map();
+    const addEdge = (source, target, label) => {
+      if (!source || !target) return;
+      if (!incoming.has(target)) incoming.set(target, []);
+      incoming.get(target).push({ source, target, label });
+    };
+    for (const node of currentGraph.nodes || []) {
+      if (node.inputs && typeof node.inputs === 'object') {
+        for (const [port, source] of Object.entries(node.inputs)) addEdge(source, node.id, port);
+      }
+      if (node.type === 'merge' && Array.isArray(node.sources)) {
+        node.sources.forEach((source, index) => addEdge(source, node.id, index === 0 ? 'source' : ''));
+      }
+    }
+    for (const [targetId, edges] of incoming.entries()) {
+      const targetCard = cards.get(targetId);
+      if (!targetCard) continue;
+      const targetHeight = targetCard.offsetHeight || 100;
+      const top = targetCard.offsetTop + 34;
+      const usable = Math.max(8, targetHeight - 44);
+      edges.forEach((edge, index) => {
+        const sourceCard = cards.get(edge.source);
+        if (!sourceCard) return;
+        const sx = sourceCard.offsetLeft + sourceCard.offsetWidth;
+        const sy = sourceCard.offsetTop + sourceCard.offsetHeight / 2;
+        const tx = targetCard.offsetLeft;
+        const ty = top + usable * (index + 1) / (edges.length + 1);
+        const bend = Math.max(42, Math.abs(tx - sx) * 0.5);
+        const path = svgElement('path', {
+          d: `M ${sx} ${sy} C ${sx + bend} ${sy}, ${tx - bend} ${ty}, ${tx} ${ty}`,
+          class: 'node-edge'
+        });
+        edgesSvg.append(path);
+        if (edge.label) {
+          const text = svgElement('text', {
+            x: tx - 7,
+            y: ty - 4,
+            'text-anchor': 'end',
+            class: 'node-edge-label'
+          });
+          text.textContent = edge.label;
+          edgesSvg.append(text);
+        }
+      });
+    }
+  }
+
+  function layoutAndEdges() {
+    if (!canvas || !edgesSvg || !currentGraph || !box.isConnected || box.hidden) return;
+    const nodes = currentGraph.nodes || [];
+    const byId = new Map(nodes.map((node) => [node.id, node]));
+    const depth = new Map();
+    const visiting = new Set();
+    const depsOf = (node) => {
+      const deps = new Set();
+      if (node.inputs && typeof node.inputs === 'object') {
+        for (const source of Object.values(node.inputs)) if (byId.has(source)) deps.add(source);
+      }
+      if (Array.isArray(node.sources)) {
+        for (const source of node.sources) if (byId.has(source)) deps.add(source);
+      }
+      return Array.from(deps);
+    };
+    const depthOf = (id) => {
+      if (depth.has(id)) return depth.get(id);
+      if (visiting.has(id)) return 0;
+      visiting.add(id);
+      const node = byId.get(id);
+      let value = 0;
+      for (const dep of depsOf(node)) value = Math.max(value, depthOf(dep) + 1);
+      visiting.delete(id);
+      depth.set(id, value);
+      return value;
+    };
+    for (const node of nodes) depthOf(node.id);
+    const columns = new Map();
+    for (const node of nodes) {
+      const column = depth.get(node.id) || 0;
+      if (!columns.has(column)) columns.set(column, []);
+      columns.get(column).push(node);
+    }
+    const cardWidth = 300;
+    const gapX = 56;
+    const gapY = 18;
+    const pad = 16;
+    let maxRight = 0;
+    let maxBottom = 0;
+    for (const [column, columnNodes] of Array.from(columns.entries()).sort((a, b) => a[0] - b[0])) {
+      const x = pad + column * (cardWidth + gapX);
+      let y = pad;
+      for (const node of columnNodes) {
+        const card = cards.get(node.id);
+        if (!card) continue;
+        const height = card.offsetHeight || 120;
+        const user = nodeGraphPositions.get(positionKey(node.id));
+        const top = user ? user.y : y;
+        const left = user ? user.x : x;
+        card.style.left = `${left}px`;
+        card.style.top = `${top}px`;
+        y += height + gapY;
+        maxRight = Math.max(maxRight, left + (card.offsetWidth || cardWidth));
+        maxBottom = Math.max(maxBottom, top + height);
+      }
+    }
+    const width = Math.max(640, maxRight + pad);
+    const height = Math.max(240, maxBottom + pad);
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    edgesSvg.setAttribute('width', String(width));
+    edgesSvg.setAttribute('height', String(height));
+    edgesSvg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    updateEdges();
+  }
+
+  function scheduleLayout() {
+    requestAnimationFrame(() => layoutAndEdges());
+  }
+
+  function renameNode(graph, node, input) {
+    const next = String(input.value || '').trim();
+    if (!next || next === node.id) {
+      input.value = node.id;
+      return;
+    }
+    if ((graph.nodes || []).some((other) => other !== node && other.id === next)) {
+      input.value = node.id;
+      return;
+    }
+    const previous = node.id;
+    const previousPosition = nodeGraphPositions.get(positionKey(previous));
+    if (previousPosition) {
+      nodeGraphPositions.delete(positionKey(previous));
+      nodeGraphPositions.set(positionKey(next), previousPosition);
+    }
+    node.id = next;
+    if (graph.output === previous) graph.output = next;
+    for (const other of graph.nodes || []) {
+      if (other.inputs && typeof other.inputs === 'object') {
+        for (const [port, source] of Object.entries(other.inputs)) {
+          if (source === previous) other.inputs[port] = next;
+        }
+      }
+      if (Array.isArray(other.sources)) {
+        other.sources = other.sources.map((source) => source === previous ? next : source);
+      }
+    }
+    buildEditor();
+    scheduleLayout();
+    refreshPreview();
+  }
+
+  function addNode(graph, type) {
+    const id = uniqueNodeId(graph, type);
+    const node = defaultNodeForType(graph, id, type);
+    graph.nodes.push(node);
+    if (isStateNodeType(type) && !graph.output) graph.output = id;
+    sanitizeGraphRefs(graph);
+    return node;
+  }
+
+  function scalarPortSelect(graph, node, port, placeholder) {
+    const options = [
+      { value: '', label: placeholder },
+      ...scalarNodeIds(graph)
+        .filter((id) => id !== node.id)
+        .map((id) => ({ value: id, label: id }))
+    ];
+    const value = node.inputs?.[port] ?? '';
+    return selectControl(options, value || null, (source) => {
+      if (source === null || source === undefined || source === '') {
+        if (node.inputs) delete node.inputs[port];
+      } else {
+        node.inputs ||= {};
+        node.inputs[port] = source;
+      }
+      updateEdges();
+      refreshPreview();
+    });
+  }
+
+  function commonEffectFields(node) {
+    const fields = [];
+    if (node.type === 'slide') {
+      fields.push(field('Direction', selectControl(
+        [{ value: '', label: 'Default (left)' }, ...DIRECTIONS],
+        node.direction ?? null,
+        (value) => { bindNullable(node, 'direction', value); refreshPreview(); }
+      )));
+      fields.push(field('Distance', numberControl(node.distance, (value) => { bindNullable(node, 'distance', value); refreshPreview(); }, { min: '0.01', max: '10', step: '0.05', placeholder: '1.0' })));
+    } else if (node.type === 'zoom') {
+      fields.push(field('Scale', numberControl(node.scale, (value) => { bindNullable(node, 'scale', value); refreshPreview(); }, { min: '0.02', max: '4', step: '0.05', placeholder: '0.75 (zoom-in) / 1.35 (zoom-out)' })));
+    } else if (node.type === 'rotate') {
+      fields.push(field('Degrees', numberControl(node.degrees, (value) => { bindNullable(node, 'degrees', value); refreshPreview(); }, { step: '1', placeholder: '12' })));
+    } else if (['curtain', 'card-wipe', 'burn'].includes(node.type)) {
+      fields.push(field('Direction', selectControl(
+        [{ value: '', label: 'Default (left)' }, ...DIRECTIONS],
+        node.direction ?? null,
+        (value) => { bindNullable(node, 'direction', value); refreshPreview(); }
+      )));
+    }
+    return fields;
+  }
+
+  function effectSpecificBox(node) {
+    const get = () => node;
+    if (node.type === 'circular-sweep') return sweepOptionsEditor(get).box;
+    if (node.type === 'break-away') return breakAwayOptionsEditor(get).box;
+    if (node.type === 'liquid-streaks') return liquidStreaksOptionsEditor(get).box;
+    if (node.type === 'liquid-drops') return liquidDropsOptionsEditor(get).box;
+    if (node.type === 'liquid-swirl') return liquidSwirlOptionsEditor(get).box;
+    if (node.type === 'pixel') return pixelOptionsEditor(get).box;
+    if (node.type === 'curtain') return curtainOptionsEditor(get).box;
+    if (node.type === 'card-wipe') return cardWipeOptionsEditor(get).box;
+    if (node.type === 'burn') return burnOptionsEditor(get).box;
+    if (node.type === 'corner-converge') return cornerConvergeOptionsEditor(get).box;
+    return null;
+  }
+
+  function buildNodeCard(graph, node) {
+    const nodeIndex = () => graph.nodes.indexOf(node);
+    const card = h('div', { class: 'node-card', 'data-node-id': node.id });
+    const idInput = h('input', {
+      type: 'text',
+      class: 'node-id-input',
+      value: node.id,
+      title: 'Node ID',
+      'aria-label': 'Node ID',
+      onchange: (event) => renameNode(graph, node, event.target)
+    });
+    const typeSelect = selectControl(NODE_GRAPH_TYPES, node.type, (type) => {
+      if (!type || type === node.type) return;
+      const index = nodeIndex();
+      if (index < 0) return;
+      const replacement = defaultNodeForType(graph, node.id, type);
+      graph.nodes[index] = replacement;
+      if (isStateNodeType(type) && !graph.output) graph.output = replacement.id;
+      sanitizeGraphRefs(graph);
+      buildEditor();
+      scheduleLayout();
+      refreshPreview();
+    });
+    const header = h('div', { class: 'node-card-header' },
+      h('span', { class: 'node-drag-handle', title: 'Drag to move node', text: '⠿' }),
+      idInput,
+      typeSelect,
+      h('button', {
+        type: 'button',
+        class: 'ghost danger small node-remove',
+        title: 'Remove node',
+        text: '×',
+        onclick: () => {
+          const index = nodeIndex();
+          if (index < 0) return;
+          graph.nodes.splice(index, 1);
+          sanitizeGraphRefs(graph);
+          buildEditor();
+          scheduleLayout();
+          refreshPreview();
+        }
+      })
+    );
+    card.append(header);
+
+    const body = h('div', { class: 'node-card-body' });
+    if (node.type === 'reveal') {
+      body.append(h('div', { class: 'muted', text: 'Outputs the oriented reveal value for this animation.' }));
+    } else if (node.type === 'progress') {
+      body.append(h('div', { class: 'muted', text: 'Outputs raw linear progress from 0 to 1.' }));
+    } else if (node.type === 'constant') {
+      body.append(field('Value', numberControl(node.value, (value) => { bindNullable(node, 'value', value); refreshPreview(); }, { step: 'any', placeholder: '0' })));
+    } else if (node.type === 'ease') {
+      body.append(field('Input', scalarPortSelect(graph, node, 'input', 'Select scalar node…')));
+      body.append(field('Easing', selectControl(
+        [{ value: '', label: 'Default (ease-in-out-cubic)' }, ...EASINGS],
+        node.easing ?? null,
+        (value) => { bindNullable(node, 'easing', value); refreshPreview(); }
+      )));
+    } else if (node.type === 'math') {
+      body.append(field('Operation', selectControl(
+        MATH_OPS.map((op) => ({ value: op, label: pretty(op) })),
+        node.op ?? 'add',
+        (value) => {
+          node.op = value || 'add';
+          const ports = mathOpPorts(node.op);
+          node.inputs ||= {};
+          for (const unused of ['a', 'b', 'c']) {
+            if (!ports.includes(unused)) delete node.inputs[unused];
+          }
+          const sources = scalarNodeIds(graph).filter((id) => id !== node.id);
+          for (const port of ports) {
+            if (!node.inputs[port] && sources.length) node.inputs[port] = sources[0];
+          }
+          buildEditor();
+          scheduleLayout();
+          refreshPreview();
+        }
+      )));
+      for (const port of mathOpPorts(node.op ?? 'add')) {
+        body.append(field(`Input ${port.toUpperCase()}`, scalarPortSelect(graph, node, port, 'Select scalar node…')));
+      }
+    } else if (node.type === 'transform') {
+      const ports = [
+        ['opacity', 'Opacity', '1'],
+        ['scale', 'Scale', '1'],
+        ['rotation', 'Rotation', '0'],
+        ['offset_x', 'Offset X', '0'],
+        ['offset_y', 'Offset Y', '0']
+      ];
+      for (const [port, label, placeholder] of ports) {
+        body.append(field(label, h('div', { class: 'node-port-row' },
+          scalarPortSelect(graph, node, port, '(default)'),
+          numberControl(node[port], (value) => { bindNullable(node, port, value); refreshPreview(); }, { step: 'any', placeholder })
+        )));
+      }
+    } else if (node.type === 'merge') {
+      node.sources = Array.isArray(node.sources) ? node.sources : [];
+      const choices = stateNodeIds(graph).filter((id) => id !== node.id);
+      const rows = h('div', { class: 'node-sources' });
+      node.sources.forEach((source, index) => {
+        const rowSelect = selectControl(
+          choices.length ? choices : [{ value: '', label: 'No other state nodes' }],
+          choices.includes(source) ? source : null,
+          (value) => {
+            if (value) node.sources[index] = value;
+            updateEdges();
+            refreshPreview();
+          }
+        );
+        rows.append(h('div', { class: 'node-source-row' },
+          rowSelect,
+          h('button', {
+            type: 'button',
+            class: 'ghost danger small',
+            title: 'Remove source',
+            text: '×',
+            onclick: () => {
+              node.sources.splice(index, 1);
+              buildEditor();
+              scheduleLayout();
+              refreshPreview();
+            }
+          })
+        ));
+      });
+      body.append(field('State sources (combined in order)', rows));
+      body.append(h('button', {
+        type: 'button',
+        class: 'ghost small',
+        text: '+ Add source',
+        disabled: choices.length === 0,
+        onclick: () => {
+          if (!choices.length) return;
+          const unused = choices.find((id) => !node.sources.includes(id)) ?? choices[0];
+          node.sources.push(unused);
+          buildEditor();
+          scheduleLayout();
+          refreshPreview();
+        }
+      }));
+    } else if (NODE_GRAPH_EFFECT_TYPES.has(node.type)) {
+      body.append(field('Reveal input', scalarPortSelect(graph, node, 'reveal', '(graph reveal)')));
+      const common = commonEffectFields(node);
+      if (common.length) body.append(h('div', { class: 'grid' }, ...common));
+      const specific = effectSpecificBox(node);
+      if (specific) body.append(specific);
+    }
+    card.append(body);
+
+    const handle = header.querySelector('.node-drag-handle');
+    handle.addEventListener('pointerdown', (event) => {
+      if (event.button !== undefined && event.button !== 0) return;
+      event.preventDefault();
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const startLeft = card.offsetLeft;
+      const startTop = card.offsetTop;
+      handle.setPointerCapture?.(event.pointerId);
+      card.classList.add('dragging');
+      const move = (moveEvent) => {
+        const x = Math.max(0, startLeft + moveEvent.clientX - startX);
+        const y = Math.max(0, startTop + moveEvent.clientY - startY);
+        nodeGraphPositions.set(positionKey(node.id), { x, y });
+        layoutAndEdges();
+      };
+      const up = () => {
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('pointerup', up);
+        handle.removeEventListener('pointercancel', up);
+        card.classList.remove('dragging');
+        layoutAndEdges();
+      };
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', up);
+      handle.addEventListener('pointercancel', up);
+    });
+    return card;
+  }
+
+  function buildEditor() {
+    built = true;
+    box.replaceChildren();
+    cards = new Map();
+    canvas = null;
+    edgesSvg = null;
+    const graph = ensureNodeGraph(getAnimation());
+    currentGraph = graph;
+
+    const presetSelect = selectControl(
+      [{ value: '', label: 'Load preset…' }, ...NODE_GRAPH_PRESETS.map((kind) => ({ value: kind, label: pretty(kind) }))],
+      null,
+      (kind) => {
+        if (!kind) return;
+        const animation = getAnimation();
+        if (!animation) return;
+        animation.node_graph = nodeGraphPreset(kind);
+        clearPositions();
+        buildEditor();
+        scheduleLayout();
+        refreshPreview();
+      }
+    );
+
+    const addType = h('select', { 'aria-label': 'New node type' });
+    for (const type of NODE_GRAPH_TYPES) addType.append(h('option', { value: type, text: pretty(type) }));
+    addType.value = 'fade';
+    const addButton = h('button', {
+      type: 'button',
+      class: 'small',
+      text: '+ Add',
+      onclick: () => {
+        const animation = getAnimation();
+        if (!animation) return;
+        const current = ensureNodeGraph(animation);
+        addNode(current, addType.value);
+        buildEditor();
+        scheduleLayout();
+        refreshPreview();
+      }
+    });
+
+    const states = stateNodeIds(graph);
+    if (!graph.output || !states.includes(graph.output)) graph.output = states[0] || '';
+    const outputSelect = selectControl(
+      [{ value: '', label: states.length ? 'Select output node…' : 'No state nodes yet' }, ...states.map((id) => ({ value: id, label: id }))],
+      graph.output || null,
+      (value) => {
+        graph.output = value || '';
+        updateEdges();
+        refreshPreview();
+      }
+    );
+
+    const toolbar = h('div', { class: 'node-graph-toolbar' },
+      field('Preset', presetSelect),
+      field('Add node', h('div', { class: 'node-port-row' }, addType, addButton)),
+      field('Output node', outputSelect)
+    );
+    const hint = h('div', {
+      class: 'muted node-graph-hint',
+      text: 'Connect ports by choosing source nodes. Drag node headers to arrange the graph; changes refresh the preview above.'
+    });
+
+    stage = h('div', { class: 'node-graph-stage' });
+    canvas = h('div', { class: 'node-graph-canvas' });
+    edgesSvg = svgElement('svg', { class: 'node-graph-edges' });
+    canvas.append(edgesSvg);
+    if (!graph.nodes.length) {
+      canvas.append(h('div', {
+        class: 'empty node-graph-empty',
+        text: 'This graph is empty. Add a node or load a preset to start.'
+      }));
+    }
+    for (const node of graph.nodes) {
+      const card = buildNodeCard(graph, node);
+      cards.set(node.id, card);
+      canvas.append(card);
+    }
+    stage.append(canvas);
+    box.append(toolbar, hint, stage);
+    scheduleLayout();
+  }
+
+  function sync() {
+    const animation = getAnimation();
+    const visible = animation?.type === 'node-graph';
+    box.hidden = !visible;
+    if (!visible) return;
+    const graph = ensureNodeGraph(animation);
+    if (!built || currentGraph !== graph) buildEditor();
+    scheduleLayout();
+  }
+
+  sync();
+  return { box, sync };
+}
+
+function animationPreview(imageIndex, animation, options = {}) {
   let objectUrl = null;
   let renderedKey = null;
   let pendingKey = null;
   let requestId = 0;
-  let visible = false;
+  let visible = Boolean(options.initiallyOpen);
   let refreshTimer = null;
   let root = null;
 
   const image = h('img', { class: 'anim-preview-frame', alt: 'Animation preview', hidden: true });
   const status = h('span', { class: 'status anim-preview-status' });
-  const body = h('div', { class: 'anim-preview-body', hidden: true }, image);
+  const body = h('div', { class: 'anim-preview-body', hidden: !visible }, image);
   const button = h('button', {
     class: 'ghost small',
     type: 'button',
-    text: 'Preview',
-    title: 'Show an animated preview with the current settings',
-    'aria-expanded': 'false',
+    text: visible ? 'Hide preview' : 'Preview',
+    title: visible ? 'Hide preview' : 'Show an animated preview with the current settings',
+    'aria-expanded': String(visible),
     onclick: toggle
   });
 
@@ -853,21 +1530,8 @@ function animationPreview(imageIndex, animation) {
     }, 250);
   }
 
-  async function toggle() {
-    if (visible) {
-      visible = false;
-      requestId++;
-      pendingKey = null;
-      clearTimeout(refreshTimer);
-      refreshTimer = null;
-      body.hidden = true;
-      button.textContent = 'Preview';
-      button.title = 'Show an animated preview with the current settings';
-      button.setAttribute('aria-expanded', 'false');
-      setStatus(status, '');
-      return;
-    }
-
+  async function show() {
+    if (visible) return;
     visible = true;
     body.hidden = false;
     button.textContent = 'Hide preview';
@@ -876,14 +1540,46 @@ function animationPreview(imageIndex, animation) {
     await renderPreview();
   }
 
+  function hide() {
+    if (!visible) return;
+    visible = false;
+    requestId++;
+    pendingKey = null;
+    clearTimeout(refreshTimer);
+    refreshTimer = null;
+    body.hidden = true;
+    button.textContent = 'Preview';
+    button.title = 'Show an animated preview with the current settings';
+    button.setAttribute('aria-expanded', 'false');
+    setStatus(status, '');
+  }
+
+  async function toggle() {
+    if (visible) {
+      hide();
+      return;
+    }
+    await show();
+  }
+
   root = h('div', { class: 'anim-preview' },
     h('div', { class: 'anim-preview-actions' }, button, status),
     body
   );
+  root.previewApi = {
+    open: () => { show(); },
+    close: hide,
+    isOpen: () => visible
+  };
   animationPreviews.add({
     isConnected: () => root.isConnected,
     scheduleRefresh
   });
+  if (visible) {
+    setTimeout(() => {
+      if (root.isConnected && visible) renderPreview();
+    }, 0);
+  }
   return root;
 }
 
@@ -1598,6 +2294,9 @@ function imageCard(image, index) {
 function animationEditor(image, imageIndex, key, title) {
   const box = h('div', { class: 'animation-box' }, h('h4', { text: title }));
   const animation = image[key];
+  const recordKey = isTemplateEditor() ? `template:${template.id}` : `session:${session.id}`;
+  const preview = animationPreview(imageIndex, { kind: key }, { initiallyOpen: animation?.type === 'node-graph' });
+  const nodeGraph = nodeGraphEditor(() => image[key], `${recordKey}:${imageIndex}:${key}`);
   const set = (fieldName, value) => {
     if (value === null || value === undefined || value === '') delete image[key]?.[fieldName];
     else {
@@ -1625,6 +2324,10 @@ function animationEditor(image, imageIndex, key, title) {
         image[key] ||= {};
         image[key].type = value;
       }
+      if (value === 'node-graph') {
+        ensureNodeGraph(image[key]);
+        preview.previewApi.open();
+      }
       sweep.sync();
       breakAway.sync();
       liquidStreaks.sync();
@@ -1635,16 +2338,18 @@ function animationEditor(image, imageIndex, key, title) {
       cardWipe.sync();
       burn.sync();
       cornerConverge.sync();
+      nodeGraph.sync();
     }
   );
 
-  box.append(animationPreview(imageIndex, { kind: key }));
+  box.append(preview);
   box.append(field('Type', typeSelect));
   box.append(h('div', { class: 'grid', style: 'margin-top:8px' },
     field('Duration (s)', numberControl(animation?.duration, (value) => set('duration', value), { min: '0', step: '0.1' })),
     field('Easing', selectControl([{ value: '', label: 'Default' }, ...EASINGS], animation?.easing ?? null, (value) => set('easing', value))),
     field('Direction', selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], animation?.direction ?? null, (value) => set('direction', value)))
   ));
+  box.append(nodeGraph.box);
   box.append(sweep.box);
   box.append(breakAway.box);
   box.append(liquidStreaks.box);
@@ -1655,6 +2360,7 @@ function animationEditor(image, imageIndex, key, title) {
   box.append(cardWipe.box);
   box.append(burn.box);
   box.append(cornerConverge.box);
+  nodeGraph.sync();
   return box;
 }
 
@@ -1671,6 +2377,9 @@ function subAnimationEditor(image, imageIndex) {
         renderImages();
       }
     });
+    const recordKey = isTemplateEditor() ? `template:${template.id}` : `session:${session.id}`;
+    const preview = animationPreview(imageIndex, { kind: 'sub_animation', index }, { initiallyOpen: sub.type === 'node-graph' });
+    const nodeGraph = nodeGraphEditor(() => sub, `${recordKey}:${imageIndex}:sub:${index}`);
     const sweep = sweepOptionsEditor(() => sub);
     const breakAway = breakAwayOptionsEditor(() => sub);
     const liquidStreaks = liquidStreaksOptionsEditor(() => sub);
@@ -1683,6 +2392,10 @@ function subAnimationEditor(image, imageIndex) {
     const cornerConverge = cornerConvergeOptionsEditor(() => sub);
     const typeSelect = selectControl(SUB_TYPES, sub.type, (value) => {
       if (value) sub.type = value;
+      if (value === 'node-graph') {
+        ensureNodeGraph(sub);
+        preview.previewApi.open();
+      }
       sweep.sync();
       breakAway.sync();
       liquidStreaks.sync();
@@ -1693,8 +2406,9 @@ function subAnimationEditor(image, imageIndex) {
       cardWipe.sync();
       burn.sync();
       cornerConverge.sync();
+      nodeGraph.sync();
     });
-    container.append(animationPreview(imageIndex, { kind: 'sub_animation', index }));
+    container.append(preview);
     container.append(h('div', { class: 'sub-row' },
       field('Type', typeSelect),
       field('Start (s)', numberControl(sub.start, (value) => { sub.start = value ?? 0; }, { min: '0', step: '0.1' })),
@@ -1704,6 +2418,7 @@ function subAnimationEditor(image, imageIndex) {
       field('Direction', selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], sub.direction ?? null, (value) => bindNullable(sub, 'direction', value))),
       remove
     ));
+    container.append(nodeGraph.box);
     container.append(sweep.box);
     container.append(breakAway.box);
     container.append(liquidStreaks.box);
@@ -1714,6 +2429,7 @@ function subAnimationEditor(image, imageIndex) {
     container.append(cardWipe.box);
     container.append(burn.box);
     container.append(cornerConverge.box);
+    nodeGraph.sync();
   });
   container.append(h('button', {
     class: 'ghost small',

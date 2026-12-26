@@ -1507,6 +1507,38 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   pass. An ffmpeg render with node-graph entry/exit transitions produced a
   1920x1080 20-fps 48-frame video.
 
+### CR-057 — Node graph web editor and preview
+
+- **Status:** done on `feature/node-graph-ui`.
+- **Request:** build a web UI to create and edit node-based transition graphs
+  and preview the resulting animation.
+- **Design:**
+  - Add `node-graph` to entry, exit and sub-animation type selectors in the web
+    editor, creating a default graph the first time it is selected.
+  - Add an inline node graph editor with preset loading for every built-in
+    type, scalar/state/effect node creation, rename/remove/type changes,
+    port and merge-source selectors, output-node selection, draggable cards
+    and live connection edges.
+  - Reuse the existing entry/exit/sub-animation preview endpoint and GIF
+    renderer; node graphs open their preview automatically, show render
+    validation errors inline, and refresh on graph edits.
+  - Expose effect tuning fields (including every effect-specific option) on
+    effect nodes and scalar fields/ports on transform, ease and math nodes.
+- **Tasks:**
+  - [x] Add node graph types, presets and editor UI to the embedded page.
+  - [x] Wire preview auto-open and refresh for graph edits.
+  - [x] Add backend preview regression coverage for custom graphs, exit/sub
+    modes and invalid graph errors.
+  - [x] Update README web interface and limits documentation.
+  - [x] Run fmt, clippy, tests, rustdoc, JS syntax check, HTTP smoke test and
+    diff check.
+- **Verification:** 144 unit tests, 3 disable-crossfade tests, 1 node-graph
+  render parity test, 40 render-pipeline tests, 4 schema tests and 1 doctest
+  pass; fmt, Clippy (`-D warnings`), rustdoc (`-D warnings`), JavaScript syntax
+  and `git diff --check` pass. A served-UI HTTP smoke test saved a custom
+  node-graph entry config, received GIF previews for entry/exit (200
+  `image/gif`), and got a 400 inline-ready error for an invalid graph output.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

@@ -1895,6 +1895,96 @@ mod tests {
         .is_err());
     }
 
+    #[test]
+    fn node_graph_animation_previews_render_and_report_invalid_graphs() {
+        use crate::config::{
+            AnimationConfig, AnimationKind, Easing, SubAnimationConfig, SubAnimationMode,
+        };
+        use crate::node_graph::builtin_preset;
+
+        let directory = tempfile::tempdir().unwrap();
+        let session_dir = directory.path();
+        std::fs::create_dir_all(session_dir.join("images")).unwrap();
+        let source = image::RgbaImage::from_fn(80, 60, |x, y| {
+            image::Rgba([(x * 3) as u8, (y * 4) as u8, 160, 255])
+        });
+        source
+            .save(session_dir.join("images").join("a.png"))
+            .unwrap();
+
+        let mut config = default_config();
+        config.output.width = Some(80);
+        config.output.height = Some(60);
+        config.output.background = Some("#000000".to_owned());
+        let mut image = new_image_config(PathBuf::from("images/a.png"), &AppConfig::default());
+        image.duration = Some(2.0);
+        image.fit = Some(Fit::Stretch);
+
+        // Match the JSON shape produced by the web node graph editor.
+        let custom_entry: AnimationConfig = serde_json::from_value(serde_json::json!({
+            "type": "node-graph",
+            "duration": 1.0,
+            "easing": "linear",
+            "node_graph": {
+                "output": "result",
+                "nodes": [
+                    { "id": "reveal", "type": "reveal" },
+                    { "id": "fade", "type": "fade", "inputs": { "reveal": "reveal" } },
+                    {
+                        "id": "slide",
+                        "type": "slide",
+                        "direction": "right",
+                        "distance": 0.6,
+                        "inputs": { "reveal": "reveal" }
+                    },
+                    { "id": "result", "type": "merge", "sources": ["slide", "fade"] }
+                ]
+            }
+        }))
+        .unwrap();
+        let graph_animation = |kind| AnimationConfig {
+            kind: Some(AnimationKind::NodeGraph),
+            duration: Some(1.0),
+            easing: Some(Easing::Linear),
+            node_graph: builtin_preset(kind),
+            ..AnimationConfig::default()
+        };
+        image.entry = Some(custom_entry);
+        image.exit = Some(graph_animation(AnimationKind::CardWipe));
+        image.sub_animations = vec![SubAnimationConfig {
+            start: 0.5,
+            mode: SubAnimationMode::Pulse,
+            animation: graph_animation(AnimationKind::LiquidDrops),
+        }];
+        config.images.push(image);
+
+        let engine = Engine::with_defaults();
+        let preview = |config: &UserConfig, animation| {
+            render_animation_preview_gif(&engine, config.clone(), session_dir, None, 0, animation)
+        };
+        let entry = preview(&config, PreviewAnimation::Entry).unwrap();
+        let exit = preview(&config, PreviewAnimation::Exit).unwrap();
+        let sub = preview(&config, PreviewAnimation::SubAnimation { index: 0 }).unwrap();
+        for gif in [&entry, &exit, &sub] {
+            assert!(gif.starts_with(b"GIF89a") || gif.starts_with(b"GIF87a"));
+        }
+        assert_ne!(entry, exit);
+        assert_ne!(entry, sub);
+
+        let mut invalid = config.clone();
+        invalid.images[0]
+            .entry
+            .as_mut()
+            .unwrap()
+            .node_graph
+            .as_mut()
+            .unwrap()
+            .output = "missing".to_owned();
+        let error = preview(&invalid, PreviewAnimation::Entry)
+            .expect_err("unknown graph output must fail preview rendering");
+        assert!(format!("{error:#}").contains("missing"));
+    }
+
     #[tokio::test]
     async fn preview_endpoints_return_gifs_for_sessions_and_templates() {
         let (_directory, state) = test_state();
