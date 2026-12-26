@@ -984,20 +984,36 @@ fn exit_is_running(image: &ResolvedImage, t: f64, duration: f64) -> bool {
 /// point the motion state is frozen at its value at the exit start and used as
 /// the exit image; the exit animation is applied on top of that frozen state.
 /// This avoids both a jump back to the static image and the exit animation
-/// being masked by motion continuing underneath it.
+/// being masked by motion continuing underneath it. A timed motion window
+/// (`start` / `duration`) is only active between its boundaries and its
+/// sample time is relative to the window start.
 fn motion_for_frame<'a>(image: &'a ResolvedImage, t: f64, duration: f64) -> Option<MotionAt<'a>> {
     if !image.motion.is_active() {
         return None;
     }
+    let start = image.motion.start.max(0.0);
+    let end = match image.motion.duration {
+        Some(length) => (start + length).min(duration),
+        None => duration,
+    };
     let sample_t = if exit_is_running(image, t, duration) {
         (duration - image.exit.duration).max(0.0)
     } else {
         t
     };
+    if sample_t < start || sample_t > end {
+        return None;
+    }
+    let local_t = sample_t - start;
+    let local_duration = image
+        .motion
+        .duration
+        .map(|length| length.min((duration - start).max(0.0)))
+        .unwrap_or((duration - start).max(0.0));
     Some(MotionAt {
         motion: &image.motion,
-        t: sample_t,
-        duration,
+        t: local_t,
+        duration: local_duration,
     })
 }
 

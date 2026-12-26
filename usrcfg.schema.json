@@ -1682,7 +1682,7 @@
           ]
         },
         "motion": {
-          "description": "Continuous motion applied while this image is displayed. Overrides the\ntop-level `[motion]` section completely; `type = \"none\"` disables it.",
+          "description": "Continuous motion applied while this image is displayed (or inside\nits optional `start`/`duration` window). Overrides the top-level\n`[motion]` section completely; `type = \"none\"` disables it.",
           "anyOf": [
             {
               "$ref": "#/$defs/MotionConfig"
@@ -1761,7 +1761,7 @@
       ]
     },
     "MotionConfig": {
-      "description": "Continuous motion applied to an image while it is displayed.\n\nUnlike entry/exit animations, motion runs for the whole image slot and is\nindependent of the image's transforms. The same keys are accepted in the\ntop-level `[motion]` section (applied to every image) and in\n`[images.motion]` (overrides the global section for that image).",
+      "description": "Continuous motion applied to an image while it is displayed.\n\nUnlike entry/exit animations, motion is independent of the image's\ntransforms. By default it runs for the whole image slot; optional\n`start`/`duration` keys limit it to a window inside each slot. The same keys\nare accepted in the top-level `[motion]` section (applied to every image)\nand in `[images.motion]` (overrides the global section for that image).",
       "type": "object",
       "properties": {
         "amplitude": {
@@ -1814,6 +1814,14 @@
             "null"
           ],
           "format": "float"
+        },
+        "duration": {
+          "description": "Optional duration of the motion window in seconds (default: the rest of\nthe image slot). Clamped to the remaining image time when resolved.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
         },
         "magnification": {
           "description": "`lens`: magnification strength (default: `0.35`).",
@@ -1886,7 +1894,15 @@
           "format": "float"
         },
         "speed": {
-          "description": "Cycles per second for periodic motions (default: `0.25`). Ignored by\n`ken-burns`, which spans the whole image slot.",
+          "description": "Cycles per second for periodic motions (default: `0.25`). Ignored by\n`ken-burns`, which spans the whole motion window (default: the image\nslot).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "start": {
+          "description": "Optional start time in seconds relative to the start of the image slot\n(default: `0.0`). When set on a per-image motion it lets the motion be\nplaced inside the image timeline; top-level `[motion]` applies the same\nwindow to every image that inherits it.",
           "type": [
             "number",
             "null"
@@ -1973,7 +1989,7 @@
           "const": "none"
         },
         {
-          "description": "Slowly zoom in and pan across the image for the whole slot.",
+          "description": "Slowly zoom in and pan across the image for the whole motion window.",
           "type": "string",
           "const": "ken-burns"
         },

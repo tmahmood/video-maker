@@ -226,6 +226,150 @@
   .node-source-row { display: grid; grid-template-columns: minmax(0, 1fr) 32px; gap: 4px; }
   .node-source-row button { min-height: 32px; padding: 2px 6px; }
   .node-graph-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; }
+  .timeline-toolbar { margin-bottom: 10px; }
+  .timeline-palette { display: flex; flex-direction: column; gap: 8px; }
+  .timeline-palette-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card-2); }
+  .palette-label { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-right: 4px; }
+  .palette-chip {
+    min-height: 30px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid #354158;
+    background: #172133;
+    color: #cfe0ff;
+    font-size: .76rem;
+    font-weight: 600;
+    cursor: grab;
+    user-select: none;
+  }
+  .palette-chip.motion { border-color: #2f5a4e; background: #12231e; color: #b5f1df; }
+  .palette-chip:hover { border-color: var(--accent); }
+  .palette-chip.armed { outline: 2px solid var(--accent); outline-offset: 1px; background: #223c6b; color: #fff; }
+  .palette-chip:active { cursor: grabbing; }
+  .timeline-hint { margin: 8px 0 0; font-size: .8rem; }
+  .timeline-scroll {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, .02), transparent 90px),
+      #0d1015;
+  }
+  .timeline-inner { min-width: 100%; position: relative; }
+  .timeline-row { display: flex; align-items: stretch; border-top: 1px solid var(--line); }
+  .timeline-row:first-child { border-top: 0; }
+  .timeline-label {
+    position: sticky;
+    left: 0;
+    z-index: 6;
+    width: 132px;
+    flex: 0 0 132px;
+    display: flex;
+    align-items: center;
+    padding: 8px 10px;
+    background: #12161e;
+    border-right: 1px solid var(--line);
+    color: var(--muted);
+    font-size: .72rem;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+  .timeline-ruler-row { min-height: 30px; }
+  .timeline-ruler { height: 30px; min-height: 30px; }
+  .timeline-tick {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    padding: 5px 0 0 4px;
+    border-left: 1px solid #2f3643;
+    color: var(--muted);
+    font-size: .67rem;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .timeline-lane { position: relative; flex: 0 0 auto; min-height: 54px; }
+  .timeline-lane-images { height: 74px; }
+  .timeline-lane.armed-target { cursor: copy; background: rgba(91, 140, 255, .08); }
+  .timeline-lane.drag-over { background: rgba(91, 140, 255, .18); box-shadow: inset 0 0 0 1px var(--accent); }
+  .timeline-image-clip {
+    position: absolute;
+    top: 9px;
+    bottom: 9px;
+    min-width: 10px;
+    border: 1px solid #3b4861;
+    border-radius: 8px;
+    background: #192233;
+    overflow: hidden;
+    cursor: pointer;
+    transition: border-color .12s ease, box-shadow .12s ease;
+  }
+  .timeline-image-clip.selected { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(91, 140, 255, .28); z-index: 2; }
+  .timeline-clip-thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .28; pointer-events: none; }
+  .timeline-clip-label { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; overflow: hidden; }
+  .timeline-clip-label strong { font-size: .78rem; white-space: nowrap; }
+  .timeline-clip-label span { color: var(--muted); font-size: .68rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .timeline-block {
+    position: absolute;
+    top: 9px;
+    bottom: 9px;
+    min-width: 8px;
+    display: flex;
+    align-items: center;
+    padding: 4px 9px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    font-size: .72rem;
+    font-weight: 600;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+    transition: box-shadow .12s ease;
+  }
+  .timeline-block.entry { background: #1d3350; border-color: #3d6ca8; color: #d6e8ff; }
+  .timeline-block.exit { background: #322345; border-color: #6c4c9d; color: #ecdfff; }
+  .timeline-block.sub { background: #13373a; border-color: #2c7b82; color: #c5f5f7; }
+  .timeline-block.motion { background: #17362c; border-color: #2f7d64; color: #c6f4e3; }
+  .timeline-block.inherited { background: transparent; border-style: dashed; opacity: .82; cursor: pointer; }
+  .timeline-block.selected { box-shadow: 0 0 0 2px #fff, 0 4px 14px rgba(0, 0, 0, .35); z-index: 4; }
+  .timeline-block.dragging { cursor: grabbing; z-index: 5; box-shadow: 0 8px 20px rgba(0, 0, 0, .5); }
+  .timeline-block-label { overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+  .timeline-resize {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: 10px;
+    cursor: ew-resize;
+    touch-action: none;
+  }
+  .timeline-resize.left { right: auto; left: 0; }
+  .timeline-resize::after {
+    content: "";
+    position: absolute;
+    top: 25%;
+    bottom: 25%;
+    right: 3px;
+    width: 2px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, .45);
+  }
+  .timeline-resize.left::after { right: auto; left: 3px; }
+  .timeline-inspector { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .timeline-inspector-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .timeline-inspector-title { display: flex; flex-direction: column; gap: 2px; }
+  .timeline-inspector-title strong { font-size: .95rem; }
+  .timeline-inspector-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .timeline-inspector-actions button { min-height: 34px; padding: 4px 10px; font-size: .8rem; }
+  .timeline-inspector-body { display: flex; flex-direction: column; gap: 10px; }
+  .timeline-inspector-body .grid { align-items: end; }
+  .timeline-inspector-hint { margin: 0; font-size: .8rem; }
+  .timeline-inspector .subcard { margin-top: 0; }
+  .timeline-inspector .node-graph-editor { margin-top: 0; }
+
   @media (max-width: 520px) {
     main { padding: 12px; }
     .actions button, .actions .button { flex-basis: 100%; }
@@ -478,6 +622,7 @@ let editorMode = 'session';
 let config = null;
 let busy = false;
 const animationPreviews = new Set();
+const animationPreviewVisibility = new Map();
 let animationPreviewRefreshTimer = null;
 
 function scheduleAnimationPreviewRefresh() {
@@ -1450,7 +1595,13 @@ function animationPreview(imageIndex, animation, options = {}) {
   let renderedKey = null;
   let pendingKey = null;
   let requestId = 0;
-  let visible = Boolean(options.initiallyOpen);
+  const stateKey = options.stateKey || null;
+  if (stateKey && !animationPreviewVisibility.has(stateKey)) {
+    animationPreviewVisibility.set(stateKey, Boolean(options.initiallyOpen));
+  }
+  let visible = stateKey
+    ? Boolean(animationPreviewVisibility.get(stateKey))
+    : Boolean(options.initiallyOpen);
   let refreshTimer = null;
   let root = null;
 
@@ -1534,6 +1685,7 @@ function animationPreview(imageIndex, animation, options = {}) {
   async function show() {
     if (visible) return;
     visible = true;
+    if (stateKey) animationPreviewVisibility.set(stateKey, true);
     body.hidden = false;
     button.textContent = 'Hide preview';
     button.title = 'Hide preview';
@@ -1544,6 +1696,7 @@ function animationPreview(imageIndex, animation, options = {}) {
   function hide() {
     if (!visible) return;
     visible = false;
+    if (stateKey) animationPreviewVisibility.set(stateKey, false);
     requestId++;
     pendingKey = null;
     clearTimeout(refreshTimer);
@@ -1717,6 +1870,8 @@ async function openTemplate(id) {
     editorMode = 'template';
     session = null;
     config = structuredClone(template.config);
+    timelineView.selection = null;
+    timelineView.armed = null;
     showEditor();
     renderEditor();
   } catch (error) {
@@ -1790,6 +1945,8 @@ async function openSession(id) {
     editorMode = 'session';
     template = null;
     config = structuredClone(session.config);
+    timelineView.selection = null;
+    timelineView.armed = null;
     showEditor();
     renderEditor();
   } catch (error) {
@@ -2065,12 +2222,14 @@ function renderGlobalMotion() {
   container.replaceChildren();
   container.append(motionEditor(
     () => config.motion,
-    (motion) => { config.motion = motion; },
-    false
+    (motion) => { if (motion === null) delete config.motion; else config.motion = motion; },
+    false,
+    { onChange: () => renderImages() }
   ));
 }
 
-function motionEditor(getMotion, setMotion, allowInherit) {
+function motionEditor(getMotion, setMotion, allowInherit, settings = {}) {
+  const { showTiming = false, onChange = null } = settings;
   const current = () => getMotion() || {};
   const ensure = () => {
     let motion = getMotion();
@@ -2153,11 +2312,21 @@ function motionEditor(getMotion, setMotion, allowInherit) {
     )
   };
   const kindBoxes = Object.values(movementFields);
-  const common = h('div', { class: 'grid', style: 'margin-top:8px' },
+  const commonFields = [
     field('Strength', numberControl(current().strength, (value) => set('strength', value), { min: '0', max: '3', step: '0.05', placeholder: '1' })),
     field('Speed (cycles/s)', numberControl(current().speed, (value) => set('speed', value), { min: '0', max: '10', step: '0.05', placeholder: '0.25' })),
     field('Seed', integerControl(current().seed, (value) => set('seed', value), { min: 0, placeholder: 'Auto' }))
-  );
+  ];
+  let startControl = null;
+  let durationControl = null;
+  if (showTiming) {
+    startControl = numberControl(current().start, (value) => set('start', value === null ? null : Math.max(0, value)), { min: '0', step: '0.1', placeholder: '0' });
+    durationControl = numberControl(current().duration, (value) => set('duration', value === null ? null : Math.max(0.05, value)), { min: '0.05', step: '0.1', placeholder: 'Rest of image' });
+    startControl.addEventListener('change', () => onChange?.());
+    durationControl.addEventListener('change', () => onChange?.());
+    commonFields.push(field('Start (s)', startControl), field('Duration (s)', durationControl));
+  }
+  const common = h('div', { class: 'grid', style: 'margin-top:8px' }, ...commonFields);
   const body = h('div', {}, common, ...kindBoxes);
   const options = [
     { value: '', label: allowInherit ? 'Inherit global' : 'Off' },
@@ -2176,9 +2345,13 @@ function motionEditor(getMotion, setMotion, allowInherit) {
     } else {
       const motion = ensure();
       motion.type = value;
+      if (value === 'none' && !showTiming) {
+        // Global and per-image disables keep the type marker.
+      }
       setMotion(motion);
     }
     sync();
+    onChange?.();
   });
   const sync = () => {
     const kind = current().type || '';
@@ -2220,231 +2393,914 @@ function effectsEditor(getEffects, setEffects) {
   return container;
 }
 
+const DEFAULT_IMAGE_DURATION = 3.0;
+const DEFAULT_ANIMATION_DURATION = 0.8;
+const DEFAULT_SUB_DURATION = 0.5;
+const DEFAULT_MOTION_DURATION = 1.5;
+const MIN_TIMELINE_DURATION = 0.05;
+const TIMELINE_LABEL_WIDTH = 132;
+const timelineView = { selection: null, armed: null, dragPayload: null };
+
+function roundTimelineTime(value) {
+  return Math.round(value * 100) / 100;
+}
+
+function formatTimelineSeconds(value) {
+  return `${Number(roundTimelineTime(value).toFixed(2))}s`;
+}
+
+function timelineRecordKey() {
+  return isTemplateEditor() ? `template:${template.id}` : `session:${session.id}`;
+}
+
+function imageDurationForTimeline(image) {
+  const value = Number(image?.duration);
+  return Number.isFinite(value) && value > 0 ? value : DEFAULT_IMAGE_DURATION;
+}
+
+function timelineLayout(images) {
+  const offsets = [];
+  const durations = [];
+  let total = 0;
+  for (const image of images) {
+    const duration = imageDurationForTimeline(image);
+    offsets.push(total);
+    durations.push(duration);
+    total += duration;
+  }
+  return { offsets, durations, total };
+}
+
+function clampTimelineDuration(value, max) {
+  const limit = Math.max(0.001, max);
+  const minimum = Math.min(MIN_TIMELINE_DURATION, limit);
+  return Math.min(limit, Math.max(minimum, Number.isFinite(value) ? value : minimum));
+}
+
+function sameTimelineSelection(left, right) {
+  if (!left || !right) return false;
+  return left.kind === right.kind
+    && left.imageIndex === right.imageIndex
+    && (left.subIndex ?? -1) === (right.subIndex ?? -1);
+}
+
+function normalizeTimelineSelection(images) {
+  let selection = timelineView.selection;
+  if (!selection || !images[selection.imageIndex]) {
+    selection = { kind: 'image', imageIndex: 0 };
+  }
+  if (selection.kind === 'sub' && !(images[selection.imageIndex].sub_animations || [])[selection.subIndex]) {
+    selection = { kind: 'image', imageIndex: selection.imageIndex };
+  }
+  timelineView.selection = selection;
+  return selection;
+}
+
+function timelineCommit(selection) {
+  if (selection) timelineView.selection = selection;
+  scheduleAnimationPreviewRefresh();
+  renderImages();
+}
+
+function isPaletteCompatible(payload, laneKind) {
+  if (!payload) return false;
+  if (payload.category === 'motion') return laneKind === 'motion';
+  return laneKind === 'transition' || laneKind === 'sub';
+}
+
+function parseTimelineDrag(event) {
+  try {
+    const raw = event.dataTransfer?.getData('application/x-animation-effect')
+      || event.dataTransfer?.getData('text/plain');
+    if (!raw) return null;
+    const payload = JSON.parse(raw);
+    if (!payload || typeof payload.type !== 'string' || typeof payload.category !== 'string') return null;
+    return payload;
+  } catch (_) {
+    return null;
+  }
+}
+
+function timelineImageUrl(image) {
+  if (isTemplateEditor()) return template.image_url || '';
+  const fileName = String(image.path || '').split('/').pop();
+  return fileName
+    ? `/api/sessions/${encodeURIComponent(session.id)}/files/${encodeURIComponent(fileName)}`
+    : '';
+}
+
+function timelinePalette() {
+  const toolbar = h('div', { class: 'timeline-toolbar' });
+  const palette = h('div', { class: 'timeline-palette' });
+  const addGroup = (label, category, kinds) => {
+    const group = h('div', { class: 'timeline-palette-group' },
+      h('span', { class: 'palette-label', text: label })
+    );
+    for (const kind of kinds) {
+      const payload = { category, type: kind };
+      const armed = Boolean(timelineView.armed
+        && timelineView.armed.category === category
+        && timelineView.armed.type === kind);
+      const chip = h('button', {
+        type: 'button',
+        class: `palette-chip ${category}${armed ? ' armed' : ''}`,
+        draggable: 'true',
+        title: `Drag ${pretty(kind)} onto the timeline, or click it and then click a lane to place it`,
+        onclick: () => {
+          if (chip.dataset.dragged === '1') return;
+          const same = timelineView.armed && timelineView.armed.category === category && timelineView.armed.type === kind;
+          timelineView.armed = same ? null : payload;
+          renderImages();
+        }
+      }, pretty(kind));
+      chip.addEventListener('dragstart', (event) => {
+        timelineView.dragPayload = payload;
+        chip.dataset.dragged = '1';
+        try {
+          event.dataTransfer.effectAllowed = 'copy';
+          event.dataTransfer.setData('application/x-animation-effect', JSON.stringify(payload));
+          event.dataTransfer.setData('text/plain', JSON.stringify(payload));
+        } catch (_) { /* some browsers restrict custom types */ }
+      });
+      chip.addEventListener('dragend', () => {
+        timelineView.dragPayload = null;
+        setTimeout(() => { delete chip.dataset.dragged; }, 0);
+      });
+      group.append(chip);
+    }
+    palette.append(group);
+  };
+  addGroup('Effects', 'animation', ANIMATION_TYPES.filter((type) => type !== 'none'));
+  addGroup('Motion', 'motion', MOTION_KINDS);
+  toolbar.append(palette);
+  const hintText = timelineView.armed
+    ? `Click the ${timelineView.armed.category === 'motion' ? 'motion' : 'entry / exit or sub-effects'} lane to place ${pretty(timelineView.armed.type)}, or drop it onto the timeline.`
+    : 'Drag an effect onto the timeline (or click an effect, then click a lane). Transition effects go on the Entry / Exit or Sub-effects lanes; motion effects go on the Motion lane.';
+  toolbar.append(h('p', { class: 'muted timeline-hint', id: 'timeline-hint', text: hintText }));
+  return toolbar;
+}
+
+function animationOptionEditors(getAnimation) {
+  const editors = {
+    sweep: sweepOptionsEditor(getAnimation),
+    breakAway: breakAwayOptionsEditor(getAnimation),
+    liquidStreaks: liquidStreaksOptionsEditor(getAnimation),
+    liquidDrops: liquidDropsOptionsEditor(getAnimation),
+    liquidSwirl: liquidSwirlOptionsEditor(getAnimation),
+    pixel: pixelOptionsEditor(getAnimation),
+    curtain: curtainOptionsEditor(getAnimation),
+    cardWipe: cardWipeOptionsEditor(getAnimation),
+    burn: burnOptionsEditor(getAnimation),
+    cornerConverge: cornerConvergeOptionsEditor(getAnimation)
+  };
+  const list = Object.values(editors);
+  return {
+    boxes: list.map((editor) => editor.box),
+    sync: () => list.forEach((editor) => editor.sync())
+  };
+}
+
+function ensureAnimation(image, key) {
+  if (!image[key] || typeof image[key] !== 'object') image[key] = {};
+  const animation = image[key];
+  if (!animation.type) animation.type = 'fade';
+  return animation;
+}
+
+function attachTimelineBlock(block, selection, options = {}) {
+  const {
+    scale,
+    onDragStart = null,
+    onDragMove = null,
+    onResizeStart = null,
+    onResizeMove = null,
+    resizeSide = 'right',
+    onArmedClick = null
+  } = options;
+
+  if (onResizeStart && onResizeMove) {
+    const handle = h('span', { class: `timeline-resize ${resizeSide}`, title: 'Drag to change duration' });
+    block.append(handle);
+    handle.addEventListener('pointerdown', (event) => {
+      if (event.button !== undefined && event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      handle.setPointerCapture?.(event.pointerId);
+      block.classList.add('dragging');
+      const startX = event.clientX;
+      const state = onResizeStart();
+      const move = (moveEvent) => onResizeMove(state, (moveEvent.clientX - startX) / scale, moveEvent, block);
+      const finish = () => {
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('pointerup', finish);
+        handle.removeEventListener('pointercancel', finish);
+        block.classList.remove('dragging');
+        timelineCommit(selection);
+      };
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', finish);
+      handle.addEventListener('pointercancel', finish);
+    });
+  }
+
+  block.addEventListener('click', (event) => event.stopPropagation());
+  block.addEventListener('pointerdown', (event) => {
+    if (event.button !== undefined && event.button !== 0) return;
+    if (event.target.closest('.timeline-resize')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    block.setPointerCapture?.(event.pointerId);
+    const startX = event.clientX;
+    let moved = false;
+    let state = null;
+    const move = (moveEvent) => {
+      const delta = moveEvent.clientX - startX;
+      if (!moved && Math.abs(delta) < 4) return;
+      if (!onDragStart || !onDragMove) return;
+      if (!moved) {
+        moved = true;
+        state = onDragStart();
+        block.classList.add('dragging');
+      }
+      onDragMove(state, delta / scale, moveEvent, block);
+    };
+    const finish = () => {
+      block.removeEventListener('pointermove', move);
+      block.removeEventListener('pointerup', finish);
+      block.removeEventListener('pointercancel', finish);
+      block.classList.remove('dragging');
+      if (!moved && timelineView.armed && onArmedClick) {
+        const handled = onArmedClick();
+        if (handled) return;
+      }
+      timelineCommit(selection);
+    };
+    block.addEventListener('pointermove', move);
+    block.addEventListener('pointerup', finish);
+    block.addEventListener('pointercancel', finish);
+  });
+}
+
+function attachTimelineLane(lane, laneKind, context) {
+  lane.dataset.lane = laneKind;
+  if (isPaletteCompatible(timelineView.armed, laneKind)) lane.classList.add('armed-target');
+  const accepts = (payload) => isPaletteCompatible(payload, laneKind);
+  lane.addEventListener('click', (event) => {
+    if (!timelineView.armed || !accepts(timelineView.armed)) return;
+    event.stopPropagation();
+    placeTimelineEffect(timelineView.armed, laneKind, event.clientX, event.target, lane, context);
+  });
+  lane.addEventListener('dragover', (event) => {
+    const payload = timelineView.dragPayload;
+    if (!payload || !accepts(payload)) return;
+    event.preventDefault();
+    try { event.dataTransfer.dropEffect = 'copy'; } catch (_) { /* ignore */ }
+    lane.classList.add('drag-over');
+  });
+  lane.addEventListener('dragleave', (event) => {
+    if (!lane.contains(event.relatedTarget)) lane.classList.remove('drag-over');
+  });
+  lane.addEventListener('drop', (event) => {
+    const payload = parseTimelineDrag(event) || timelineView.dragPayload;
+    if (!payload || !accepts(payload)) return;
+    event.preventDefault();
+    lane.classList.remove('drag-over');
+    placeTimelineEffect(payload, laneKind, event.clientX, event.target, lane, context);
+  });
+}
+
+function placeTimelineEffect(payload, laneKind, clientX, target, lane, context) {
+  const { images, layout, pxPerSecond, timelineWidth } = context;
+  if (!images.length) return;
+  const rect = lane.getBoundingClientRect();
+  const x = Math.min(timelineWidth, Math.max(0, clientX - rect.left));
+  const seconds = Math.min(layout.total, Math.max(0, x / pxPerSecond));
+  let imageIndex = images.length - 1;
+  for (let index = 0; index < images.length; index += 1) {
+    if (seconds < layout.offsets[index] + layout.durations[index] || index === images.length - 1) {
+      imageIndex = index;
+      break;
+    }
+  }
+  const image = images[imageIndex];
+  const imageDuration = layout.durations[imageIndex];
+  const local = Math.min(imageDuration, Math.max(0, seconds - layout.offsets[imageIndex]));
+  let selection = null;
+  let previewKey = null;
+
+  if (laneKind === 'motion') {
+    const length = clampTimelineDuration(DEFAULT_MOTION_DURATION, imageDuration);
+    const start = Math.min(Math.max(0, imageDuration - length), local);
+    const timing = { start: roundTimelineTime(start), duration: roundTimelineTime(length) };
+    if (image.motion && image.motion.type === payload.type) {
+      image.motion = { ...image.motion, ...timing };
+    } else {
+      image.motion = { type: payload.type, ...timing };
+    }
+    selection = { kind: 'motion', imageIndex };
+  } else if (laneKind === 'sub') {
+    const length = clampTimelineDuration(DEFAULT_SUB_DURATION, imageDuration);
+    const start = Math.min(Math.max(0, imageDuration - length), local);
+    image.sub_animations ||= [];
+    const sub = {
+      type: payload.type,
+      start: roundTimelineTime(start),
+      duration: roundTimelineTime(length),
+      mode: 'pulse',
+      easing: 'ease-in-out-cubic'
+    };
+    if (payload.type === 'node-graph') ensureNodeGraph(sub);
+    image.sub_animations.push(sub);
+    selection = { kind: 'sub', imageIndex, subIndex: image.sub_animations.length - 1 };
+    previewKey = `${timelineRecordKey()}:${imageIndex}:sub:${selection.subIndex}`;
+  } else {
+    let slot = null;
+    const blockEl = target && target.closest ? target.closest('.timeline-block') : null;
+    if (blockEl && (blockEl.dataset.kind === 'entry' || blockEl.dataset.kind === 'exit')) {
+      slot = blockEl.dataset.kind;
+    }
+    if (!slot) slot = local < imageDuration / 2 ? 'entry' : 'exit';
+    const existing = image[slot];
+    const existingDuration = Number(existing?.duration);
+    const duration = clampTimelineDuration(
+      Number.isFinite(existingDuration) && existingDuration > 0 ? existingDuration : DEFAULT_ANIMATION_DURATION,
+      imageDuration
+    );
+    const animation = {
+      type: payload.type,
+      duration: roundTimelineTime(duration),
+      easing: existing?.easing ?? 'ease-in-out-cubic'
+    };
+    if (payload.type === 'node-graph') ensureNodeGraph(animation);
+    image[slot] = animation;
+    selection = { kind: slot, imageIndex };
+    previewKey = `${timelineRecordKey()}:${imageIndex}:${slot}`;
+  }
+
+  if (payload.type === 'node-graph' && previewKey) {
+    animationPreviewVisibility.set(previewKey, true);
+  }
+  timelineView.armed = null;
+  timelineView.dragPayload = null;
+  timelineCommit(selection);
+}
+
+function renderTimeline(images) {
+  const layout = timelineLayout(images);
+  const pxPerSecond = Math.max(120, Math.min(480, 960 / Math.max(layout.total, 1)));
+  const timelineWidth = Math.max(900, layout.total * pxPerSecond);
+  const context = { images, layout, pxPerSecond, timelineWidth };
+  const scroller = h('div', { class: 'timeline-scroll' });
+  const inner = h('div', {
+    class: 'timeline-inner',
+    style: `width:${TIMELINE_LABEL_WIDTH + timelineWidth}px`
+  });
+
+  const ruler = h('div', {
+    class: 'timeline-lane timeline-ruler',
+    style: `width:${timelineWidth}px`
+  });
+  const tickSteps = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60];
+  const tickStep = tickSteps.find((step) => step * pxPerSecond >= 55) || 60;
+  for (let index = 0; index * tickStep <= layout.total + 1e-9; index += 1) {
+    const time = index * tickStep;
+    ruler.append(h('div', {
+      class: 'timeline-tick',
+      style: `left:${time * pxPerSecond}px`,
+      text: formatTimelineSeconds(time)
+    }));
+  }
+  const rulerRow = h('div', { class: 'timeline-row timeline-ruler-row' },
+    h('div', { class: 'timeline-label', text: 'Time' }),
+    ruler
+  );
+
+  const imagesLane = h('div', {
+    class: 'timeline-lane timeline-lane-images',
+    style: `width:${timelineWidth}px`
+  });
+  images.forEach((image, index) => {
+    const start = layout.offsets[index];
+    const duration = layout.durations[index];
+    const selection = { kind: 'image', imageIndex: index };
+    const editingTemplate = isTemplateEditor();
+    const title = editingTemplate ? `Transition ${index + 1}` : `Image ${index + 1}`;
+    const clip = h('div', {
+      class: `timeline-image-clip${sameTimelineSelection(timelineView.selection, selection) ? ' selected' : ''}`,
+      style: `left:${start * pxPerSecond}px;width:${Math.max(10, duration * pxPerSecond)}px`,
+      title: `${title} — ${formatTimelineSeconds(duration)}`
+    });
+    clip.dataset.kind = 'image';
+    const url = timelineImageUrl(image);
+    if (url) clip.append(h('img', { class: 'timeline-clip-thumb', src: url, alt: '' }));
+    const fileName = editingTemplate
+      ? (template.image_url ? 'Uses template image' : 'Template image not set')
+      : (String(image.path || '').split('/').pop() || 'No image');
+    clip.append(h('div', { class: 'timeline-clip-label' },
+      h('strong', { text: title }),
+      h('span', { text: `${formatTimelineSeconds(duration)} · ${fileName}` })
+    ));
+    clip.addEventListener('click', (event) => {
+      event.stopPropagation();
+      timelineCommit(selection);
+    });
+    imagesLane.append(clip);
+  });
+
+  const transitionLane = h('div', {
+    class: 'timeline-lane timeline-lane-transition',
+    style: `width:${timelineWidth}px`
+  });
+  const subLane = h('div', {
+    class: 'timeline-lane timeline-lane-sub',
+    style: `width:${timelineWidth}px`
+  });
+  const motionLane = h('div', {
+    class: 'timeline-lane timeline-lane-motion',
+    style: `width:${timelineWidth}px`
+  });
+
+  const makeEntryExitBlock = (image, index, key) => {
+    const animation = image[key];
+    if (animation?.type === 'none') return;
+    const imageDuration = layout.durations[index];
+    const effectiveType = animation?.type || 'fade';
+    const duration = clampTimelineDuration(
+      Number(animation?.duration ?? DEFAULT_ANIMATION_DURATION),
+      imageDuration
+    );
+    const localStart = key === 'entry' ? 0 : Math.max(0, imageDuration - duration);
+    const left = (layout.offsets[index] + localStart) * pxPerSecond;
+    const label = key === 'entry' ? 'Entry' : 'Exit';
+    const selection = { kind: key, imageIndex: index };
+    const block = h('div', {
+      class: `timeline-block ${key}${sameTimelineSelection(timelineView.selection, selection) ? ' selected' : ''}`,
+      style: `left:${left}px;width:${Math.max(10, duration * pxPerSecond)}px`,
+      title: `${label} — ${pretty(effectiveType)} (${formatTimelineSeconds(duration)})`
+    }, h('span', { class: 'timeline-block-label', text: pretty(effectiveType) }));
+    block.dataset.kind = key;
+    attachTimelineBlock(block, selection, {
+      scale: pxPerSecond,
+      resizeSide: key === 'entry' ? 'right' : 'left',
+      onResizeStart: () => ({ duration }),
+      onResizeMove: (state, delta, event, element) => {
+        const raw = key === 'entry' ? state.duration + delta : state.duration - delta;
+        const next = clampTimelineDuration(raw, imageDuration);
+        const target = ensureAnimation(image, key);
+        target.duration = roundTimelineTime(next);
+        element.style.width = `${Math.max(8, next * pxPerSecond)}px`;
+        if (key === 'exit') {
+          element.style.left = `${(layout.offsets[index] + imageDuration - next) * pxPerSecond}px`;
+        }
+        element.title = `${label} — ${pretty(target.type || effectiveType)} (${formatTimelineSeconds(next)})`;
+      },
+      onArmedClick: () => {
+        if (!timelineView.armed || timelineView.armed.category !== 'animation') return false;
+        const target = ensureAnimation(image, key);
+        target.type = timelineView.armed.type;
+        if (target.type === 'node-graph') ensureNodeGraph(target);
+        const previewKey = `${timelineRecordKey()}:${index}:${key}`;
+        if (target.type === 'node-graph') animationPreviewVisibility.set(previewKey, true);
+        timelineView.armed = null;
+        timelineCommit(selection);
+        return true;
+      }
+    });
+    transitionLane.append(block);
+  };
+
+  images.forEach((image, index) => {
+    makeEntryExitBlock(image, index, 'entry');
+    makeEntryExitBlock(image, index, 'exit');
+
+    const imageDuration = layout.durations[index];
+    (image.sub_animations || []).forEach((sub, subIndex) => {
+      if (!sub) return;
+      const rawStart = Math.max(0, Number(sub.start) || 0);
+      const maxLength = Math.max(0.001, imageDuration - Math.min(rawStart, imageDuration));
+      const duration = clampTimelineDuration(Number(sub.duration ?? DEFAULT_ANIMATION_DURATION), maxLength);
+      const maxStart = Math.max(0, imageDuration - duration);
+      const localStart = Math.min(maxStart, rawStart);
+      const selection = { kind: 'sub', imageIndex: index, subIndex };
+      const typeLabel = pretty(sub.type || 'fade');
+      const block = h('div', {
+        class: `timeline-block sub${sameTimelineSelection(timelineView.selection, selection) ? ' selected' : ''}`,
+        style: `left:${(layout.offsets[index] + localStart) * pxPerSecond}px;width:${Math.max(10, duration * pxPerSecond)}px`,
+        title: `Sub-animation ${subIndex + 1} — ${typeLabel} (${sub.mode || 'pulse'})`
+      }, h('span', { class: 'timeline-block-label', text: `${typeLabel} · ${pretty(sub.mode || 'pulse')}` }));
+      block.dataset.kind = 'sub';
+      attachTimelineBlock(block, selection, {
+        scale: pxPerSecond,
+        onDragStart: () => ({ start: localStart }),
+        onDragMove: (state, delta, event, element) => {
+          const next = Math.min(maxStart, Math.max(0, state.start + delta));
+          sub.start = roundTimelineTime(next);
+          element.style.left = `${(layout.offsets[index] + next) * pxPerSecond}px`;
+        },
+        resizeSide: 'right',
+        onResizeStart: () => ({ duration }),
+        onResizeMove: (state, delta, event, element) => {
+          const currentStart = Math.min(imageDuration, Math.max(0, Number(sub.start) || 0));
+          const next = clampTimelineDuration(state.duration + delta, imageDuration - currentStart);
+          sub.duration = roundTimelineTime(next);
+          element.style.width = `${Math.max(8, next * pxPerSecond)}px`;
+        },
+        onArmedClick: () => {
+          if (!timelineView.armed || timelineView.armed.category !== 'animation') return false;
+          sub.type = timelineView.armed.type;
+          if (sub.type === 'node-graph') ensureNodeGraph(sub);
+          const previewKey = `${timelineRecordKey()}:${index}:sub:${subIndex}`;
+          if (sub.type === 'node-graph') animationPreviewVisibility.set(previewKey, true);
+          timelineView.armed = null;
+          timelineCommit(selection);
+          return true;
+        }
+      });
+      subLane.append(block);
+    });
+
+    const ownMotion = image.motion;
+    const inheritedMotion = !ownMotion && config.motion;
+    const motion = ownMotion || config.motion;
+    if (motion && motion.type && motion.type !== 'none') {
+      const rawStart = Math.max(0, Number(motion.start) || 0);
+      const available = Math.max(0.001, imageDuration - Math.min(rawStart, imageDuration));
+      const rawDuration = motion.duration === undefined || motion.duration === null
+        ? imageDuration - Math.min(rawStart, imageDuration)
+        : Number(motion.duration);
+      const duration = clampTimelineDuration(rawDuration, available);
+      const maxStart = Math.max(0, imageDuration - duration);
+      const localStart = Math.min(maxStart, rawStart);
+      const selection = { kind: 'motion', imageIndex: index };
+      const label = `${pretty(motion.type)}${inheritedMotion ? ' (global)' : ''}`;
+      const block = h('div', {
+        class: `timeline-block motion${inheritedMotion ? ' inherited' : ''}${sameTimelineSelection(timelineView.selection, selection) ? ' selected' : ''}`,
+        style: `left:${(layout.offsets[index] + localStart) * pxPerSecond}px;width:${Math.max(10, duration * pxPerSecond)}px`,
+        title: `${label} — ${formatTimelineSeconds(duration)}${inheritedMotion ? ' (inherited from global motion)' : ''}`
+      }, h('span', { class: 'timeline-block-label', text: label }));
+      block.dataset.kind = 'motion';
+      attachTimelineBlock(block, selection, inheritedMotion ? {
+        scale: pxPerSecond,
+        onArmedClick: () => {
+          if (!timelineView.armed || timelineView.armed.category !== 'motion') return false;
+          image.motion = {
+            type: timelineView.armed.type,
+            start: roundTimelineTime(localStart),
+            duration: roundTimelineTime(duration)
+          };
+          timelineView.armed = null;
+          timelineCommit(selection);
+          return true;
+        }
+      } : {
+        scale: pxPerSecond,
+        onDragStart: () => ({ start: localStart }),
+        onDragMove: (state, delta, event, element) => {
+          const next = Math.min(maxStart, Math.max(0, state.start + delta));
+          image.motion.start = roundTimelineTime(next);
+          element.style.left = `${(layout.offsets[index] + next) * pxPerSecond}px`;
+        },
+        resizeSide: 'right',
+        onResizeStart: () => ({ duration }),
+        onResizeMove: (state, delta, event, element) => {
+          const currentStart = Math.min(imageDuration, Math.max(0, Number(image.motion.start) || 0));
+          const next = clampTimelineDuration(state.duration + delta, imageDuration - currentStart);
+          image.motion.duration = roundTimelineTime(next);
+          element.style.width = `${Math.max(8, next * pxPerSecond)}px`;
+        },
+        onArmedClick: () => {
+          if (!timelineView.armed || timelineView.armed.category !== 'motion') return false;
+          image.motion = {
+            type: timelineView.armed.type,
+            start: roundTimelineTime(localStart),
+            duration: roundTimelineTime(duration)
+          };
+          timelineView.armed = null;
+          timelineCommit(selection);
+          return true;
+        }
+      });
+      motionLane.append(block);
+    }
+  });
+
+  attachTimelineLane(transitionLane, 'transition', context);
+  attachTimelineLane(subLane, 'sub', context);
+  attachTimelineLane(motionLane, 'motion', context);
+
+  inner.append(
+    rulerRow,
+    h('div', { class: 'timeline-row timeline-images-row' },
+      h('div', { class: 'timeline-label', text: 'Images' }),
+      imagesLane
+    ),
+    h('div', { class: 'timeline-row' },
+      h('div', { class: 'timeline-label', text: 'Entry / Exit' }),
+      transitionLane
+    ),
+    h('div', { class: 'timeline-row' },
+      h('div', { class: 'timeline-label', text: 'Sub-effects' }),
+      subLane
+    ),
+    h('div', { class: 'timeline-row' },
+      h('div', { class: 'timeline-label', text: 'Motion' }),
+      motionLane
+    )
+  );
+  scroller.append(inner);
+  return { scroller, layout };
+}
+
+function timelineInspectorHeader(title, subtitle, actions = []) {
+  return h('div', { class: 'timeline-inspector-head' },
+    h('div', { class: 'timeline-inspector-title' },
+      h('strong', { text: title }),
+      subtitle ? h('span', { class: 'muted', text: subtitle }) : null
+    ),
+    actions.length ? h('div', { class: 'timeline-inspector-actions' }, ...actions) : null
+  );
+}
+
+function animationTimelineInspector(image, imageIndex, key) {
+  const animation = ensureAnimation(image, key);
+  if (animation.type === 'node-graph') ensureNodeGraph(animation);
+  const previewKey = `${timelineRecordKey()}:${imageIndex}:${key}`;
+  const preview = animationPreview(imageIndex, { kind: key }, {
+    initiallyOpen: animation.type === 'node-graph',
+    stateKey: previewKey
+  });
+  const nodeGraph = nodeGraphEditor(() => image[key], previewKey);
+  const optionEditors = animationOptionEditors(() => image[key]);
+  const syncOptions = () => {
+    optionEditors.sync();
+    nodeGraph.sync();
+  };
+  const durationInput = numberControl(animation.duration, (value) => {
+    if (value === null || value === undefined) delete animation.duration;
+    else animation.duration = value;
+  }, { min: '0', step: '0.1', placeholder: String(DEFAULT_ANIMATION_DURATION) });
+  durationInput.addEventListener('change', () => {
+    if (animation.duration !== undefined) animation.duration = Math.max(0, animation.duration);
+    renderImages();
+  });
+  const remove = h('button', {
+    type: 'button',
+    class: 'ghost danger small',
+    text: 'Remove effect',
+    onclick: () => {
+      image[key] = { type: 'none' };
+      timelineCommit({ kind: 'image', imageIndex });
+    }
+  });
+  const label = key === 'entry' ? 'Entry' : 'Exit';
+  const header = timelineInspectorHeader(
+    `${label} effect`,
+    `Image ${imageIndex + 1} · ${pretty(animation.type || 'fade')}`,
+    [remove]
+  );
+  const hint = h('p', {
+    class: 'muted timeline-inspector-hint',
+    text: 'Drag another effect from the palette onto this block or lane to replace it.'
+  });
+  const body = h('div', { class: 'timeline-inspector-body' },
+    preview,
+    hint,
+    h('div', { class: 'grid' },
+      field('Duration (s)', durationInput),
+      field('Easing', selectControl([{ value: '', label: 'Default' }, ...EASINGS], animation.easing ?? null, (value) => {
+        bindNullable(animation, 'easing', value);
+      })),
+      field('Direction', selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], animation.direction ?? null, (value) => {
+        bindNullable(animation, 'direction', value);
+      }))
+    ),
+    nodeGraph.box,
+    ...optionEditors.boxes
+  );
+  syncOptions();
+  return h('div', { class: 'timeline-inspector-content' }, header, body);
+}
+
+function subTimelineInspector(image, imageIndex, subIndex) {
+  const subs = image.sub_animations || [];
+  const sub = subs[subIndex];
+  const previewKey = `${timelineRecordKey()}:${imageIndex}:sub:${subIndex}`;
+  if (sub.type === 'node-graph') ensureNodeGraph(sub);
+  const preview = animationPreview(imageIndex, { kind: 'sub_animation', index: subIndex }, {
+    initiallyOpen: sub.type === 'node-graph',
+    stateKey: previewKey
+  });
+  const nodeGraph = nodeGraphEditor(() => sub, previewKey);
+  const optionEditors = animationOptionEditors(() => sub);
+  const syncOptions = () => {
+    optionEditors.sync();
+    nodeGraph.sync();
+  };
+  const startInput = numberControl(sub.start, (value) => {
+    sub.start = Math.max(0, value ?? 0);
+  }, { min: '0', step: '0.1' });
+  startInput.addEventListener('change', () => renderImages());
+  const durationInput = numberControl(sub.duration, (value) => {
+    bindNullable(sub, 'duration', value);
+  }, { min: '0.05', step: '0.1', placeholder: String(DEFAULT_ANIMATION_DURATION) });
+  durationInput.addEventListener('change', () => {
+    if (sub.duration !== undefined) sub.duration = Math.max(0.05, sub.duration);
+    renderImages();
+  });
+  const remove = h('button', {
+    type: 'button',
+    class: 'ghost danger small',
+    text: 'Remove',
+    onclick: () => {
+      subs.splice(subIndex, 1);
+      image.sub_animations = subs;
+      timelineCommit({ kind: 'image', imageIndex });
+    }
+  });
+  const header = timelineInspectorHeader(
+    `Sub-animation ${subIndex + 1}`,
+    `Image ${imageIndex + 1} · ${pretty(sub.type || 'fade')}`,
+    [remove]
+  );
+  const hint = h('p', {
+    class: 'muted timeline-inspector-hint',
+    text: 'Drag the block to move its start time or its right edge to change duration; drag another effect onto it to replace its type.'
+  });
+  const body = h('div', { class: 'timeline-inspector-body' },
+    preview,
+    hint,
+    h('div', { class: 'grid' },
+      field('Start (s)', startInput),
+      field('Duration (s)', durationInput),
+      field('Mode', selectControl([{ value: '', label: 'Default' }, ...MODES], sub.mode ?? null, (value) => {
+        bindNullable(sub, 'mode', value);
+      })),
+      field('Easing', selectControl([{ value: '', label: 'Default' }, ...EASINGS], sub.easing ?? null, (value) => {
+        bindNullable(sub, 'easing', value);
+      })),
+      field('Direction', selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], sub.direction ?? null, (value) => {
+        bindNullable(sub, 'direction', value);
+      }))
+    ),
+    nodeGraph.box,
+    ...optionEditors.boxes
+  );
+  syncOptions();
+  return h('div', { class: 'timeline-inspector-content' }, header, body);
+}
+
+function motionTimelineInspector(image, imageIndex) {
+  const previewKey = `${timelineRecordKey()}:${imageIndex}:motion`;
+  const preview = animationPreview(imageIndex, { kind: 'motion' }, {
+    initiallyOpen: false,
+    stateKey: previewKey
+  });
+  const globalActive = Boolean(config.motion && config.motion.type && config.motion.type !== 'none');
+  const inherited = image.motion === undefined;
+  const editor = motionEditor(
+    () => image.motion,
+    (motion) => {
+      if (motion === null) delete image.motion;
+      else image.motion = motion;
+    },
+    true,
+    {
+      showTiming: true,
+      onChange: () => {
+        scheduleAnimationPreviewRefresh();
+        renderImages();
+      }
+    }
+  );
+  const actions = [];
+  if (image.motion !== undefined) {
+    actions.push(h('button', {
+      type: 'button',
+      class: 'ghost small',
+      text: inherited || !globalActive ? 'Remove motion' : 'Clear override',
+      title: globalActive ? 'Fall back to the global motion' : 'Remove motion from this image',
+      onclick: () => {
+        delete image.motion;
+        timelineCommit({ kind: 'motion', imageIndex });
+      }
+    }));
+  }
+  const title = inherited
+    ? `Motion — ${globalActive ? 'Inherited global' : 'Off'}`
+    : `Motion — ${pretty(image.motion.type || 'none')}`;
+  const subtitle = `Image ${imageIndex + 1}${inherited && globalActive ? ' · editing creates a per-image override' : ' · placed window'}`;
+  const header = timelineInspectorHeader(title, subtitle, actions);
+  const hint = h('p', {
+    class: 'muted timeline-inspector-hint',
+    text: 'Drag a motion effect onto the motion lane to place it. Drag the block to move it or its right edge to change its duration.'
+  });
+  return h('div', { class: 'timeline-inspector-content' }, header, h('div', { class: 'timeline-inspector-body' }, preview, hint, editor));
+}
+
+function imageTimelineInspector(image, imageIndex, images) {
+  const editingTemplate = isTemplateEditor();
+  const fileName = editingTemplate
+    ? (template.image_url ? 'Uses template image' : 'Template image not set')
+    : (String(image.path || '').split('/').pop() || 'No image');
+  const durationInput = numberControl(image.duration, (value) => {
+    bindNullable(image, 'duration', value);
+  }, { min: '0.1', step: '0.1', placeholder: String(DEFAULT_IMAGE_DURATION) });
+  durationInput.addEventListener('change', () => {
+    if (image.duration !== undefined) image.duration = Math.max(0.1, image.duration);
+    renderImages();
+  });
+  const actions = [
+    h('button', {
+      type: 'button',
+      class: 'ghost small',
+      title: 'Move up',
+      text: '↑',
+      disabled: imageIndex === 0,
+      onclick: () => {
+        timelineView.selection = { kind: 'image', imageIndex: imageIndex - 1 };
+        moveImage(imageIndex, -1);
+      }
+    }),
+    h('button', {
+      type: 'button',
+      class: 'ghost small',
+      title: 'Move down',
+      text: '↓',
+      disabled: imageIndex === images.length - 1,
+      onclick: () => {
+        timelineView.selection = { kind: 'image', imageIndex: imageIndex + 1 };
+        moveImage(imageIndex, 1);
+      }
+    }),
+    h('button', {
+      type: 'button',
+      class: 'ghost danger small',
+      title: editingTemplate ? 'Remove transition' : 'Remove image',
+      text: '✕',
+      onclick: () => {
+        timelineView.selection = null;
+        if (editingTemplate) removeTransition(imageIndex);
+        else removeImage(imageIndex);
+      }
+    })
+  ];
+  const title = editingTemplate ? `Transition ${imageIndex + 1}` : `Image ${imageIndex + 1}`;
+  const header = timelineInspectorHeader(title, fileName, actions);
+  const hint = h('p', {
+    class: 'muted timeline-inspector-hint',
+    text: 'Select an effect on the timeline to edit its settings, or drag an effect from the palette onto a lane.'
+  });
+  const body = h('div', { class: 'timeline-inspector-body' },
+    hint,
+    h('div', { class: 'grid' },
+      field('Duration (s)', durationInput),
+      field('Fit', selectControl(FITS, image.fit, (value) => bindNullable(image, 'fit', value))),
+      field('Disable crossfade to next image (not carousel)', checkboxControl(image.disable_crossfade, (checked) => {
+        image.disable_crossfade = checked;
+      }))
+    ),
+    details('Image effects', effectsEditor(() => image.effects, (effects) => { image.effects = effects; }))
+  );
+  return h('div', { class: 'timeline-inspector-content' }, header, body);
+}
+
+function renderTimelineInspector(images) {
+  const selection = normalizeTimelineSelection(images);
+  const image = images[selection.imageIndex];
+  let content;
+  if (selection.kind === 'entry' || selection.kind === 'exit') {
+    content = animationTimelineInspector(image, selection.imageIndex, selection.kind);
+  } else if (selection.kind === 'sub') {
+    content = subTimelineInspector(image, selection.imageIndex, selection.subIndex);
+  } else if (selection.kind === 'motion') {
+    content = motionTimelineInspector(image, selection.imageIndex);
+  } else {
+    content = imageTimelineInspector(image, selection.imageIndex, images);
+  }
+  return h('div', { class: 'timeline-inspector' }, content);
+}
+
 function renderImages() {
   const container = $('#images');
+  const previousScroller = container.querySelector('.timeline-scroll');
+  const previousScrollLeft = previousScroller ? previousScroller.scrollLeft : 0;
   container.replaceChildren();
   const editingTemplate = isTemplateEditor();
   const images = config.images || [];
   if (!images.length) {
+    timelineView.selection = null;
     container.append(h('div', {
       class: 'empty',
       text: editingTemplate ? 'No transitions yet. Add one to build the template.' : 'No images yet. Add a few to build the sequence.'
     }));
     return;
   }
-  images.forEach((image, index) => container.append(imageCard(image, index)));
-}
-
-function imageCard(image, index) {
-  const editingTemplate = isTemplateEditor();
-  const fileName = String(image.path || '').split('/').pop();
-  let thumb;
-  if (editingTemplate) {
-    thumb = template.image_url
-      ? h('img', { class: 'thumb', src: template.image_url, alt: '' })
-      : h('div', { class: 'thumb placeholder', text: 'No image' });
-  } else {
-    const src = fileName
-      ? `/api/sessions/${session.id}/files/${encodeURIComponent(fileName)}`
-      : '';
-    thumb = src
-      ? h('img', { class: 'thumb', src, alt: '' })
-      : h('div', { class: 'thumb placeholder', text: 'No image' });
-  }
-  const card = h('div', { class: 'card image-card' });
-
-  card.append(h('div', { class: 'image-head' },
-    thumb,
-    h('div', { class: 'image-title' },
-      h('strong', { text: editingTemplate ? `Transition ${index + 1}` : `Image ${index + 1}` }),
-      h('span', { class: 'muted', text: editingTemplate ? (template.image_url ? 'Uses template image' : 'Template image not set') : fileName })
-    ),
-    h('div', { class: 'icon-actions' },
-      h('button', { class: 'ghost small', title: 'Move up', text: '↑', disabled: index === 0, onclick: () => moveImage(index, -1) }),
-      h('button', { class: 'ghost small', title: 'Move down', text: '↓', disabled: index === config.images.length - 1, onclick: () => moveImage(index, 1) }),
-      h('button', {
-        class: 'ghost danger small',
-        title: editingTemplate ? 'Remove transition' : 'Remove image',
-        text: '✕',
-        onclick: () => editingTemplate ? removeTransition(index) : removeImage(index)
-      })
-    )
-  ));
-
-  card.append(h('div', { class: 'grid', style: 'margin-top:12px' },
-    field('Duration (s)', numberControl(image.duration, (value) => bindNullable(image, 'duration', value), { min: '0.1', step: '0.1' })),
-    field('Fit', selectControl(FITS, image.fit, (value) => bindNullable(image, 'fit', value))),
-    field('Disable crossfade to next image (not carousel)', checkboxControl(image.disable_crossfade, (checked) => { image.disable_crossfade = checked; }))
-  ));
-
-  card.append(h('div', { class: 'anim-grid' },
-    animationEditor(image, index, 'entry', 'Entry'),
-    animationEditor(image, index, 'exit', 'Exit')
-  ));
-
-  card.append(details('Motion (while displayed)', motionEditor(
-    () => image.motion,
-    (motion) => { image.motion = motion; },
-    true
-  )));
-  card.append(details('Image effects', effectsEditor(() => image.effects, (effects) => { image.effects = effects; })));
-  card.append(details(`Sub-animations (${(image.sub_animations || []).length})`, subAnimationEditor(image, index)));
-  return card;
-}
-
-function animationEditor(image, imageIndex, key, title) {
-  const box = h('div', { class: 'animation-box' }, h('h4', { text: title }));
-  const animation = image[key];
-  const recordKey = isTemplateEditor() ? `template:${template.id}` : `session:${session.id}`;
-  const preview = animationPreview(imageIndex, { kind: key }, { initiallyOpen: animation?.type === 'node-graph' });
-  const nodeGraph = nodeGraphEditor(() => image[key], `${recordKey}:${imageIndex}:${key}`);
-  const set = (fieldName, value) => {
-    if (value === null || value === undefined || value === '') delete image[key]?.[fieldName];
-    else {
-      image[key] ||= {};
-      image[key][fieldName] = value;
-    }
-  };
-  const sweep = sweepOptionsEditor(() => image[key]);
-  const breakAway = breakAwayOptionsEditor(() => image[key]);
-  const liquidStreaks = liquidStreaksOptionsEditor(() => image[key]);
-  const liquidDrops = liquidDropsOptionsEditor(() => image[key]);
-  const liquidSwirl = liquidSwirlOptionsEditor(() => image[key]);
-  const pixel = pixelOptionsEditor(() => image[key]);
-  const curtain = curtainOptionsEditor(() => image[key]);
-  const cardWipe = cardWipeOptionsEditor(() => image[key]);
-  const burn = burnOptionsEditor(() => image[key]);
-  const cornerConverge = cornerConvergeOptionsEditor(() => image[key]);
-
-  const typeSelect = selectControl(
-    [{ value: '', label: 'Default' }, ...ANIMATION_TYPES],
-    animation?.type ?? null,
-    (value) => {
-      if (value === null) delete image[key];
-      else {
-        image[key] ||= {};
-        image[key].type = value;
-      }
-      if (value === 'node-graph') {
-        ensureNodeGraph(image[key]);
-        preview.previewApi.open();
-      }
-      box.classList.toggle('node-graph-active', image[key]?.type === 'node-graph');
-      sweep.sync();
-      breakAway.sync();
-      liquidStreaks.sync();
-      liquidDrops.sync();
-      liquidSwirl.sync();
-      pixel.sync();
-      curtain.sync();
-      cardWipe.sync();
-      burn.sync();
-      cornerConverge.sync();
-      nodeGraph.sync();
-    }
-  );
-
-  box.append(preview);
-  box.append(field('Type', typeSelect));
-  box.append(h('div', { class: 'grid', style: 'margin-top:8px' },
-    field('Duration (s)', numberControl(animation?.duration, (value) => set('duration', value), { min: '0', step: '0.1' })),
-    field('Easing', selectControl([{ value: '', label: 'Default' }, ...EASINGS], animation?.easing ?? null, (value) => set('easing', value))),
-    field('Direction', selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], animation?.direction ?? null, (value) => set('direction', value)))
-  ));
-  box.append(nodeGraph.box);
-  box.append(sweep.box);
-  box.append(breakAway.box);
-  box.append(liquidStreaks.box);
-  box.append(liquidDrops.box);
-  box.append(liquidSwirl.box);
-  box.append(pixel.box);
-  box.append(curtain.box);
-  box.append(cardWipe.box);
-  box.append(burn.box);
-  box.append(cornerConverge.box);
-  box.classList.toggle('node-graph-active', image[key]?.type === 'node-graph');
-  nodeGraph.sync();
-  return box;
-}
-
-function subAnimationEditor(image, imageIndex) {
-  const container = h('div');
-  const subAnimations = image.sub_animations || [];
-  subAnimations.forEach((sub, index) => {
-    const remove = h('button', {
-      class: 'ghost danger small',
-      text: 'Remove',
-      onclick: () => {
-        subAnimations.splice(index, 1);
-        image.sub_animations = subAnimations;
-        renderImages();
-      }
-    });
-    const recordKey = isTemplateEditor() ? `template:${template.id}` : `session:${session.id}`;
-    const preview = animationPreview(imageIndex, { kind: 'sub_animation', index }, { initiallyOpen: sub.type === 'node-graph' });
-    const nodeGraph = nodeGraphEditor(() => sub, `${recordKey}:${imageIndex}:sub:${index}`);
-    const sweep = sweepOptionsEditor(() => sub);
-    const breakAway = breakAwayOptionsEditor(() => sub);
-    const liquidStreaks = liquidStreaksOptionsEditor(() => sub);
-    const liquidDrops = liquidDropsOptionsEditor(() => sub);
-    const liquidSwirl = liquidSwirlOptionsEditor(() => sub);
-    const pixel = pixelOptionsEditor(() => sub);
-    const curtain = curtainOptionsEditor(() => sub);
-    const cardWipe = cardWipeOptionsEditor(() => sub);
-    const burn = burnOptionsEditor(() => sub);
-    const cornerConverge = cornerConvergeOptionsEditor(() => sub);
-    const typeSelect = selectControl(SUB_TYPES, sub.type, (value) => {
-      if (value) sub.type = value;
-      if (value === 'node-graph') {
-        ensureNodeGraph(sub);
-        preview.previewApi.open();
-      }
-      sweep.sync();
-      breakAway.sync();
-      liquidStreaks.sync();
-      liquidDrops.sync();
-      liquidSwirl.sync();
-      pixel.sync();
-      curtain.sync();
-      cardWipe.sync();
-      burn.sync();
-      cornerConverge.sync();
-      nodeGraph.sync();
-    });
-    container.append(preview);
-    container.append(h('div', { class: 'sub-row' },
-      field('Type', typeSelect),
-      field('Start (s)', numberControl(sub.start, (value) => { sub.start = value ?? 0; }, { min: '0', step: '0.1' })),
-      field('Duration (s)', numberControl(sub.duration, (value) => bindNullable(sub, 'duration', value), { min: '0', step: '0.1' })),
-      field('Mode', selectControl([{ value: '', label: 'Default' }, ...MODES], sub.mode ?? null, (value) => bindNullable(sub, 'mode', value))),
-      field('Easing', selectControl([{ value: '', label: 'Default' }, ...EASINGS], sub.easing ?? null, (value) => bindNullable(sub, 'easing', value))),
-      field('Direction', selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], sub.direction ?? null, (value) => bindNullable(sub, 'direction', value))),
-      remove
-    ));
-    container.append(nodeGraph.box);
-    container.append(sweep.box);
-    container.append(breakAway.box);
-    container.append(liquidStreaks.box);
-    container.append(liquidDrops.box);
-    container.append(liquidSwirl.box);
-    container.append(pixel.box);
-    container.append(curtain.box);
-    container.append(cardWipe.box);
-    container.append(burn.box);
-    container.append(cornerConverge.box);
-    nodeGraph.sync();
-  });
-  container.append(h('button', {
-    class: 'ghost small',
-    text: '+ Add sub-animation',
-    style: 'margin-top:10px',
-    onclick: () => {
-      image.sub_animations ||= [];
-      image.sub_animations.push({ type: 'fade', start: 0.5, duration: 0.5, mode: 'pulse', easing: 'ease-in-out-cubic' });
-      renderImages();
-    }
-  }));
-  return container;
+  normalizeTimelineSelection(images);
+  const palette = timelinePalette();
+  const { scroller } = renderTimeline(images);
+  const inspector = renderTimelineInspector(images);
+  container.append(palette, scroller, inspector);
+  requestAnimationFrame(() => { scroller.scrollLeft = previousScrollLeft; });
 }
 
 function moveImage(index, offset) {
@@ -2470,10 +3326,11 @@ function addTransition() {
     exit: { type: 'fade', duration: 0.5, easing: 'ease-in-out-cubic' },
     sub_animations: []
   });
+  timelineView.selection = { kind: 'image', imageIndex: config.images.length - 1 };
   renderImages();
   renderTemplateImage();
-  const cards = $('#images').querySelectorAll('.image-card');
-  if (cards.length) cards[cards.length - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const scroller = $('#images').querySelector('.timeline-scroll');
+  if (scroller) requestAnimationFrame(() => { scroller.scrollLeft = scroller.scrollWidth; });
 }
 
 async function removeImage(index) {

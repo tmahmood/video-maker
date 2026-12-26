@@ -101,6 +101,11 @@ session templates, and each session gets its own directory for uploaded images,
   transition, grid showcase, global motion and global effects;
 - add an optional text watermark with position, size, letter spacing, colour,
   opacity, margin, and an embedded or uploaded font;
+- arrange each image sequence on a timeline: drag or click an effect in the
+  palette and drop it onto the Entry/Exit, Sub-effects or Motion lane; drag
+  sub-animation and motion blocks to move their windows and drag block edges to
+  change durations; select any image or block to edit its settings in the
+  inspector;
 - edit per-image duration, fit, entry/exit animations, continuous motion,
   effects and sub-animations, including the circular-sweep options (random
   start/radius, sideways growth, vary pace, wedges and seed), the break-away
@@ -118,10 +123,10 @@ session templates, and each session gets its own directory for uploaded images,
   and state sources; choose the output node; load presets for every built-in
   effect; drag node cards on a connection canvas; and preview the result with
   inline validation errors;
-- toggle an inline looping GIF preview at the top of any entry, exit or
-  sub-animation section using the current settings, including unsaved edits;
-  visible previews refresh automatically when settings change; node-graph
-  animations open their preview automatically;
+- toggle an inline looping GIF preview for any entry, exit, sub-animation or
+  motion block using the current settings, including unsaved edits; visible
+  previews refresh automatically when settings change; node-graph animations
+  open their preview automatically;
 - render the video, preview it in the browser and download it, or download the
   generated `usrcfg.toml`.
 
@@ -720,10 +725,14 @@ same state composition.
 ### Continuous motion: `[motion]` and `[images.motion]`
 
 Entry and exit animations play only at the start or end of an image slot.
-Continuous motion runs for the whole time the image is displayed, so a still
-image feels alive. The top-level `[motion]` section applies to every image; a
-per-image `[images.motion]` section overrides it completely (it does not merge
-unspecified keys), and `type = "none"` disables inherited global motion.
+Continuous motion runs by default for the whole time the image is displayed,
+so a still image feels alive. The optional `start` (default `0.0`) and
+`duration` (default the rest of the image) keys restrict it to a window inside
+each image slot; the window is clamped to the remaining image time and motion
+starting at or after the end of the image is skipped. The top-level `[motion]`
+section applies to every image; a per-image `[images.motion]` section overrides
+it completely (it does not merge unspecified keys), and `type = "none"`
+disables inherited global motion.
 
 ```toml
 [motion]
@@ -738,11 +747,14 @@ path = "photos/02.jpg"
 type = "lens"
 radius = 0.22
 magnification = 0.35
+start = 0.5             # optional window start in seconds (default 0.0)
+duration = 1.5          # optional window length (default rest of image)
 ```
 
 The motion kinds are:
 
-- `ken-burns` — slowly zooms in and pans across the frame for the whole slot;
+- `ken-burns` — slowly zooms in and pans across the frame for the whole motion
+  window (default: the image slot);
 - `float` — gently drifts in a looping path, sways in rotation and breathes in
   scale;
 - `wave` — a travelling sinusoidal ripple distorts the image as it passes.
@@ -771,6 +783,8 @@ The motion kinds are:
 | Key | Meaning | Default |
 | --- | --- | --- |
 | `type` | Motion style, or `none` to disable | `none` |
+| `start` | Motion window start in seconds relative to the image slot (`>= 0.0`) | `0.0` |
+| `duration` | Motion window length in seconds (`> 0.0`); clamped to the remaining image time | rest of the image |
 | `strength` | Overall effect strength multiplier (`0.0 ..= 3.0`) | `1.0` |
 | `speed` | Cycles per second for periodic motions (`0.0 ..= 10.0`; ignored by `ken-burns`) | `0.25` |
 | `seed` | Seed for reproducible phase and pattern variation | derived from image position |
@@ -794,11 +808,13 @@ The motion kinds are:
 Static effects (`[images.effects]`, `[effects]`) still run once when the image
 is prepared; continuous motion is applied after them, every frame. Geometric
 motions (`ken-burns`, `float`) are composed with the entry transform, and a
-moving image stays alive through the hold between entry and exit. When the
-exit animation starts, the current moving image is frozen and used as the exit
-image; the exit transform or reveal is applied on top of that frozen state, so
-there is no jump back to the static image and no motion continuing underneath
-the exit. The exit animation keeps its configured start time and full duration.
+moving image stays alive through the hold between entry and exit. A timed
+motion window uses its own local clock, so periodic motion starts at phase zero
+and `ken-burns` spans the configured window. When the exit animation starts,
+the current moving image is frozen and used as the exit image; the exit
+transform or reveal is applied on top of that frozen state, so there is no jump
+back to the static image and no motion continuing underneath the exit. The exit
+animation keeps its configured start time and full duration.
 A `contain`-fitted image moves and distorts inside its letterboxed area; motion
 does not fill the letterbox.
 
@@ -1133,9 +1149,10 @@ no temporary frame files are created.
    `[effects]`.
 3. For every output frame, evaluate the entry/exit and sub-animations with a
    [`simple-easing`](https://crates.io/crates/simple-easing) function, and
-   evaluate the continuous motion (resampling or shading the image for `wave`,
-   `ripple` (single or multi-source) and `lens`, blurring the sweeping band for
-   `shimmer`, or adding a transform for `ken-burns` and `float`).
+   evaluate the continuous motion when inside its optional `start`/`duration`
+   window using the window-local time (resampling or shading the image for
+   `wave`, `ripple` (single or multi-source) and `lens`, blurring the sweeping
+   band for `shimmer`, or adding a transform for `ken-burns` and `float`).
    When an exit animation starts, the current motion state is frozen and used
    as the exit image, with the exit animation applied on top, without changing
    the exit's own timing or duration. During a crossfade, both adjacent slots
@@ -1171,7 +1188,8 @@ cleanly otherwise.
 ## Limits and future work
 
 - No audio track.
-- One entry animation, one exit animation and one continuous motion per image.
+- One entry animation, one exit animation and one continuous motion per image;
+  motion can be limited to a timed window with `start`/`duration`.
 - Static effects (blur, colour, vignette, bevel) do not animate over time;
   continuous motion is configured separately with `[motion]` / `[images.motion]`.
 - The web UI edits the common usrcfg fields. It exposes entry, exit and

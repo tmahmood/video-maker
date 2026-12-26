@@ -1048,6 +1048,7 @@ enum PreviewAnimation {
     Entry,
     Exit,
     SubAnimation { index: usize },
+    Motion,
 }
 
 #[derive(Deserialize)]
@@ -1158,6 +1159,11 @@ fn isolate_preview_config(
             image.exit = Some(disabled_animation());
             image.sub_animations = vec![sub];
         }
+        PreviewAnimation::Motion => {
+            image.entry = Some(disabled_animation());
+            image.exit = Some(disabled_animation());
+            image.sub_animations.clear();
+        }
     }
     Ok(())
 }
@@ -1199,6 +1205,16 @@ fn render_animation_preview_gif(
             .first()
             .map(|sub| (sub.start, sub.animation.duration))
             .unwrap_or((0.0, 0.0)),
+        PreviewAnimation::Motion => {
+            if image.motion.is_active() {
+                let start = image.motion.start.clamp(0.0, image.duration);
+                let available = (image.duration - start).max(0.0);
+                let duration = image.motion.duration.unwrap_or(available).min(available);
+                (start, duration)
+            } else {
+                (0.0, 0.0)
+            }
+        }
     };
 
     let times = preview_sample_times(start, duration);
@@ -1853,6 +1869,16 @@ mod tests {
         assert_ne!(entry, exit);
         assert_ne!(entry, sub);
 
+        config.images[0].motion = Some(crate::config::MotionConfig {
+            kind: Some(crate::config::MotionKind::KenBurns),
+            start: Some(0.2),
+            duration: Some(0.8),
+            ..Default::default()
+        });
+        let motion = preview(&config, PreviewAnimation::Motion);
+        assert!(motion.starts_with(b"GIF89a") || motion.starts_with(b"GIF87a"));
+        config.images[0].motion = None;
+
         let mut changed = config.clone();
         changed.images[0].entry.as_mut().unwrap().pixel_width = Some(10);
         assert_ne!(entry, preview(&changed, PreviewAnimation::Entry));
@@ -2074,12 +2100,14 @@ mod tests {
         for (json, expected) in [
             (r#"{"kind":"entry"}"#, "entry"),
             (r#"{"kind":"exit"}"#, "exit"),
+            (r#"{"kind":"motion"}"#, "motion"),
         ] {
             let parsed: PreviewAnimation = serde_json::from_str(json).unwrap();
             let roundtrip = match parsed {
                 PreviewAnimation::Entry => "entry",
                 PreviewAnimation::Exit => "exit",
                 PreviewAnimation::SubAnimation { .. } => "sub_animation",
+                PreviewAnimation::Motion => "motion",
             };
             assert_eq!(roundtrip, expected);
         }
