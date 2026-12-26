@@ -1539,6 +1539,24 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   node-graph entry config, received GIF previews for entry/exit (200
   `image/gif`), and got a 400 inline-ready error for an invalid graph output.
 
+### CR-058 — Full-width node graph editor
+
+- **Status:** done on `feature/node-editor-full-width`.
+- **Request:** make the node editor full width instead of single column.
+- **Design:**
+  - Mark active node-graph animation boxes in the web UI so they span all
+    columns of the entry/exit animation grid.
+  - Size the graph canvas and edge overlay to the available stage width so
+    the editor uses the full row.
+- **Tasks:**
+  - [x] Toggle the active layout class when an animation is or becomes
+    `node-graph`.
+  - [x] Span active node-graph boxes across the animation grid and fill the
+    graph canvas width.
+  - [x] Run JavaScript syntax, diff and test checks.
+- **Verification:** JavaScript syntax and `git diff --check` pass; full test
+  suite passes.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

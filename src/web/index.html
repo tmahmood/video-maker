@@ -172,6 +172,7 @@
   .empty { padding: 24px 12px; text-align: center; color: var(--muted); }
   [hidden] { display: none !important; }
 
+  .animation-box.node-graph-active { grid-column: 1 / -1; }
   .node-graph-editor { margin-top: 10px; }
   .node-graph-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 8px; }
   .node-graph-toolbar .field { min-width: 150px; flex: 1 1 160px; }
@@ -1052,7 +1053,7 @@ function nodeGraphEditor(getAnimation, scope) {
         maxBottom = Math.max(maxBottom, top + height);
       }
     }
-    const width = Math.max(640, maxRight + pad);
+    const width = Math.max(640, maxRight + pad, stage?.clientWidth || 0);
     const height = Math.max(240, maxBottom + pad);
     canvas.style.width = `${width}px`;
     canvas.style.height = `${height}px`;
@@ -2328,6 +2329,7 @@ function animationEditor(image, imageIndex, key, title) {
         ensureNodeGraph(image[key]);
         preview.previewApi.open();
       }
+      box.classList.toggle('node-graph-active', image[key]?.type === 'node-graph');
       sweep.sync();
       breakAway.sync();
       liquidStreaks.sync();
@@ -2360,6 +2362,7 @@ function animationEditor(image, imageIndex, key, title) {
   box.append(cardWipe.box);
   box.append(burn.box);
   box.append(cornerConverge.box);
+  box.classList.toggle('node-graph-active', image[key]?.type === 'node-graph');
   nodeGraph.sync();
   return box;
 }
