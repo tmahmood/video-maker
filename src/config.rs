@@ -26,7 +26,8 @@
 //! [transition]
 //! crossfade = true
 //!
-//! # Continuous motion while each image is displayed.
+//! # Continuous motion while each image is displayed (default: whole slot;
+//! # optional start/duration restrict it to a window).
 //! [motion]
 //! type = "ken-burns"
 //!
@@ -320,8 +321,9 @@ pub struct ImageConfig {
     pub sub_animations: Vec<SubAnimationConfig>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effects: Option<EffectsConfig>,
-    /// Continuous motion applied while this image is displayed. Overrides the
-    /// top-level `[motion]` section completely; `type = "none"` disables it.
+    /// Continuous motion applied while this image is displayed (or inside
+    /// its optional `start`/`duration` window). Overrides the top-level
+    /// `[motion]` section completely; `type = "none"` disables it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motion: Option<MotionConfig>,
 }
@@ -620,10 +622,11 @@ pub struct EffectsConfig {
 
 /// Continuous motion applied to an image while it is displayed.
 ///
-/// Unlike entry/exit animations, motion runs for the whole image slot and is
-/// independent of the image's transforms. The same keys are accepted in the
-/// top-level `[motion]` section (applied to every image) and in
-/// `[images.motion]` (overrides the global section for that image).
+/// Unlike entry/exit animations, motion is independent of the image's
+/// transforms. By default it runs for the whole image slot; optional
+/// `start`/`duration` keys limit it to a window inside each slot. The same keys
+/// are accepted in the top-level `[motion]` section (applied to every image)
+/// and in `[images.motion]` (overrides the global section for that image).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = motion_config_alias_schema)]
 pub struct MotionConfig {
@@ -635,7 +638,8 @@ pub struct MotionConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strength: Option<f32>,
     /// Cycles per second for periodic motions (default: `0.25`). Ignored by
-    /// `ken-burns`, which spans the whole image slot.
+    /// `ken-burns`, which spans the whole motion window (default: the image
+    /// slot).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speed: Option<f64>,
     /// Seed for reproducible phase and pattern variation. Derived from the
@@ -716,6 +720,16 @@ pub struct MotionConfig {
     /// when multiple ripples are active.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clear_radius: Option<f32>,
+    /// Optional start time in seconds relative to the start of the image slot
+    /// (default: `0.0`). When set on a per-image motion it lets the motion be
+    /// placed inside the image timeline; top-level `[motion]` applies the same
+    /// window to every image that inherits it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<f64>,
+    /// Optional duration of the motion window in seconds (default: the rest of
+    /// the image slot). Clamped to the remaining image time when resolved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<f64>,
 }
 
 /// Number of ripple sources for the `ripple` motion: either a fixed count or
@@ -734,7 +748,7 @@ pub enum MotionKind {
     /// No continuous motion.
     #[default]
     None,
-    /// Slowly zoom in and pan across the image for the whole slot.
+    /// Slowly zoom in and pan across the image for the whole motion window.
     KenBurns,
     /// Gently drift, sway and breathe around the frame.
     Float,
@@ -1137,6 +1151,10 @@ pub struct ResolvedMotion {
     pub ripple_count_min: u32,
     pub ripple_count_max: u32,
     pub clear_radius: f32,
+    /// Start of the motion window in seconds relative to the image slot.
+    pub start: f64,
+    /// Motion window length in seconds, or `None` for the rest of the slot.
+    pub duration: Option<f64>,
 }
 
 impl Default for ResolvedMotion {
@@ -1164,6 +1182,8 @@ impl Default for ResolvedMotion {
             ripple_count_min: 1,
             ripple_count_max: 1,
             clear_radius: 0.0,
+            start: 0.0,
+            duration: None,
         }
     }
 }
@@ -1588,10 +1608,23 @@ impl UserConfig {
                 resolve_sub_animations(&image.sub_animations, app, duration, &label)?;
 
             let effects = resolve_effects(image.effects.as_ref());
-            let motion = match image.motion.as_ref() {
+            let mut motion = match image.motion.as_ref() {
                 Some(motion) => resolve_motion(Some(motion), &format!("{label} motion"))?,
                 None => global_motion,
             };
+            if motion.is_active() && motion.start >= duration {
+                tracing::warn!(
+                    image = %path.display(),
+                    motion_start = motion.start,
+                    duration,
+                    "motion starts at or after the end of the image; skipping"
+                );
+                motion.kind = MotionKind::None;
+            } else if motion.kind != MotionKind::None {
+                if let Some(length) = motion.duration {
+                    motion.duration = Some(length.min((duration - motion.start).max(0.0)));
+                }
+            }
             let fit = image.fit.unwrap_or(app.defaults.fit);
             let disable_crossfade = image.disable_crossfade.unwrap_or(false);
 
@@ -1920,6 +1953,8 @@ impl UserConfig {
 # Optional continuous motion while each image is displayed (not entry/exit):
 #   [motion]              # applied to every image; [images.motion] overrides it
 #   type = \"none\"         # none | ken-burns | float | wave | ripple | lens | shimmer
+#   start = 0.0           # optional motion window start in seconds (default 0)
+#   duration = 1.5        # optional motion window length (default rest of image)
 #   strength = 1.0
 #   speed = 0.25          # cycles per second for float/wave/ripple/lens/shimmer
 #   seed = 42             # optional reproducible phase/pattern seed
@@ -2514,6 +2549,16 @@ fn resolve_watermark(
 fn resolve_motion(config: Option<&MotionConfig>, label: &str) -> Result<ResolvedMotion> {
     let kind = config.and_then(|config| config.kind).unwrap_or_default();
     let defaults = ResolvedMotion::default();
+    let start = config.and_then(|c| c.start).unwrap_or(0.0);
+    if !start.is_finite() || start < 0.0 {
+        bail!("{label}: start must be zero or a positive number of seconds");
+    }
+    let duration = config.and_then(|c| c.duration);
+    if let Some(duration) = duration {
+        if !duration.is_finite() || duration <= 0.0 {
+            bail!("{label}: duration must be a positive number of seconds");
+        }
+    }
     let strength = config.and_then(|c| c.strength).unwrap_or(1.0);
     if !strength.is_finite() || !(0.0..=3.0).contains(&strength) {
         bail!("{label}: strength must be between 0 and 3");
@@ -2660,6 +2705,8 @@ fn resolve_motion(config: Option<&MotionConfig>, label: &str) -> Result<Resolved
         ripple_count_min,
         ripple_count_max,
         clear_radius,
+        start,
+        duration,
     })
 }
 
@@ -4442,6 +4489,10 @@ mod tests {
     #[test]
     fn motion_kinds_resolve_kind_specific_defaults_and_validate_ranges() {
         let resolve = |text: &str| resolve_motion(Some(&parse_toml(text).unwrap()), "motion");
+        let default_window = resolve("type = 'wave'").unwrap();
+        assert_eq!((default_window.start, default_window.duration), (0.0, None));
+        let window = resolve("type = 'wave'\nstart = 0.5\nduration = 1.5").unwrap();
+        assert_eq!((window.start, window.duration), (0.5, Some(1.5)));
         let ken = resolve("type = 'ken-burns'").unwrap();
         assert_eq!(ken.distance, 0.04);
         assert_eq!(ken.zoom, 0.12);
@@ -4557,11 +4608,63 @@ mod tests {
             "type = 'shimmer'\nshimmer_blur = -1",
             "type = 'shimmer'\nshimmer_blur = 101",
             "type = 'wave'\ndegrees = 400",
+            "type = 'wave'\nstart = -0.1",
+            "type = 'wave'\nstart = nan",
+            "type = 'wave'\nduration = 0.0",
+            "type = 'wave'\nduration = -0.5",
+            "type = 'wave'\nduration = inf",
         ] {
             assert!(resolve(invalid).is_err(), "expected error for {invalid:?}");
         }
         assert!(parse_toml::<MotionConfig>("type = 'spin'").is_err());
         assert!(parse_toml::<MotionConfig>("type = 'wave'\nposition = 'middle'").is_err());
         assert!(parse_toml::<MotionConfig>("type = 'ripple'\nripple_count = [1, 2, 3]").is_err());
+    }
+
+    #[test]
+    fn motion_window_is_clamped_to_the_image_and_skipped_when_past_the_end() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["a.png", "b.png", "c.png"] {
+            std::fs::write(dir.path().join(name), b"x").unwrap();
+        }
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+        let config: UserConfig = parse_toml(
+            r#"
+                [motion]
+                type = "wave"
+                start = 0.5
+                duration = 2.0
+
+                [[images]]
+                path = "a.png"
+                duration = 1.0
+
+                [[images]]
+                path = "b.png"
+                duration = 1.0
+                [images.motion]
+                type = "wave"
+                start = 0.25
+                duration = 5.0
+
+                [[images]]
+                path = "c.png"
+                duration = 1.0
+                [images.motion]
+                type = "wave"
+                start = 1.5
+                duration = 0.5
+            "#,
+        )
+        .unwrap();
+        let resolved = config.resolve(&app(), &usrcfg_path).unwrap();
+        assert_eq!(resolved.global_motion.start, 0.5);
+        assert_eq!(resolved.global_motion.duration, Some(2.0));
+        assert_eq!(resolved.images[0].motion.start, 0.5);
+        assert_eq!(resolved.images[0].motion.duration, Some(0.5));
+        assert_eq!(resolved.images[1].motion.start, 0.25);
+        assert_eq!(resolved.images[1].motion.duration, Some(0.75));
+        assert_eq!(resolved.images[2].motion.kind, MotionKind::None);
+        assert!(!resolved.images[2].motion.is_active());
     }
 }

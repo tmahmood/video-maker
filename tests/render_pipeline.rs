@@ -2332,6 +2332,101 @@ fn continuous_motion_animates_displayed_images_independently_of_entry_exit() {
 }
 
 #[test]
+fn timed_motion_runs_only_inside_its_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let pattern = RgbaImage::from_fn(80, 60, |x, y| {
+        Rgba([
+            (x * 3 % 256) as u8,
+            (y * 4 % 256) as u8,
+            ((x * 2 + y * 3) % 256) as u8,
+            255,
+        ])
+    });
+    pattern.save(dir.path().join("a.png")).unwrap();
+    let usrcfg_path = dir.path().join("usrcfg.toml");
+    let make_config = |motion: &str| {
+        std::fs::write(
+            &usrcfg_path,
+            format!(
+                r#"
+                [output]
+                path = "out.mp4"
+                width = 80
+                height = 60
+                [motion]
+                {motion}
+                [[images]]
+                path = "a.png"
+                duration = 3.0
+                [images.entry]
+                type = "none"
+                [images.exit]
+                type = "none"
+            "#
+            ),
+        )
+        .unwrap();
+        animation_builder::UserConfig::load(&usrcfg_path).unwrap()
+    };
+    let engine = Engine::with_defaults();
+    let still = make_config("");
+    let timed = make_config("type = \"wave\"\nseed = 9\nspeed = 1.0\nstart = 0.5\nduration = 1.0");
+    let frame = |config: &animation_builder::UserConfig, t: f64| {
+        engine.preview_frame(config, &usrcfg_path, 0, t).unwrap()
+    };
+
+    // Before and after the window the image is static.
+    assert_eq!(frame(&timed, 0.25), frame(&still, 0.25));
+    assert_eq!(frame(&timed, 1.75), frame(&still, 1.75));
+    // Inside the window the motion animates.
+    let early = frame(&timed, 0.75);
+    let late = frame(&timed, 1.25);
+    assert_ne!(early, frame(&still, 0.75));
+    assert_ne!(late, frame(&still, 1.25));
+    assert_ne!(early, late);
+    // The motion is deterministic.
+    assert_eq!(frame(&timed, 0.75), early);
+
+    // A per-image motion window overrides the global one and is clamped to
+    // the image duration.
+    std::fs::write(
+        &usrcfg_path,
+        r#"
+            [output]
+            path = "out.mp4"
+            width = 80
+            height = 60
+            [motion]
+            type = "wave"
+            seed = 9
+            speed = 1.0
+            start = 0.5
+            duration = 1.0
+            [[images]]
+            path = "a.png"
+            duration = 3.0
+            [images.entry]
+            type = "none"
+            [images.exit]
+            type = "none"
+            [images.motion]
+            type = "wave"
+            seed = 9
+            speed = 1.0
+            start = 1.75
+            duration = 5.0
+        "#,
+    )
+    .unwrap();
+    let clamped = animation_builder::UserConfig::load(&usrcfg_path).unwrap();
+    assert_eq!(frame(&clamped, 1.5), frame(&still, 1.5));
+    assert_ne!(frame(&clamped, 2.25), frame(&still, 2.25));
+    let resolved = engine.resolve(&clamped, &usrcfg_path).unwrap();
+    assert_eq!(resolved.images[0].motion.start, 1.75);
+    assert_eq!(resolved.images[0].motion.duration, Some(1.25));
+}
+
+#[test]
 fn shimmer_motion_blurs_instead_of_brightening_and_can_disable() {
     let dir = tempfile::tempdir().unwrap();
     let pattern = RgbaImage::from_fn(80, 60, |x, y| {

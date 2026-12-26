@@ -1,10 +1,11 @@
 //! Continuous (ambient) image motion.
 //!
-//! Unlike entry/exit animations, motion runs for the whole image slot and is
-//! independent of the image's reveal transforms. Geometric motions (`ken-burns`
-//! and `float`) produce a transform that is composed with the animation state,
-//! while pixel motions (`wave`, `ripple`, `lens` and `shimmer`) resample,
-//! shade or blur the fitted image once per frame.
+//! Unlike entry/exit animations, motion is independent of the image's reveal
+//! transforms. By default it runs for the whole image slot; an optional
+//! `start`/`duration` window places it inside the slot. Geometric motions
+//! (`ken-burns` and `float`) produce a transform that is composed with the
+//! animation state, while pixel motions (`wave`, `ripple`, `lens` and
+//! `shimmer`) resample, shade or blur the fitted image once per frame.
 
 use std::f64::consts::TAU;
 

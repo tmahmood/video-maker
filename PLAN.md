@@ -1569,6 +1569,50 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
 - **Verification:** JavaScript syntax and `git diff --check` pass; full test
   suite passes.
 
+### CR-060 — Timeline editor for transition and motion effects
+
+- **Status:** done on `feature/effect-timeline`.
+- **Request:** instead of per-image effect select boxes, provide a timeline
+  where transition effects and motion effects can be placed, moved, resized
+  and edited.
+- **Design:**
+  - Replace the per-image cards and animation type select boxes with a global
+    timeline: an image clip track, an Entry/Exit lane, a Sub-effects lane and a
+    Motion lane, plus a draggable/clickable palette for every transition and
+    motion effect.
+  - Dropping (or click-arming then clicking) an effect on a lane places it at
+    that image/time: entry/exit replaces that image's entry or exit effect,
+    sub-effects add a timed sub-animation, and motion places or replaces the
+    image's motion window. Dropping or clicking an existing block with another
+    effect replaces its type while keeping its timing.
+  - Sub-animation and motion blocks can be dragged within their image slot and
+    resized from their right edge; entry/exit blocks resize from the slot edge.
+    Images can be selected and reordered, resized, removed or edited in the
+    inspector, which keeps duration/fit/crossfade, image effects, animation
+    options, node graph editing and inline previews.
+  - Add optional `start`/`duration` timing to `MotionConfig` / `ResolvedMotion`
+    so motion windows are real in rendering and preview, not UI-only. Motion
+    defaults to the whole slot; windows clamp to remaining image time and
+    starts at or after the image end are skipped. Add a `motion` preview kind
+    so motion blocks have inline GIF previews.
+  - Preserve preview visibility per selected block across timeline rerenders.
+- **Tasks:**
+  - [x] Add motion window config/resolution/render timing and schema docs.
+  - [x] Add motion preview kind and backend regression coverage.
+  - [x] Build timeline UI with palette, lanes, blocks, drag/resize, inspector
+    and per-block previews; keep node graph editor and template behavior.
+  - [x] Add config and render tests for timed motion windows.
+  - [x] Update README web interface, motion and limits documentation.
+  - [x] Run fmt, clippy, tests, rustdoc, JS syntax, diff check and HTTP smoke
+    test; then merge to `main`.
+- **Verification:** 145 unit tests, 3 disable-crossfade tests, 1 node-graph
+  render parity test, 41 render-pipeline tests, 4 schema tests and 1 doctest
+  pass; fmt, Clippy (`-D warnings`), rustdoc (`-D warnings`), JavaScript syntax
+  and `git diff --check` pass. A served-UI HTTP smoke test confirmed the timeline
+  markup, saved a session with timed `wave` motion, returned 200 `image/gif`
+  previews for entry, exit and motion, and rejected a negative motion start with
+  a 400 validation error.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
