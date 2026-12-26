@@ -2376,4 +2376,12 @@ mod tests {
         assert_eq!(parse_range("bytes=0-1,4-5", 100), None);
         assert_eq!(parse_range("bytes=-20", 0), None);
     }
+
+    #[test]
+    fn web_ui_uses_sliders_for_numeric_controls() {
+        assert!(!INDEX_HTML.contains("type=\"number\""));
+        assert!(!INDEX_HTML.contains("type: 'number'"));
+        assert!(INDEX_HTML.contains("type: 'range'"));
+        assert!(INDEX_HTML.contains("function createSliderControl"));
+    }
 }

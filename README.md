@@ -99,6 +99,8 @@ session templates, and each session gets its own directory for uploaded images,
   video size (later images keep it, and you can still edit it);
 - edit output size, FPS, background and container, crossfade, carousel
   transition, grid showcase, global motion and global effects;
+- adjust numeric settings with sliders that show a live value readout; optional
+  fields follow their config default when untouched and have a reset button;
 - add an optional text watermark with position, size, letter spacing, colour,
   opacity, margin, and an embedded or uploaded font;
 - arrange each image sequence on a timeline: drag or click an effect in the

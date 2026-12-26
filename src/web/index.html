@@ -78,6 +78,26 @@
     font-size: 16px;
   }
   input[type="checkbox"] { width: auto; min-height: auto; accent-color: var(--accent); }
+  input[type="range"] {
+    width: 100%;
+    min-width: 0;
+    height: 24px;
+    min-height: 24px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  input[type="range"]:focus { outline: none; }
+  input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  .slider-control { display: flex; align-items: center; gap: 8px; min-height: 42px; min-width: 0; }
+  .slider-control input[type="range"] { flex: 1 1 auto; width: auto; min-width: 0; }
+  .slider-value { flex: 0 0 auto; min-width: 34px; text-align: right; font-size: .8rem; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .slider-value.is-default { color: var(--muted); }
+  .slider-control .slider-reset { min-width: 26px; min-height: 26px; padding: 0 6px; border-radius: 7px; font-size: .78rem; line-height: 1; }
   input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
   button, .button {
     display: inline-flex;
@@ -217,11 +237,15 @@
   .node-card-header .node-remove { min-height: 30px; padding: 2px 7px; flex: 0 0 auto; }
   .node-card-body { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
   .node-card input, .node-card select { min-height: 32px; padding: 5px 7px; font-size: .78rem; border-radius: 7px; }
+  .node-card input[type="range"] { min-height: 22px; height: 22px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+  .node-card .slider-control { gap: 5px; min-height: 32px; }
+  .node-card .slider-value { min-width: 26px; font-size: .72rem; }
+  .node-card .slider-control .slider-reset { min-width: 22px; min-height: 22px; padding: 0 4px; font-size: .68rem; }
   .node-card .field { font-size: .74rem; gap: 3px; }
   .node-card .grid { grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 7px; }
   .node-card .sweep-box { margin-top: 2px; padding-top: 8px; }
   .node-card .sweep-box h4 { font-size: .68rem; margin-bottom: 6px; }
-  .node-port-row { display: grid; grid-template-columns: minmax(0, 1fr) 78px; gap: 4px; }
+  .node-port-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(130px, 150px); gap: 4px; }
   .node-sources { display: flex; flex-direction: column; gap: 5px; }
   .node-source-row { display: grid; grid-template-columns: minmax(0, 1fr) 32px; gap: 4px; }
   .node-source-row button { min-height: 32px; padding: 2px 6px; }
@@ -408,15 +432,9 @@
         <input id="session-name" maxlength="120" autocomplete="off">
       </label>
       <div class="grid" style="margin-top:10px">
-        <label class="field">Width
-          <input id="out-width" type="number" min="2" max="16384" step="1" placeholder="app default">
-        </label>
-        <label class="field">Height
-          <input id="out-height" type="number" min="2" max="16384" step="1" placeholder="app default">
-        </label>
-        <label class="field">FPS
-          <input id="out-fps" type="number" min="1" max="240" step="1" placeholder="app default">
-        </label>
+        <div id="out-width-field"></div>
+        <div id="out-height-field"></div>
+        <div id="out-fps-field"></div>
         <label class="field">Background
           <input id="out-background" type="text" placeholder="#000000">
         </label>
@@ -435,24 +453,18 @@
             <option value="on">On</option>
           </select>
         </label>
-        <label class="field">Crossfade duration (s)
-          <input id="crossfade-duration" type="number" min="0" step="0.1" placeholder="0.5">
-        </label>
+        <div id="crossfade-duration-field"></div>
         <label class="field">Carousel
           <select id="carousel-enabled">
             <option value="off">Off</option>
             <option value="on">On</option>
           </select>
         </label>
-        <label class="field">Carousel duration (s)
-          <input id="carousel-duration" type="number" min="0" step="0.1" placeholder="0.8">
-        </label>
+        <div id="carousel-duration-field"></div>
         <label class="field">Carousel direction
           <select id="carousel-direction"></select>
         </label>
-        <label class="field">Carousel zoom scale
-          <input id="carousel-scale" type="number" min="0.1" max="0.95" step="0.05" placeholder="0.65">
-        </label>
+        <div id="carousel-scale-field"></div>
         <label class="field">Transition easing
           <select id="crossfade-easing"></select>
         </label>
@@ -469,24 +481,14 @@
             <option value="on">On</option>
           </select>
         </label>
-        <label class="field">Grid duration (s)
-          <input id="showcase-grid-duration" type="number" min="0" step="0.1" placeholder="1.5">
-        </label>
-        <label class="field">Zoom duration (s)
-          <input id="showcase-zoom-duration" type="number" min="0.1" step="0.1" placeholder="3.0">
-        </label>
-        <label class="field">Stay duration (s)
-          <input id="showcase-stay-duration" type="number" min="0" step="0.1" placeholder="2.0">
-        </label>
-        <label class="field">Slide duration (s)
-          <input id="showcase-slide-duration" type="number" min="0" step="0.1" placeholder="0.8">
-        </label>
+        <div id="showcase-grid-duration-field"></div>
+        <div id="showcase-zoom-duration-field"></div>
+        <div id="showcase-stay-duration-field"></div>
+        <div id="showcase-slide-duration-field"></div>
         <label class="field">Slide direction
           <select id="showcase-direction"></select>
         </label>
-        <label class="field">Grid gap
-          <input id="showcase-gap" type="number" min="0" max="0.4" step="0.01" placeholder="0.02">
-        </label>
+        <div id="showcase-gap-field"></div>
         <label class="field">Showcase easing
           <select id="showcase-easing"></select>
         </label>
@@ -502,27 +504,15 @@
         <label class="field">Position
           <select id="watermark-position"></select>
         </label>
-        <label class="field">Size (px)
-          <input id="watermark-size" type="number" min="1" step="1" placeholder="32">
-        </label>
-        <label class="field">Letter spacing
-          <input id="watermark-letter-spacing" type="number" step="0.5" placeholder="0">
-        </label>
+        <div id="watermark-size-field"></div>
+        <div id="watermark-letter-spacing-field"></div>
         <label class="field">Colour
           <input id="watermark-color" type="text" placeholder="#ffffff">
         </label>
-        <label class="field">Opacity
-          <input id="watermark-opacity" type="number" min="0" max="1" step="0.05" placeholder="1">
-        </label>
-        <label class="field">Margin (px)
-          <input id="watermark-margin" type="number" min="0" step="1" placeholder="24">
-        </label>
-        <label class="field">X coordinate (px)
-          <input id="watermark-x" type="number" min="0" max="10000" step="1" placeholder="auto">
-        </label>
-        <label class="field">Y coordinate (px)
-          <input id="watermark-y" type="number" min="0" max="10000" step="1" placeholder="auto">
-        </label>
+        <div id="watermark-opacity-field"></div>
+        <div id="watermark-margin-field"></div>
+        <div id="watermark-x-field"></div>
+        <div id="watermark-y-field"></div>
         <label class="field">Font
           <select id="watermark-font"></select>
         </label>
@@ -663,6 +653,11 @@ function h(tag, props = {}, ...children) {
 }
 
 function field(label, control) {
+  if (control?.classList?.contains('slider-control')) {
+    const input = control.querySelector('input[type="range"]');
+    if (input && !input.hasAttribute('aria-label')) input.setAttribute('aria-label', label);
+    return h('div', { class: 'field' }, h('span', { text: label }), control);
+  }
   return h('label', { class: 'field' }, h('span', { text: label }), control);
 }
 
@@ -671,24 +666,145 @@ function bindNullable(object, key, value) {
   else object[key] = value;
 }
 
-function numberControl(value, setter, attrs = {}) {
-  return h('input', {
-    type: 'number', step: 'any', value: value ?? '', ...attrs,
-    oninput: (event) => setter(event.target.value === '' ? null : Number(event.target.value))
+function sliderStepDecimals(step) {
+  if (!Number.isFinite(step) || step <= 0) return 2;
+  const text = String(step);
+  if (/e-/i.test(text)) {
+    const exponent = Number(text.split(/e-/i)[1]);
+    return Number.isFinite(exponent) ? Math.min(10, exponent) : 2;
+  }
+  const dot = text.indexOf('.');
+  return dot < 0 ? 0 : Math.min(10, text.length - dot - 1);
+}
+
+function sliderNumber(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function createSliderControl(value, setter, attrs = {}) {
+  const {
+    min: minAttr = 0,
+    max: maxAttr = 100,
+    step: stepAttr = 1,
+    placeholder = '',
+    defaultValue,
+    disabled = false,
+    id,
+    oninput: onInput,
+    onchange: onChange,
+    sliderKey,
+    title: titleAttr
+  } = attrs;
+  let current = sliderNumber(value);
+  let min = Number(minAttr);
+  let max = Number(maxAttr);
+  const step = Number(stepAttr);
+  if (!Number.isFinite(min)) min = 0;
+  if (!Number.isFinite(max) || max <= min) max = min + 100;
+  const safeStep = Number.isFinite(step) && step > 0 ? step : 1;
+  const placeholderNumber = placeholder !== '' ? Number(placeholder) : NaN;
+  const numericDefault = sliderNumber(defaultValue);
+  const fallback = numericDefault !== null
+    ? numericDefault
+    : Number.isFinite(placeholderNumber) ? placeholderNumber : min;
+  if (current !== null && current < min) min = current;
+  if (current !== null && current > max) max = current;
+  if (fallback < min) min = fallback;
+  if (fallback > max) max = fallback;
+  const decimals = sliderStepDecimals(safeStep);
+  const round = (number) => Number(number.toFixed(decimals));
+
+  const input = h('input', {
+    type: 'range',
+    min: String(min),
+    max: String(max),
+    step: String(safeStep),
+    value: String(current ?? fallback),
+    id: id ?? undefined,
+    disabled: Boolean(disabled),
+    'data-slider-key': sliderKey ?? undefined,
+    'aria-label': attrs['aria-label'] ?? undefined,
+    title: titleAttr ?? undefined
   });
+  const output = h('output', { class: 'slider-value' });
+  const reset = h('button', {
+    type: 'button',
+    class: 'ghost small slider-reset',
+    text: '↺',
+    title: 'Reset to default',
+    'aria-label': 'Reset to default'
+  });
+
+  function updateDisplay() {
+    const isDefault = current === null;
+    const text = isDefault ? (placeholder || String(round(fallback))) : String(round(current));
+    output.textContent = text;
+    output.classList.toggle('is-default', isDefault);
+    input.setAttribute('aria-valuetext', text);
+    reset.hidden = isDefault;
+    input.value = String(current ?? fallback);
+  }
+
+  input.addEventListener('input', () => {
+    current = round(Number(input.value));
+    updateDisplay();
+    setter(current);
+    onInput?.(current);
+  });
+  input.addEventListener('change', () => {
+    if (current !== null) onChange?.(current);
+  });
+  reset.addEventListener('click', () => {
+    current = null;
+    input.value = String(fallback);
+    updateDisplay();
+    setter(null);
+    onChange?.(null);
+    scheduleAnimationPreviewRefresh();
+  });
+
+  updateDisplay();
+  const node = h('div', { class: 'slider-control' }, input, output, reset);
+  return {
+    node,
+    input,
+    setValue(next) {
+      current = sliderNumber(next);
+      updateDisplay();
+    },
+    setDisabled(next) {
+      const off = Boolean(next);
+      input.disabled = off;
+      reset.disabled = off;
+    },
+    value() {
+      return current;
+    }
+  };
+}
+
+function numberControl(value, setter, attrs = {}) {
+  return createSliderControl(value, setter, attrs).node;
 }
 
 function integerControl(value, setter, options = {}) {
-  const { min = 0, ...attrs } = options;
-  return h('input', {
-    type: 'number', step: '1', min: String(min), value: value ?? '', ...attrs,
-    oninput: (event) => {
-      const raw = event.target.value;
-      if (raw === '') return setter(null);
-      const number = Math.trunc(Number(raw));
-      setter(Number.isFinite(number) ? Math.max(min, number) : null);
-    }
-  });
+  const { min = 0, max = 9999, ...attrs } = options;
+  return createSliderControl(value, (next) => setter(next === null ? null : Math.trunc(next)), {
+    ...attrs,
+    min,
+    max,
+    step: 1
+  }).node;
+}
+
+function mountSliderField(slotId, label, value, setter, attrs = {}) {
+  const slot = $(`#${slotId}`);
+  if (!slot) return null;
+  const control = createSliderControl(value, setter, attrs);
+  slot.replaceChildren(field(label, control.node));
+  return control;
 }
 
 const BOOLEAN_OPTIONS = [
@@ -718,7 +834,7 @@ function sweepOptionsEditor(getAnimation) {
       field('Random radius', booleanControl(current().sweep_random_radius, (value) => set('sweep_random_radius', value))),
       field('Sideways growth', booleanControl(current().sweep_sideways, (value) => set('sweep_sideways', value))),
       field('Vary pace', booleanControl(current().sweep_vary_pace, (value) => set('sweep_vary_pace', value))),
-      field('Wedges', integerControl(current().sweep_wedges, (value) => set('sweep_wedges', value), { min: 1, placeholder: '8' })),
+      field('Wedges', integerControl(current().sweep_wedges, (value) => set('sweep_wedges', value), { min: 1, max: 64, placeholder: '8' })),
       field('Seed', integerControl(current().sweep_seed, (value) => set('sweep_seed', value), { min: 0, placeholder: 'Random' })),
       field('Blur (px)', numberControl(current().sweep_blur, (value) => set('sweep_blur', value), { min: '0', max: '100', step: '1', placeholder: '16' }))
     )
@@ -745,8 +861,8 @@ function breakAwayOptionsEditor(getAnimation) {
     h('div', { class: 'grid' },
       field('Columns', integerControl(current().break_columns, (value) => set('break_columns', value), { min: 1, max: 16, placeholder: '4' })),
       field('Rows', integerControl(current().break_rows, (value) => set('break_rows', value), { min: 1, max: 16, placeholder: '4' })),
-      field('Distance', numberControl(current().break_distance, (value) => set('break_distance', value), { min: '0.1', step: '0.1', placeholder: '0.6' })),
-      field('Rotation (°)', numberControl(current().break_rotation, (value) => set('break_rotation', value), { step: '1', placeholder: '20' })),
+      field('Distance', numberControl(current().break_distance, (value) => set('break_distance', value), { min: '0.1', max: '10', step: '0.1', placeholder: '0.6' })),
+      field('Rotation (°)', numberControl(current().break_rotation, (value) => set('break_rotation', value), { min: '-360', max: '360', step: '1', placeholder: '20' })),
       field('Seed', integerControl(current().break_seed, (value) => set('break_seed', value), { min: 0, placeholder: 'Random' }))
     )
   );
@@ -845,8 +961,8 @@ function pixelOptionsEditor(getAnimation) {
   const box = h('div', { class: 'sweep-box' },
     h('h4', { text: 'Pixel' }),
     h('div', { class: 'grid' },
-      field('Block width (px)', integerControl(current().pixel_width, (value) => set('pixel_width', value), { min: 1, placeholder: '16' })),
-      field('Block height (px)', integerControl(current().pixel_height, (value) => set('pixel_height', value), { min: 1, placeholder: '16' }))
+      field('Block width (px)', integerControl(current().pixel_width, (value) => set('pixel_width', value), { min: 1, max: 256, placeholder: '16' })),
+      field('Block height (px)', integerControl(current().pixel_height, (value) => set('pixel_height', value), { min: 1, max: 256, placeholder: '16' }))
     )
   );
 
@@ -1282,11 +1398,11 @@ function nodeGraphEditor(getAnimation, scope) {
         node.direction ?? null,
         (value) => { bindNullable(node, 'direction', value); refreshPreview(); }
       )));
-      fields.push(field('Distance', numberControl(node.distance, (value) => { bindNullable(node, 'distance', value); refreshPreview(); }, { min: '0.01', max: '10', step: '0.05', placeholder: '1.0' })));
+      fields.push(field('Distance', numberControl(node.distance, (value) => { bindNullable(node, 'distance', value); refreshPreview(); }, { min: '0.01', max: '10', step: '0.01', placeholder: '1.0' })));
     } else if (node.type === 'zoom') {
-      fields.push(field('Scale', numberControl(node.scale, (value) => { bindNullable(node, 'scale', value); refreshPreview(); }, { min: '0.02', max: '4', step: '0.05', placeholder: '0.75 (zoom-in) / 1.35 (zoom-out)' })));
+      fields.push(field('Scale', numberControl(node.scale, (value) => { bindNullable(node, 'scale', value); refreshPreview(); }, { min: '0.02', max: '4', step: '0.01', placeholder: '0.75' })));
     } else if (node.type === 'rotate') {
-      fields.push(field('Degrees', numberControl(node.degrees, (value) => { bindNullable(node, 'degrees', value); refreshPreview(); }, { step: '1', placeholder: '12' })));
+      fields.push(field('Degrees', numberControl(node.degrees, (value) => { bindNullable(node, 'degrees', value); refreshPreview(); }, { min: '-360', max: '360', step: '1', placeholder: '12' })));
     } else if (['curtain', 'card-wipe', 'burn'].includes(node.type)) {
       fields.push(field('Direction', selectControl(
         [{ value: '', label: 'Default (left)' }, ...DIRECTIONS],
@@ -1363,7 +1479,7 @@ function nodeGraphEditor(getAnimation, scope) {
     } else if (node.type === 'progress') {
       body.append(h('div', { class: 'muted', text: 'Outputs raw linear progress from 0 to 1.' }));
     } else if (node.type === 'constant') {
-      body.append(field('Value', numberControl(node.value, (value) => { bindNullable(node, 'value', value); refreshPreview(); }, { step: 'any', placeholder: '0' })));
+      body.append(field('Value', numberControl(node.value ?? 0, (value) => { node.value = value === null ? 0 : value; refreshPreview(); }, { min: '-100', max: '100', step: '0.01', defaultValue: 0, placeholder: '0' })));
     } else if (node.type === 'ease') {
       body.append(field('Input', scalarPortSelect(graph, node, 'input', 'Select scalar node…')));
       body.append(field('Easing', selectControl(
@@ -1396,16 +1512,16 @@ function nodeGraphEditor(getAnimation, scope) {
       }
     } else if (node.type === 'transform') {
       const ports = [
-        ['opacity', 'Opacity', '1'],
-        ['scale', 'Scale', '1'],
-        ['rotation', 'Rotation', '0'],
-        ['offset_x', 'Offset X', '0'],
-        ['offset_y', 'Offset Y', '0']
+        ['opacity', 'Opacity', { min: '0', max: '1', step: '0.01', placeholder: '1' }],
+        ['scale', 'Scale', { min: '0', max: '4', step: '0.01', placeholder: '1' }],
+        ['rotation', 'Rotation', { min: '-360', max: '360', step: '1', placeholder: '0' }],
+        ['offset_x', 'Offset X', { min: '-2', max: '2', step: '0.01', placeholder: '0' }],
+        ['offset_y', 'Offset Y', { min: '-2', max: '2', step: '0.01', placeholder: '0' }]
       ];
-      for (const [port, label, placeholder] of ports) {
+      for (const [port, label, attrs] of ports) {
         body.append(field(label, h('div', { class: 'node-port-row' },
           scalarPortSelect(graph, node, port, '(default)'),
-          numberControl(node[port], (value) => { bindNullable(node, port, value); refreshPreview(); }, { step: 'any', placeholder })
+          numberControl(node[port], (value) => { bindNullable(node, port, value); refreshPreview(); }, attrs)
         )));
       }
     } else if (node.type === 'merge') {
@@ -1966,11 +2082,7 @@ function renderEditor() {
   const editingTemplate = isTemplateEditor();
   const record = currentRecord();
   $('#session-name').value = record.name;
-  $('#out-width').value = config.output?.width ?? '';
-  $('#out-height').value = config.output?.height ?? '';
-  $('#out-fps').value = config.output?.fps ?? '';
-  $('#out-background').value = config.output?.background ?? '';
-  $('#out-path').value = config.output?.path ?? '';
+  renderOutput();
   $('#header-note').textContent = record.name;
   $('#delete-session').textContent = editingTemplate ? 'Delete this template' : 'Delete this session';
   $('#render').hidden = editingTemplate;
@@ -1992,6 +2104,25 @@ function renderEditor() {
   setStatus($('#status'), '');
 }
 
+function renderOutput() {
+  const output = config.output || {};
+  const update = (key, value) => {
+    config.output ||= {};
+    bindNullable(config.output, key, value);
+  };
+  mountSliderField('out-width-field', 'Width (px)', output.width ?? null, (value) => update('width', value), {
+    min: 2, max: 16384, step: 1, defaultValue: 1920, placeholder: 'app default', id: 'out-width'
+  });
+  mountSliderField('out-height-field', 'Height (px)', output.height ?? null, (value) => update('height', value), {
+    min: 2, max: 16384, step: 1, defaultValue: 1080, placeholder: 'app default', id: 'out-height'
+  });
+  mountSliderField('out-fps-field', 'FPS', output.fps ?? null, (value) => update('fps', value), {
+    min: 1, max: 240, step: 1, defaultValue: 30, placeholder: 'app default', id: 'out-fps'
+  });
+  $('#out-background').value = output.background ?? '';
+  $('#out-path').value = output.path ?? '';
+}
+
 function renderTemplateImage() {
   const container = $('#template-image-preview');
   if (!container) return;
@@ -2009,12 +2140,20 @@ function renderTemplateImage() {
 function renderTransition() {
   const crossfade = config.transition?.crossfade;
   const enabled = crossfade === true || typeof crossfade === 'number';
-  const duration = typeof crossfade === 'number' ? crossfade : 0.5;
   const enabledSelect = $('#crossfade-enabled');
   enabledSelect.value = enabled ? 'on' : 'off';
-  const durationInput = $('#crossfade-duration');
-  durationInput.value = duration;
-  durationInput.disabled = !enabled;
+  const durationControl = mountSliderField(
+    'crossfade-duration-field',
+    'Crossfade duration (s)',
+    typeof crossfade === 'number' ? crossfade : null,
+    (value) => {
+      if (enabledSelect.value !== 'on') return;
+      config.transition ||= {};
+      config.transition.crossfade = value === null ? true : value;
+    },
+    { min: 0, max: 10, step: 0.1, placeholder: '0.5', defaultValue: 0.5, id: 'crossfade-duration' }
+  );
+  durationControl.setDisabled(!enabled);
   const easingSelect = $('#crossfade-easing');
   easingSelect.replaceChildren();
   for (const option of [{ value: '', label: 'Default' }, ...EASINGS]) {
@@ -2028,24 +2167,27 @@ function renderTransition() {
   enabledSelect.onchange = () => {
     config.transition ||= {};
     const on = enabledSelect.value === 'on';
-    durationInput.disabled = !on;
-    if (on) config.transition.crossfade = Number(durationInput.value) || 0.5;
+    durationControl.setDisabled(!on);
+    if (on) config.transition.crossfade = durationControl.value() ?? 0.5;
     else config.transition.crossfade = false;
-  };
-  durationInput.oninput = () => {
-    if (enabledSelect.value !== 'on') return;
-    config.transition ||= {};
-    config.transition.crossfade = durationInput.value === '' ? 0 : Number(durationInput.value);
   };
 
   const carousel = config.transition?.carousel;
   const carouselEnabled = carousel === true || typeof carousel === 'number';
-  const carouselDuration = typeof carousel === 'number' ? carousel : 0.8;
   const carouselSelect = $('#carousel-enabled');
   carouselSelect.value = carouselEnabled ? 'on' : 'off';
-  const carouselDurationInput = $('#carousel-duration');
-  carouselDurationInput.value = carouselDuration;
-  carouselDurationInput.disabled = !carouselEnabled;
+  const carouselDurationControl = mountSliderField(
+    'carousel-duration-field',
+    'Carousel duration (s)',
+    typeof carousel === 'number' ? carousel : null,
+    (value) => {
+      if (carouselSelect.value !== 'on') return;
+      config.transition ||= {};
+      config.transition.carousel = value === null ? true : value;
+    },
+    { min: 0, max: 10, step: 0.1, placeholder: '0.8', defaultValue: 0.8, id: 'carousel-duration' }
+  );
+  carouselDurationControl.setDisabled(!carouselEnabled);
   const carouselDirectionSelect = $('#carousel-direction');
   carouselDirectionSelect.replaceChildren();
   for (const option of [{ value: '', label: 'Default (left)' }, ...DIRECTIONS]) {
@@ -2055,32 +2197,27 @@ function renderTransition() {
     if ((config.transition?.direction ?? '') === item.value) item.selected = true;
     carouselDirectionSelect.append(item);
   }
-  const carouselScaleInput = $('#carousel-scale');
-  carouselScaleInput.value = config.transition?.scale ?? '';
+  mountSliderField(
+    'carousel-scale-field',
+    'Carousel zoom scale',
+    config.transition?.scale ?? null,
+    (value) => {
+      config.transition ||= {};
+      bindNullable(config.transition, 'scale', value);
+    },
+    { min: 0.1, max: 0.95, step: 0.05, placeholder: '0.65', defaultValue: 0.65, id: 'carousel-scale' }
+  );
 
   carouselSelect.onchange = () => {
     config.transition ||= {};
     const on = carouselSelect.value === 'on';
-    carouselDurationInput.disabled = !on;
-    if (on) config.transition.carousel = Number(carouselDurationInput.value) || 0.8;
+    carouselDurationControl.setDisabled(!on);
+    if (on) config.transition.carousel = carouselDurationControl.value() ?? 0.8;
     else config.transition.carousel = false;
-  };
-  carouselDurationInput.oninput = () => {
-    if (carouselSelect.value !== 'on') return;
-    config.transition ||= {};
-    config.transition.carousel = carouselDurationInput.value === '' ? 0 : Number(carouselDurationInput.value);
   };
   carouselDirectionSelect.onchange = () => {
     config.transition ||= {};
     bindNullable(config.transition, 'direction', carouselDirectionSelect.value || null);
-  };
-  carouselScaleInput.oninput = () => {
-    config.transition ||= {};
-    bindNullable(
-      config.transition,
-      'scale',
-      carouselScaleInput.value === '' ? null : Number(carouselScaleInput.value)
-    );
   };
 
   easingSelect.onchange = () => {
@@ -2094,19 +2231,29 @@ function renderShowcase() {
   const enabled = Boolean(showcase) && showcase.enabled !== false;
   const enabledSelect = $('#showcase-enabled');
   enabledSelect.value = enabled ? 'on' : 'off';
-  const gridDurationInput = $('#showcase-grid-duration');
-  const zoomDurationInput = $('#showcase-zoom-duration');
-  const stayDurationInput = $('#showcase-stay-duration');
-  const slideDurationInput = $('#showcase-slide-duration');
   const directionSelect = $('#showcase-direction');
-  const gapInput = $('#showcase-gap');
   const easingSelect = $('#showcase-easing');
-
-  gridDurationInput.value = showcase?.grid_duration ?? '';
-  zoomDurationInput.value = showcase?.zoom_duration ?? '';
-  stayDurationInput.value = showcase?.stay_duration ?? '';
-  slideDurationInput.value = showcase?.slide_duration ?? '';
-  gapInput.value = showcase?.grid_gap ?? '';
+  const ensure = () => {
+    config.showcase ||= {};
+    config.showcase.enabled = true;
+  };
+  const sliderSpecs = [
+    ['showcase-grid-duration-field', 'Grid duration (s)', 'grid_duration', { min: 0, max: 10, step: 0.1, placeholder: '1.5', defaultValue: 1.5 }],
+    ['showcase-zoom-duration-field', 'Zoom duration (s)', 'zoom_duration', { min: 0.1, max: 30, step: 0.1, placeholder: '3.0', defaultValue: 3.0 }],
+    ['showcase-stay-duration-field', 'Stay duration (s)', 'stay_duration', { min: 0, max: 30, step: 0.1, placeholder: '2.0', defaultValue: 2.0 }],
+    ['showcase-slide-duration-field', 'Slide duration (s)', 'slide_duration', { min: 0, max: 10, step: 0.1, placeholder: '0.8', defaultValue: 0.8 }],
+    ['showcase-gap-field', 'Grid gap', 'grid_gap', { min: 0, max: 0.4, step: 0.01, placeholder: '0.02', defaultValue: 0.02 }]
+  ];
+  const durationControls = sliderSpecs.map(([slotId, label, key, attrs]) => mountSliderField(
+    slotId,
+    label,
+    showcase?.[key] ?? null,
+    (value) => {
+      ensure();
+      bindNullable(config.showcase, key, value);
+    },
+    attrs
+  ));
 
   directionSelect.replaceChildren();
   for (const option of [{ value: '', label: 'Default (left)' }, ...DIRECTIONS]) {
@@ -2125,38 +2272,13 @@ function renderShowcase() {
     easingSelect.append(item);
   }
 
-  for (const control of [gridDurationInput, zoomDurationInput, stayDurationInput, slideDurationInput, gapInput, directionSelect, easingSelect]) {
-    control.disabled = !enabled;
-  }
-
-  const ensure = () => {
-    config.showcase ||= {};
-    config.showcase.enabled = true;
-  };
+  for (const control of durationControls) control.setDisabled(!enabled);
+  directionSelect.disabled = !enabled;
+  easingSelect.disabled = !enabled;
   enabledSelect.onchange = () => {
     config.showcase ||= {};
     config.showcase.enabled = enabledSelect.value === 'on';
     renderShowcase();
-  };
-  gridDurationInput.oninput = () => {
-    ensure();
-    bindNullable(config.showcase, 'grid_duration', gridDurationInput.value === '' ? null : Number(gridDurationInput.value));
-  };
-  zoomDurationInput.oninput = () => {
-    ensure();
-    bindNullable(config.showcase, 'zoom_duration', zoomDurationInput.value === '' ? null : Number(zoomDurationInput.value));
-  };
-  stayDurationInput.oninput = () => {
-    ensure();
-    bindNullable(config.showcase, 'stay_duration', stayDurationInput.value === '' ? null : Number(stayDurationInput.value));
-  };
-  slideDurationInput.oninput = () => {
-    ensure();
-    bindNullable(config.showcase, 'slide_duration', slideDurationInput.value === '' ? null : Number(slideDurationInput.value));
-  };
-  gapInput.oninput = () => {
-    ensure();
-    bindNullable(config.showcase, 'grid_gap', gapInput.value === '' ? null : Number(gapInput.value));
   };
   directionSelect.onchange = () => {
     ensure();
@@ -2171,13 +2293,29 @@ function renderShowcase() {
 function renderWatermark() {
   const watermark = config.watermark || {};
   $('#watermark-text').value = watermark.text ?? '';
-  $('#watermark-size').value = watermark.size ?? '';
-  $('#watermark-letter-spacing').value = watermark.letter_spacing ?? '';
   $('#watermark-color').value = watermark.color ?? '';
-  $('#watermark-opacity').value = watermark.opacity ?? '';
-  $('#watermark-margin').value = watermark.margin ?? '';
-  $('#watermark-x').value = watermark.x ?? '';
-  $('#watermark-y').value = watermark.y ?? '';
+  const update = (key, value) => {
+    config.watermark ||= {};
+    bindNullable(config.watermark, key, value);
+  };
+  mountSliderField('watermark-size-field', 'Size (px)', watermark.size ?? null, (value) => update('size', value), {
+    min: 1, max: 1000, step: 1, placeholder: '32', defaultValue: 32, id: 'watermark-size'
+  });
+  mountSliderField('watermark-letter-spacing-field', 'Letter spacing', watermark.letter_spacing ?? null, (value) => update('letter_spacing', value), {
+    min: -1000, max: 1000, step: 0.5, placeholder: '0', defaultValue: 0, id: 'watermark-letter-spacing'
+  });
+  mountSliderField('watermark-opacity-field', 'Opacity', watermark.opacity ?? null, (value) => update('opacity', value), {
+    min: 0, max: 1, step: 0.05, placeholder: '1', defaultValue: 1, id: 'watermark-opacity'
+  });
+  mountSliderField('watermark-margin-field', 'Margin (px)', watermark.margin ?? null, (value) => update('margin', value), {
+    min: 0, max: 10000, step: 1, placeholder: '24', defaultValue: 24, id: 'watermark-margin'
+  });
+  mountSliderField('watermark-x-field', 'X coordinate (px)', watermark.x ?? null, (value) => update('x', value), {
+    min: 0, max: 10000, step: 1, placeholder: 'Auto', id: 'watermark-x'
+  });
+  mountSliderField('watermark-y-field', 'Y coordinate (px)', watermark.y ?? null, (value) => update('y', value), {
+    min: 0, max: 10000, step: 1, placeholder: 'Auto', id: 'watermark-y'
+  });
 
   const position = $('#watermark-position');
   position.replaceChildren();
@@ -2229,7 +2367,7 @@ function renderGlobalMotion() {
 }
 
 function motionEditor(getMotion, setMotion, allowInherit, settings = {}) {
-  const { showTiming = false, onChange = null } = settings;
+  const { showTiming = false, onChange = null, timingMax = 30 } = settings;
   const current = () => getMotion() || {};
   const ensure = () => {
     let motion = getMotion();
@@ -2247,24 +2385,52 @@ function motionEditor(getMotion, setMotion, allowInherit, settings = {}) {
   };
   const motionBox = (kind, title, ...fields) =>
     h('div', { class: 'sweep-box' }, h('h4', { text: title }), h('div', { class: 'grid' }, ...fields));
-  const rippleCountText = () => {
+  const rippleCountFields = () => {
     const value = current().ripple_count;
-    if (Array.isArray(value)) return value.join('-');
-    if (value === null || value === undefined) return '';
-    return String(value);
-  };
-  const setRippleCountText = (raw) => {
-    const text = raw.trim();
-    if (text === '') {
-      set('ripple_count', null);
-      return;
-    }
-    if (/^\d+$/.test(text)) {
-      set('ripple_count', Number(text));
-      return;
-    }
-    const range = text.match(/^(\d+)\s*(?:-|\.\.)\s*(\d+)$/);
-    if (range) set('ripple_count', [Number(range[1]), Number(range[2])]);
+    const explicit = value !== null && value !== undefined;
+    const explicitPair = Array.isArray(value)
+      ? [Number(value[0]) || 1, Number(value[1]) || 1]
+      : typeof value === 'number' ? [value, value] : null;
+    const defaultPair = current().ripple_multi ? [2, 6] : [1, 1];
+    let pair = [...(explicitPair || defaultPair)];
+    let minControl = null;
+    let maxControl = null;
+    const displayDefaults = () => {
+      pair = [...defaultPair];
+      minControl.setValue(null);
+      maxControl.setValue(null);
+    };
+    const applyPair = (next) => {
+      pair = [
+        Math.min(12, Math.max(1, Math.round(next[0]))),
+        Math.min(12, Math.max(1, Math.round(next[1])))
+      ];
+      if (pair[1] < pair[0]) pair[1] = pair[0];
+      set('ripple_count', pair[0] === pair[1] ? pair[0] : [...pair]);
+      minControl.setValue(pair[0]);
+      maxControl.setValue(pair[1]);
+    };
+    const attrs = { min: 1, max: 12, step: 1, placeholder: 'Auto' };
+    minControl = createSliderControl(explicit ? pair[0] : null, (next) => {
+      if (next === null) {
+        set('ripple_count', null);
+        displayDefaults();
+        return;
+      }
+      applyPair([next, Math.max(pair[1], next)]);
+    }, { ...attrs, defaultValue: defaultPair[0] });
+    maxControl = createSliderControl(explicit ? pair[1] : null, (next) => {
+      if (next === null) {
+        set('ripple_count', null);
+        displayDefaults();
+        return;
+      }
+      applyPair([Math.min(pair[0], next), next]);
+    }, { ...attrs, defaultValue: defaultPair[1] });
+    return [
+      field('Count min', minControl.node),
+      field('Count max', maxControl.node)
+    ];
   };
 
   const movementFields = {
@@ -2292,10 +2458,7 @@ function motionEditor(getMotion, setMotion, allowInherit, settings = {}) {
       field('Wavelength', numberControl(current().wavelength, (value) => set('wavelength', value), { min: '0.01', max: '4', step: '0.01', placeholder: '0.25' })),
       field('Reach radius', numberControl(current().radius, (value) => set('radius', value), { min: '0.01', max: '2', step: '0.01', placeholder: '1' })),
       field('Multi ripple', booleanControl(current().ripple_multi, (value) => set('ripple_multi', value))),
-      field('Count / range', h('input', {
-        type: 'text', value: rippleCountText(), placeholder: '1 or 2-6',
-        oninput: (event) => setRippleCountText(event.target.value)
-      })),
+      ...rippleCountFields(),
       field('Clear radius', numberControl(current().clear_radius, (value) => set('clear_radius', value), { min: '0', max: '1', step: '0.01', placeholder: '0' })),
       field('Center / clear position', selectControl([{ value: '', label: 'Default (center)' }, ...WATERMARK_POSITIONS], current().position ?? null, (value) => set('position', value))),
       field('Center / clear X', numberControl(current().x, (value) => set('x', value), { min: '0', max: '10000', step: '1', placeholder: 'Auto' })),
@@ -2317,14 +2480,17 @@ function motionEditor(getMotion, setMotion, allowInherit, settings = {}) {
     field('Speed (cycles/s)', numberControl(current().speed, (value) => set('speed', value), { min: '0', max: '10', step: '0.05', placeholder: '0.25' })),
     field('Seed', integerControl(current().seed, (value) => set('seed', value), { min: 0, placeholder: 'Auto' }))
   ];
-  let startControl = null;
-  let durationControl = null;
   if (showTiming) {
-    startControl = numberControl(current().start, (value) => set('start', value === null ? null : Math.max(0, value)), { min: '0', step: '0.1', placeholder: '0' });
-    durationControl = numberControl(current().duration, (value) => set('duration', value === null ? null : Math.max(0.05, value)), { min: '0.05', step: '0.1', placeholder: 'Rest of image' });
-    startControl.addEventListener('change', () => onChange?.());
-    durationControl.addEventListener('change', () => onChange?.());
-    commonFields.push(field('Start (s)', startControl), field('Duration (s)', durationControl));
+    commonFields.push(
+      field('Start (s)', numberControl(current().start, (value) => set('start', value === null ? null : Math.max(0, value)), {
+        min: '0', max: String(timingMax), step: '0.1', placeholder: '0',
+        sliderKey: 'motion-start', onchange: () => onChange?.()
+      })),
+      field('Duration (s)', numberControl(current().duration, (value) => set('duration', value === null ? null : Math.max(0.05, value)), {
+        min: '0.05', max: String(timingMax), step: '0.05', placeholder: 'Rest of image', defaultValue: DEFAULT_MOTION_DURATION,
+        sliderKey: 'motion-duration', onchange: () => onChange?.()
+      }))
+    );
   }
   const common = h('div', { class: 'grid', style: 'margin-top:8px' }, ...commonFields);
   const body = h('div', {}, common, ...kindBoxes);
@@ -2376,12 +2542,12 @@ function effectsEditor(getEffects, setEffects) {
   const current = () => getEffects() || {};
 
   const entries = [
-    ['blur', 'Blur', 'number', { min: '0', step: '0.1' }],
+    ['blur', 'Blur', 'number', { min: '0', max: '100', step: '0.1' }],
     ['brightness', 'Brightness', 'number', { min: '-1', max: '1', step: '0.05' }],
     ['contrast', 'Contrast', 'number', { min: '0', max: '3', step: '0.05' }],
     ['saturation', 'Saturation', 'number', { min: '0', max: '3', step: '0.05' }],
     ['vignette', 'Vignette', 'number', { min: '0', max: '1', step: '0.05' }],
-    ['bevel_width', 'Bevel width (px)', 'number', { min: '0', step: '1' }],
+    ['bevel_width', 'Bevel width (px)', 'number', { min: '0', max: '1000', step: '1' }],
     ['bevel_strength', 'Bevel strength', 'number', { min: '0', max: '1000', step: '0.1' }]
   ];
   for (const [key, label, type, attrs] of entries) {
@@ -3023,6 +3189,7 @@ function timelineInspectorHeader(title, subtitle, actions = []) {
 
 function animationTimelineInspector(image, imageIndex, key) {
   const animation = ensureAnimation(image, key);
+  const timingMax = Math.max(10, imageDurationForTimeline(image));
   if (animation.type === 'node-graph') ensureNodeGraph(animation);
   const previewKey = `${timelineRecordKey()}:${imageIndex}:${key}`;
   const preview = animationPreview(imageIndex, { kind: key }, {
@@ -3038,10 +3205,13 @@ function animationTimelineInspector(image, imageIndex, key) {
   const durationInput = numberControl(animation.duration, (value) => {
     if (value === null || value === undefined) delete animation.duration;
     else animation.duration = value;
-  }, { min: '0', step: '0.1', placeholder: String(DEFAULT_ANIMATION_DURATION) });
-  durationInput.addEventListener('change', () => {
-    if (animation.duration !== undefined) animation.duration = Math.max(0, animation.duration);
-    renderImages();
+  }, {
+    min: '0', max: String(timingMax), step: '0.1', placeholder: String(DEFAULT_ANIMATION_DURATION),
+    sliderKey: `${key}-duration`,
+    onchange: () => {
+      if (animation.duration !== undefined) animation.duration = Math.max(0, animation.duration);
+      renderImages();
+    }
   });
   const remove = h('button', {
     type: 'button',
@@ -3084,6 +3254,7 @@ function animationTimelineInspector(image, imageIndex, key) {
 function subTimelineInspector(image, imageIndex, subIndex) {
   const subs = image.sub_animations || [];
   const sub = subs[subIndex];
+  const timingMax = Math.max(10, imageDurationForTimeline(image));
   const previewKey = `${timelineRecordKey()}:${imageIndex}:sub:${subIndex}`;
   if (sub.type === 'node-graph') ensureNodeGraph(sub);
   const preview = animationPreview(imageIndex, { kind: 'sub_animation', index: subIndex }, {
@@ -3098,14 +3269,19 @@ function subTimelineInspector(image, imageIndex, subIndex) {
   };
   const startInput = numberControl(sub.start, (value) => {
     sub.start = Math.max(0, value ?? 0);
-  }, { min: '0', step: '0.1' });
-  startInput.addEventListener('change', () => renderImages());
+  }, {
+    min: '0', max: String(timingMax), step: '0.1', sliderKey: 'sub-start',
+    onchange: () => renderImages()
+  });
   const durationInput = numberControl(sub.duration, (value) => {
     bindNullable(sub, 'duration', value);
-  }, { min: '0.05', step: '0.1', placeholder: String(DEFAULT_ANIMATION_DURATION) });
-  durationInput.addEventListener('change', () => {
-    if (sub.duration !== undefined) sub.duration = Math.max(0.05, sub.duration);
-    renderImages();
+  }, {
+    min: '0.05', max: String(timingMax), step: '0.05', placeholder: String(DEFAULT_ANIMATION_DURATION),
+    sliderKey: 'sub-duration',
+    onchange: () => {
+      if (sub.duration !== undefined) sub.duration = Math.max(0.05, sub.duration);
+      renderImages();
+    }
   });
   const remove = h('button', {
     type: 'button',
@@ -3166,6 +3342,7 @@ function motionTimelineInspector(image, imageIndex) {
     true,
     {
       showTiming: true,
+      timingMax: Math.max(30, imageDurationForTimeline(image)),
       onChange: () => {
         scheduleAnimationPreviewRefresh();
         renderImages();
@@ -3204,10 +3381,13 @@ function imageTimelineInspector(image, imageIndex, images) {
     : (String(image.path || '').split('/').pop() || 'No image');
   const durationInput = numberControl(image.duration, (value) => {
     bindNullable(image, 'duration', value);
-  }, { min: '0.1', step: '0.1', placeholder: String(DEFAULT_IMAGE_DURATION) });
-  durationInput.addEventListener('change', () => {
-    if (image.duration !== undefined) image.duration = Math.max(0.1, image.duration);
-    renderImages();
+  }, {
+    min: '0.1', max: '120', step: '0.1', placeholder: String(DEFAULT_IMAGE_DURATION),
+    sliderKey: 'image-duration',
+    onchange: () => {
+      if (image.duration !== undefined) image.duration = Math.max(0.1, image.duration);
+      renderImages();
+    }
   });
   const actions = [
     h('button', {
@@ -3284,6 +3464,8 @@ function renderImages() {
   const container = $('#images');
   const previousScroller = container.querySelector('.timeline-scroll');
   const previousScrollLeft = previousScroller ? previousScroller.scrollLeft : 0;
+  const activeSliderKey = document.activeElement?.closest?.('.slider-control')
+    ?.querySelector('input[data-slider-key]')?.dataset.sliderKey || null;
   container.replaceChildren();
   const editingTemplate = isTemplateEditor();
   const images = config.images || [];
@@ -3300,6 +3482,11 @@ function renderImages() {
   const { scroller } = renderTimeline(images);
   const inspector = renderTimelineInspector(images);
   container.append(palette, scroller, inspector);
+  if (activeSliderKey) {
+    const next = Array.from(container.querySelectorAll('input[data-slider-key]'))
+      .find((input) => input.dataset.sliderKey === activeSliderKey);
+    next?.focus();
+  }
   requestAnimationFrame(() => { scroller.scrollLeft = previousScrollLeft; });
 }
 
@@ -3556,20 +3743,6 @@ $('#watermark-text').addEventListener('input', (event) => {
   config.watermark.text = event.target.value;
 });
 for (const [id, key] of [
-  ['watermark-size', 'size'],
-  ['watermark-letter-spacing', 'letter_spacing'],
-  ['watermark-opacity', 'opacity'],
-  ['watermark-margin', 'margin'],
-  ['watermark-x', 'x'],
-  ['watermark-y', 'y']
-]) {
-  $(`#${id}`).addEventListener('input', (event) => {
-    config.watermark ||= {};
-    const raw = event.target.value;
-    bindNullable(config.watermark, key, raw === '' ? null : Number(raw));
-  });
-}
-for (const [id, key] of [
   ['watermark-position', 'position'],
   ['watermark-font', 'font']
 ]) {
@@ -3583,12 +3756,10 @@ $('#watermark-color').addEventListener('input', (event) => {
   bindNullable(config.watermark, 'color', event.target.value || null);
 });
 
-for (const [id, key] of [['out-width', 'width'], ['out-height', 'height'], ['out-fps', 'fps'], ['out-background', 'background'], ['out-path', 'path']]) {
+for (const [id, key] of [['out-background', 'background'], ['out-path', 'path']]) {
   $(`#${id}`).addEventListener('input', (event) => {
     config.output ||= {};
-    const raw = event.target.value;
-    const numeric = key === 'width' || key === 'height' || key === 'fps';
-    bindNullable(config.output, key, numeric ? (raw === '' ? null : Number(raw)) : raw);
+    bindNullable(config.output, key, event.target.value);
   });
 }
 
