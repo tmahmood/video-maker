@@ -1557,6 +1557,18 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
 - **Verification:** JavaScript syntax and `git diff --check` pass; full test
   suite passes.
 
+### CR-059 — Full-width web pages
+
+- **Status:** done on `feature/full-width-pages`.
+- **Request:** make the pages full width.
+- **Design:** remove the 920px centered cap from the shared `<main>` layout so
+  both home and editor pages use the available viewport width.
+- **Tasks:**
+  - [x] Expand the shared main layout to full width.
+  - [x] Run JavaScript syntax, diff and test checks.
+- **Verification:** JavaScript syntax and `git diff --check` pass; full test
+  suite passes.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
