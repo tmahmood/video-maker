@@ -2384,4 +2384,14 @@ mod tests {
         assert!(INDEX_HTML.contains("type: 'range'"));
         assert!(INDEX_HTML.contains("function createSliderControl"));
     }
+
+    #[test]
+    fn web_ui_uses_two_column_editor_and_animation_inspectors() {
+        assert!(INDEX_HTML.contains("class=\"editor-layout\""));
+        assert!(INDEX_HTML.contains("editor-session-column"));
+        assert!(INDEX_HTML.contains("editor-images-column"));
+        assert!(INDEX_HTML.contains("timeline-inspector-split"));
+        assert!(INDEX_HTML.contains("animation-preview-column"));
+        assert!(INDEX_HTML.contains("animation-config-column"));
+    }
 }

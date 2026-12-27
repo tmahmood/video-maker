@@ -108,6 +108,10 @@ session templates, and each session gets its own directory for uploaded images,
   sub-animation and motion blocks to move their windows and drag block edges to
   change durations; select any image or block to edit its settings in the
   inspector;
+- use the full-width two-column editor: session properties and global
+  animation settings stay in the narrower left column while image, timeline
+  and inspector properties fill the wider right column; animation inspectors
+  show the preview in the first column and its configuration beside it;
 - edit per-image duration, fit, entry/exit animations, continuous motion,
   effects and sub-animations, including the circular-sweep options (random
   start/radius, sideways growth, vary pace, wedges and seed), the break-away

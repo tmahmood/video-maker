@@ -1643,6 +1643,40 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   test confirmed the page serves the slider markup with no number inputs and
   the sessions/templates APIs return 200.
 
+### CR-062 — Two-column editor and animation inspector layout
+
+- **Status:** done on `feature/two-column-layout`.
+- **Request:** make the session management interface a full-width two-column
+  layout with session properties and global animations on the left and image
+  properties on a larger right column; lay out sub-animation configuration in
+  two columns with the preview on the left and settings on the right.
+- **Design:**
+  - Wrap the editor cards in a full-width CSS grid: a narrower left column for
+    session/output properties, transition, showcase, watermark, global motion,
+    global effects, template image, actions and rendered video, and a wider
+    right column for image/timeline properties.
+  - Add a two-column split to animation inspectors: preview column first,
+    configuration column second, with node-graph editors remaining full-width
+    below the split.
+  - Collapse the main layout and inspector split to one column on narrow
+    screens.
+- **Tasks:**
+  - [x] Restructure editor markup into left global/session and right
+    image/timeline columns with responsive sizing.
+  - [x] Split entry/exit, sub-animation and motion inspectors into preview and
+    configuration columns.
+  - [x] Update README and add regression coverage.
+  - [x] Run fmt, Clippy, tests, rustdoc, JS checks and HTTP smoke test; then
+    merge to `main`.
+- **Verification:** 147 unit tests, 3 disable-crossfade tests, 1 node-graph
+  parity test, 41 render-pipeline tests, 4 schema tests and 1 doctest pass;
+  fmt, Clippy (`-D warnings`), rustdoc (`-D warnings`), JavaScript syntax,
+  slider helper harness and `git diff --check` pass. HTML structure validation
+  confirmed balanced nesting, unique IDs and no missing script-referenced IDs.
+  A served-UI HTTP smoke test confirmed the two-column layout and slider markup
+  are served, sessions/templates APIs return 200, an uploaded image saves and
+  exports usrcfg, and an entry preview returns a 200 `image/gif`.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
