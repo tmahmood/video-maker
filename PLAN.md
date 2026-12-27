@@ -1831,6 +1831,35 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   are served, and session, watermark-preview and animation-preview APIs still
   return 200.
 
+### CR-068 — Two-column global settings with two-column fixed-height panels
+
+- **Status:** done on `feature/two-column-global-settings-panels`.
+- **Request:** make the global settings row two columns, split long panels into
+  two columns, and give the panels a fixed height.
+- **Design:**
+  - Change the global settings grid from auto-fit to two equal columns, with a
+    single-column fallback on narrow screens.
+  - Give each global settings card a fixed 460px height with internal
+    vertical scrolling for longer contents.
+  - Lay out card field grids in two columns, and split the Watermark panel into
+    preview and two-column fields side by side (stacking on narrow screens).
+- **Tasks:**
+  - [x] Make the global settings row two columns with fixed-height scrollable
+    panels.
+  - [x] Split long panel contents into two columns, including the Watermark
+    preview/fields layout.
+  - [x] Update README and regression coverage.
+  - [x] Run fmt, Clippy, tests, rustdoc, JS checks, HTML validation and HTTP
+    smoke test; then merge to `main`.
+- **Verification:** 153 unit tests, 3 disable-crossfade tests, 1 node-graph
+  parity test, 41 render-pipeline tests, 4 schema tests and 1 doctest pass;
+  fmt, Clippy (`-D warnings`), rustdoc (`-D warnings`), JavaScript syntax,
+  slider and timeline-scale harnesses, HTML structure validation and
+  `git diff --check` pass. A served-UI HTTP smoke test confirmed the
+  two-column fixed-height scrollable global settings grid, two-column field
+  grids, side-by-side Watermark panel and responsive fallbacks are served, and
+  the watermark preview endpoint still returns a PNG.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

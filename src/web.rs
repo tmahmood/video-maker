@@ -2708,8 +2708,16 @@ mod tests {
     fn web_ui_uses_multi_column_global_settings_and_animation_inspectors() {
         assert!(INDEX_HTML.contains("class=\"global-settings\""));
         assert!(INDEX_HTML.contains("class=\"global-settings-grid\""));
-        assert!(INDEX_HTML
-            .contains("grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr))"));
+        assert!(INDEX_HTML.contains("grid-template-columns: repeat(2, minmax(0, 1fr))"));
+        assert!(INDEX_HTML.contains("height: 460px;"));
+        assert!(INDEX_HTML.contains("overflow-y: auto;"));
+        assert!(INDEX_HTML.contains("class=\"watermark-panel\""));
+        assert!(INDEX_HTML.contains(".global-settings-grid > .card .grid"));
+        assert!(INDEX_HTML.contains("@media (max-width: 960px)"));
+        assert!(
+            INDEX_HTML.contains(".global-settings-grid { grid-template-columns: minmax(0, 1fr); }")
+        );
+        assert!(!INDEX_HTML.contains("minmax(min(100%, 320px), 1fr)"));
         assert!(!INDEX_HTML.contains("class=\"editor-layout\""));
         assert!(INDEX_HTML.contains("editor-images-column"));
         assert!(INDEX_HTML.contains("timeline-inspector-split"));
