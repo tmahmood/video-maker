@@ -96,7 +96,9 @@ session templates, and each session gets its own directory for uploaded images,
   template image, and the first image you add to that session replaces the
   template image on all transitions at once;
 - upload images and reorder or remove them; the first uploaded image sets the
-  video size (later images keep it, and you can still edit it);
+  video size (later images keep it, and you can still edit it), and the width
+  and height sliders adapt their range and reset value to the actual pixel
+  dimensions of the source image;
 - edit output size, FPS, background and container, crossfade, carousel
   transition, grid showcase, global motion and global effects;
 - adjust numeric settings with sliders that show a live value readout; optional

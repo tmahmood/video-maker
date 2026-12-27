@@ -2158,18 +2158,42 @@ function renderEditor() {
   setStatus($('#status'), '');
 }
 
+function sourceImageSize(record) {
+  const width = Number(record?.image_width);
+  const height = Number(record?.image_height);
+  return Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0
+    ? { width, height }
+    : null;
+}
+
+function outputDimensionSlider(current, imageSize, appDefault) {
+  const fromImage = imageSize ?? null;
+  return {
+    min: 2,
+    max: Math.max(2, current ?? 0, fromImage ?? 16384),
+    step: 1,
+    defaultValue: fromImage ?? appDefault,
+    placeholder: fromImage !== null ? String(fromImage) : 'app default'
+  };
+}
+
 function renderOutput() {
   const output = config.output || {};
+  const imageSize = sourceImageSize(currentRecord());
   const update = (key, value) => {
     config.output ||= {};
-    bindNullable(config.output, key, value);
+    const imageDefault = imageSize?.[key];
+    if (value === null && imageDefault !== undefined) bindNullable(config.output, key, imageDefault);
+    else bindNullable(config.output, key, value);
   };
-  mountSliderField('out-width-field', 'Width (px)', output.width ?? null, (value) => update('width', value), {
-    min: 2, max: 16384, step: 1, defaultValue: 1920, placeholder: 'app default', id: 'out-width'
-  });
-  mountSliderField('out-height-field', 'Height (px)', output.height ?? null, (value) => update('height', value), {
-    min: 2, max: 16384, step: 1, defaultValue: 1080, placeholder: 'app default', id: 'out-height'
-  });
+  const mountDimension = (slotId, label, key, appDefault, id) => {
+    mountSliderField(slotId, label, output[key] ?? null, (value) => update(key, value), {
+      ...outputDimensionSlider(output[key] ?? null, imageSize?.[key] ?? null, appDefault),
+      id
+    });
+  };
+  mountDimension('out-width-field', 'Width (px)', 'width', 1920, 'out-width');
+  mountDimension('out-height-field', 'Height (px)', 'height', 1080, 'out-height');
   mountSliderField('out-fps-field', 'FPS', output.fps ?? null, (value) => update('fps', value), {
     min: 1, max: 240, step: 1, defaultValue: 30, placeholder: 'app default', id: 'out-fps'
   });
