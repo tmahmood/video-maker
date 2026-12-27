@@ -329,6 +329,10 @@ struct SessionDetail {
     video_url: Option<String>,
     usrcfg_url: String,
     image_urls: Vec<String>,
+    /// Pixel dimensions of the first available image, used to size the output
+    /// width/height controls to the actual source image.
+    image_width: Option<u32>,
+    image_height: Option<u32>,
     /// Font files uploaded to this session, relative to the session directory.
     fonts: Vec<String>,
     /// True until the first image replaces the template image on every
@@ -363,6 +367,11 @@ impl Session {
                 }
             })
             .collect();
+        let image_size = self.config.images.iter().find_map(|image| {
+            let name = image.path.file_name()?;
+            let path = directory.join("images").join(name);
+            image::image_dimensions(path).ok()
+        });
 
         SessionDetail {
             id: self.id.clone(),
@@ -373,6 +382,8 @@ impl Session {
             video_url,
             usrcfg_url: format!("/api/sessions/{}/usrcfg", self.id),
             image_urls,
+            image_width: image_size.map(|(width, _)| width),
+            image_height: image_size.map(|(_, height)| height),
             fonts: session_fonts(&directory),
             template_pending_image: self.template_pending_image,
         }
@@ -426,6 +437,10 @@ struct TemplateDetail {
     created_at: i64,
     updated_at: i64,
     image_url: Option<String>,
+    /// Pixel dimensions of the template image, used to size the output
+    /// width/height controls to the actual source image.
+    image_width: Option<u32>,
+    image_height: Option<u32>,
     /// Font files uploaded to this template, relative to its directory.
     fonts: Vec<String>,
 }
@@ -441,6 +456,10 @@ impl Template {
                 self.id, self.updated_at
             )
         });
+        let image_size = self
+            .image_file
+            .as_ref()
+            .and_then(|file| image::image_dimensions(directory.join("images").join(file)).ok());
         TemplateDetail {
             id: self.id.clone(),
             name: self.name.clone(),
@@ -448,6 +467,8 @@ impl Template {
             created_at: self.created_at,
             updated_at: self.updated_at,
             image_url,
+            image_width: image_size.map(|(width, _)| width),
+            image_height: image_size.map(|(_, height)| height),
             fonts: session_fonts(&directory),
         }
     }
@@ -2290,6 +2311,8 @@ mod tests {
         .await
         .unwrap();
         assert!(template.image_url.is_some());
+        assert_eq!(template.image_width, Some(32));
+        assert_eq!(template.image_height, Some(24));
         assert_eq!(template.config.output.width, Some(32));
         assert_eq!(template.config.output.height, Some(24));
         assert_eq!(template.config.images.len(), 2);
@@ -2314,6 +2337,8 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(session.name, "Hero");
+        assert_eq!(session.image_width, Some(32));
+        assert_eq!(session.image_height, Some(24));
         assert!(session.template_pending_image);
         assert_eq!(session.config.images.len(), 2);
         assert!(session
@@ -2338,6 +2363,8 @@ mod tests {
         .await
         .unwrap();
         assert!(!session.template_pending_image);
+        assert_eq!(session.image_width, Some(40));
+        assert_eq!(session.image_height, Some(30));
         assert_eq!(session.config.images.len(), 2);
         let replacement_path = session.config.images[0].path.clone();
         assert!(session
@@ -2428,6 +2455,16 @@ mod tests {
         assert!(sub_section.contains("initiallyOpen: true"));
         assert!(sub_section.contains("timeline-inspector-content sub-animation-inspector"));
         assert!(INDEX_HTML.contains(".sub-animation-inspector .animation-config-column > .grid"));
+    }
+
+    #[test]
+    fn web_ui_adapts_output_size_sliders_to_source_image() {
+        assert!(INDEX_HTML.contains("function sourceImageSize"));
+        assert!(INDEX_HTML.contains("function outputDimensionSlider"));
+        assert!(INDEX_HTML.contains("image_width"));
+        assert!(INDEX_HTML.contains("image_height"));
+        assert!(INDEX_HTML.contains("max: Math.max(2, current ?? 0, fromImage ?? 16384)"));
+        assert!(INDEX_HTML.contains("value === null && imageDefault !== undefined"));
     }
 
     #[test]

@@ -1736,6 +1736,35 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   second column, actions/video stay above the Images card, and session APIs
   plus an entry preview still return 200.
 
+### CR-065 — Adaptive output width and height sliders
+
+- **Status:** done on `feature/adaptive-output-size-sliders`.
+- **Request:** make the Width and Height sliders adapt to the actual image
+  size.
+- **Design:**
+  - Include the source image's pixel dimensions (`image_width` and
+    `image_height`) in session and template detail responses, reading them
+    from the first available image / template image.
+  - Size the output width and height slider maxima from the corresponding
+    source dimension, while still widening for an existing larger configured
+    value.
+  - Use the source dimension as the slider default and reset value when an
+    image is present, retaining the app defaults and `app default` placeholder
+    for empty sessions and templates.
+- **Tasks:**
+  - [x] Expose source image dimensions in session/template detail APIs.
+  - [x] Adapt output width/height slider ranges, defaults and reset values.
+  - [x] Update README and add regression coverage.
+  - [x] Run fmt, Clippy, tests, rustdoc, JS checks, HTML validation and HTTP
+    smoke test; then merge to `main`.
+- **Verification:** 150 unit tests, 3 disable-crossfade tests, 1 node-graph
+  parity test, 41 render-pipeline tests, 4 schema tests and 1 doctest pass;
+  fmt, Clippy (`-D warnings`), rustdoc (`-D warnings`), JavaScript syntax,
+  slider helper and adaptive-dimension harnesses, HTML validation and
+  `git diff --check` pass. A served-UI HTTP smoke test confirmed sessions and
+  templates report source image dimensions, output sliders use them, and
+  session APIs plus an entry preview still return 200.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
