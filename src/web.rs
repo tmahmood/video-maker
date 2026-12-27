@@ -2817,23 +2817,33 @@ mod tests {
             .find("id=\"inspector-popup-close\"")
             .expect("inspector close button");
         assert!(popup < close && close < inspector);
+        assert!(INDEX_HTML.contains(
+            "id=\"inspector-popup\" class=\"inspector-popup\" role=\"dialog\" aria-labelledby=\"inspector-popup-title\" hidden"
+        ));
+        assert!(!INDEX_HTML.contains("id=\"inspector-popup-backdrop\""));
+        assert!(!INDEX_HTML.contains("aria-modal=\"true\""));
         for marker in [
-            "id=\"inspector-popup-backdrop\"",
-            "class=\"inspector-popup-dialog\" role=\"dialog\" aria-modal=\"true\"",
             "aria-label=\"Close properties\"",
-            ">✕ Close</button>",
+            ">✕</button>",
+            "position: fixed;",
+            "width: min(640px, calc(100vw - 24px));",
+            "max-height: min(72vh, 620px);",
         ] {
             assert!(INDEX_HTML.contains(marker), "{marker}");
         }
         for marker in [
             "function closeInspectorPopup",
+            "function positionInspectorPopup",
             "timelineView.inspectorOpen = true",
             "timelineCommit(selection, { openInspector: !moved })",
             "timelineCommit(selection, { openInspector: true })",
             "inspectorPopup.hidden = false",
+            "positionInspectorPopup();",
             "$('#inspector-popup-close').addEventListener('click', closeInspectorPopup)",
-            "$('#inspector-popup-backdrop').addEventListener('click', closeInspectorPopup)",
+            "document.addEventListener('pointerdown', (event) => {",
+            "if (!popup || popup.contains(event.target)) return;",
             "event.key === 'Escape' && timelineView.inspectorOpen",
+            "window.addEventListener('resize', positionInspectorPopup)",
         ] {
             assert!(INDEX_HTML.contains(marker), "{marker}");
         }

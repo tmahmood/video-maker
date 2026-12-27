@@ -1916,6 +1916,35 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   confirmed the popup dialog markup, close/backdrop/Escape handlers and
   open-on-timeline-node-click code are served.
 
+### CR-071 — Compact anchored timeline properties popup
+
+- **Status:** done on `feature/compact-timeline-properties-popup`.
+- **Request:** make the timeline properties popup a popup menu type instead of a
+  modal, and more compact.
+- **Design:**
+  - Remove the full-screen backdrop and modal sizing; render a compact
+    fixed-position popover anchored below the selected timeline node, flipping
+    above/inside the viewport when it would overflow, and repositioning on
+    window resize.
+  - Narrow the popup to 640px max width, constrain height to 72vh/620px, and
+    tighten header, typography, spacing and control sizes inside the popup.
+  - Use a small `✕` Close button; dismiss on outside pointerdown or Escape
+    instead of backdrop clicks, while ignoring pointerdown on timeline nodes so
+    selecting another node switches the popup contents.
+- **Tasks:**
+  - [x] Replace modal/backdrop layout with a compact anchored popover.
+  - [x] Reposition on render and resize, and update dismiss behavior.
+  - [x] Update tests, README and PLAN.
+  - [x] Run fmt, Clippy, tests, rustdoc, JS checks, HTML validation and HTTP
+    smoke test; then merge to `main`.
+- **Verification:** 154 unit tests, 3 disable-crossfade tests, 1 node-graph
+  parity test, 41 render-pipeline tests, 4 schema tests and 1 doctest pass;
+  fmt, Clippy (`-D warnings`), rustdoc (`-D warnings`), JavaScript syntax,
+  slider, settings-tab and compact inspector-popup positioning/close harnesses,
+  HTML structure validation and `git diff --check` pass. A served-UI HTTP smoke
+  test confirmed the non-modal compact popup markup, anchored positioning and
+  outside-click/Escape dismiss handlers are served.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

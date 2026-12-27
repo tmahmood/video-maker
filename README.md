@@ -111,8 +111,8 @@ session templates, and each session gets its own directory for uploaded images,
   palette and drop it onto the Entry/Exit, Sub-effects or Motion lane; drag
   sub-animation and motion blocks to move their windows and drag block edges to
   change durations; click any image clip or effect block to open its
-  properties in a popup dialog with a Close button (also closable by clicking
-  the backdrop or pressing Escape);
+  properties in a compact popup menu anchored to the selected node, with a
+  Close button (also closable by clicking outside it or pressing Escape);
 - use the full-width editor: session properties, transition, grid showcase,
   watermark, global motion, global effects and template image settings live in
   a tabbed container above the timeline; switch tabs by clicking or with the
