@@ -393,7 +393,35 @@
   .timeline-inspector-hint { margin: 0; font-size: .8rem; }
   .timeline-inspector .subcard { margin-top: 0; }
   .timeline-inspector .node-graph-editor { margin-top: 0; }
+  .editor-layout {
+    display: grid;
+    grid-template-columns: minmax(320px, 36%) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+    width: 100%;
+  }
+  .editor-column { min-width: 0; }
+  .editor-session-column { display: flex; flex-direction: column; min-width: 0; }
+  .editor-images-column { min-width: 0; }
+  .editor-session-column > .card:last-of-type,
+  .editor-images-column > .card:last-of-type { margin-bottom: 0; }
+  .timeline-inspector-split {
+    display: grid;
+    grid-template-columns: minmax(190px, 34%) minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+  }
+  .animation-preview-column, .animation-config-column { min-width: 0; }
+  .animation-preview-column .anim-preview { margin: 0; }
+  .animation-config-column { display: flex; flex-direction: column; gap: 10px; }
+  .animation-config-column .sweep-box { margin-top: 0; }
 
+  @media (max-width: 960px) {
+    .editor-layout { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 720px) {
+    .timeline-inspector-split { grid-template-columns: minmax(0, 1fr); }
+  }
   @media (max-width: 520px) {
     main { padding: 12px; }
     .actions button, .actions .button { flex-basis: 100%; }
@@ -427,148 +455,155 @@
       <button id="back" class="ghost">← Sessions</button>
     </div>
 
-    <div class="card">
-      <label class="field">Session name
-        <input id="session-name" maxlength="120" autocomplete="off">
-      </label>
-      <div class="grid" style="margin-top:10px">
-        <div id="out-width-field"></div>
-        <div id="out-height-field"></div>
-        <div id="out-fps-field"></div>
-        <label class="field">Background
-          <input id="out-background" type="text" placeholder="#000000">
-        </label>
-        <label class="field">Output file
-          <input id="out-path" type="text" placeholder="animation.mp4">
-        </label>
+    <div class="editor-layout">
+      <div class="editor-column editor-session-column">
+        <div class="card">
+          <h2>Session properties</h2>
+          <label class="field">Session name
+            <input id="session-name" maxlength="120" autocomplete="off">
+          </label>
+          <div class="grid" style="margin-top:10px">
+            <div id="out-width-field"></div>
+            <div id="out-height-field"></div>
+            <div id="out-fps-field"></div>
+            <label class="field">Background
+              <input id="out-background" type="text" placeholder="#000000">
+            </label>
+            <label class="field">Output file
+              <input id="out-path" type="text" placeholder="animation.mp4">
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Transition</h2>
+          <div class="grid">
+            <label class="field">Crossfade
+              <select id="crossfade-enabled">
+                <option value="off">Off</option>
+                <option value="on">On</option>
+              </select>
+            </label>
+            <div id="crossfade-duration-field"></div>
+            <label class="field">Carousel
+              <select id="carousel-enabled">
+                <option value="off">Off</option>
+                <option value="on">On</option>
+              </select>
+            </label>
+            <div id="carousel-duration-field"></div>
+            <label class="field">Carousel direction
+              <select id="carousel-direction"></select>
+            </label>
+            <div id="carousel-scale-field"></div>
+            <label class="field">Transition easing
+              <select id="crossfade-easing"></select>
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Grid showcase</h2>
+          <p class="muted" style="margin-top:0">A global effect that shows every image in an automatic grid on a black background, then slowly zooms each image to fullscreen, holds it, and slides to the next. While enabled it replaces the normal image timeline (per-image durations, animations, motion and transitions).</p>
+          <div class="grid">
+            <label class="field">Grid showcase
+              <select id="showcase-enabled">
+                <option value="off">Off</option>
+                <option value="on">On</option>
+              </select>
+            </label>
+            <div id="showcase-grid-duration-field"></div>
+            <div id="showcase-zoom-duration-field"></div>
+            <div id="showcase-stay-duration-field"></div>
+            <div id="showcase-slide-duration-field"></div>
+            <label class="field">Slide direction
+              <select id="showcase-direction"></select>
+            </label>
+            <div id="showcase-gap-field"></div>
+            <label class="field">Showcase easing
+              <select id="showcase-easing"></select>
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Watermark</h2>
+          <div class="grid">
+            <label class="field">Text
+              <input id="watermark-text" type="text" placeholder="No watermark" autocomplete="off">
+            </label>
+            <label class="field">Position
+              <select id="watermark-position"></select>
+            </label>
+            <div id="watermark-size-field"></div>
+            <div id="watermark-letter-spacing-field"></div>
+            <label class="field">Colour
+              <input id="watermark-color" type="text" placeholder="#ffffff">
+            </label>
+            <div id="watermark-opacity-field"></div>
+            <div id="watermark-margin-field"></div>
+            <div id="watermark-x-field"></div>
+            <div id="watermark-y-field"></div>
+            <label class="field">Font
+              <select id="watermark-font"></select>
+            </label>
+          </div>
+          <div class="actions" style="margin:10px 0 0">
+            <label class="button ghost">Upload font
+              <input id="font-input" type="file" accept=".ttf,.otf" hidden>
+            </label>
+          </div>
+        </div>
+
+        <details class="card">
+          <summary><strong>Global motion</strong></summary>
+          <p class="muted" style="margin:8px 0 0">A continuous animation applied to every image while it is displayed, such as drifting, a moving lens, a travelling wave, or expanding water ripples.</p>
+          <div id="global-motion" style="margin-top:12px"></div>
+        </details>
+
+        <details class="card">
+          <summary><strong>Global effects</strong></summary>
+          <div id="global-effects" class="grid" style="margin-top:12px"></div>
+        </details>
+
+        <div class="card" id="template-image-card" hidden>
+          <h2>Template image</h2>
+          <p class="muted" id="template-image-hint">This image is used on every transition. Adding another image replaces it on all transitions.</p>
+          <label class="drop" id="template-image-drop">
+            + Add / replace template image
+            <input id="template-image-input" type="file" accept="image/*" hidden>
+          </label>
+          <div id="template-image-preview"></div>
+        </div>
+
+        <div class="actions">
+          <button id="save">Save</button>
+          <button id="render" class="primary">Render video</button>
+          <a id="download-usrcfg" class="button" href="#" download>Download usrcfg</a>
+        </div>
+        <button id="delete-session" class="ghost danger small">Delete this session</button>
+        <p id="status" class="status"></p>
+
+        <div id="video-wrap" hidden>
+          <div class="card">
+            <h2>Rendered video</h2>
+            <video id="video" controls playsinline></video>
+            <a id="download-video" class="button" download>Download video</a>
+          </div>
+        </div>
       </div>
-    </div>
 
-    <div class="card">
-      <h2>Transition</h2>
-      <div class="grid">
-        <label class="field">Crossfade
-          <select id="crossfade-enabled">
-            <option value="off">Off</option>
-            <option value="on">On</option>
-          </select>
-        </label>
-        <div id="crossfade-duration-field"></div>
-        <label class="field">Carousel
-          <select id="carousel-enabled">
-            <option value="off">Off</option>
-            <option value="on">On</option>
-          </select>
-        </label>
-        <div id="carousel-duration-field"></div>
-        <label class="field">Carousel direction
-          <select id="carousel-direction"></select>
-        </label>
-        <div id="carousel-scale-field"></div>
-        <label class="field">Transition easing
-          <select id="crossfade-easing"></select>
-        </label>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Grid showcase</h2>
-      <p class="muted" style="margin-top:0">A global effect that shows every image in an automatic grid on a black background, then slowly zooms each image to fullscreen, holds it, and slides to the next. While enabled it replaces the normal image timeline (per-image durations, animations, motion and transitions).</p>
-      <div class="grid">
-        <label class="field">Grid showcase
-          <select id="showcase-enabled">
-            <option value="off">Off</option>
-            <option value="on">On</option>
-          </select>
-        </label>
-        <div id="showcase-grid-duration-field"></div>
-        <div id="showcase-zoom-duration-field"></div>
-        <div id="showcase-stay-duration-field"></div>
-        <div id="showcase-slide-duration-field"></div>
-        <label class="field">Slide direction
-          <select id="showcase-direction"></select>
-        </label>
-        <div id="showcase-gap-field"></div>
-        <label class="field">Showcase easing
-          <select id="showcase-easing"></select>
-        </label>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Watermark</h2>
-      <div class="grid">
-        <label class="field">Text
-          <input id="watermark-text" type="text" placeholder="No watermark" autocomplete="off">
-        </label>
-        <label class="field">Position
-          <select id="watermark-position"></select>
-        </label>
-        <div id="watermark-size-field"></div>
-        <div id="watermark-letter-spacing-field"></div>
-        <label class="field">Colour
-          <input id="watermark-color" type="text" placeholder="#ffffff">
-        </label>
-        <div id="watermark-opacity-field"></div>
-        <div id="watermark-margin-field"></div>
-        <div id="watermark-x-field"></div>
-        <div id="watermark-y-field"></div>
-        <label class="field">Font
-          <select id="watermark-font"></select>
-        </label>
-      </div>
-      <div class="actions" style="margin:10px 0 0">
-        <label class="button ghost">Upload font
-          <input id="font-input" type="file" accept=".ttf,.otf" hidden>
-        </label>
-      </div>
-    </div>
-
-    <details class="card">
-      <summary><strong>Global motion</strong></summary>
-      <p class="muted" style="margin:8px 0 0">A continuous animation applied to every image while it is displayed, such as drifting, a moving lens, a travelling wave, or expanding water ripples.</p>
-      <div id="global-motion" style="margin-top:12px"></div>
-    </details>
-
-    <details class="card">
-      <summary><strong>Global effects</strong></summary>
-      <div id="global-effects" class="grid" style="margin-top:12px"></div>
-    </details>
-
-    <div class="card" id="template-image-card" hidden>
-      <h2>Template image</h2>
-      <p class="muted" id="template-image-hint">This image is used on every transition. Adding another image replaces it on all transitions.</p>
-      <label class="drop" id="template-image-drop">
-        + Add / replace template image
-        <input id="template-image-input" type="file" accept="image/*" hidden>
-      </label>
-      <div id="template-image-preview"></div>
-    </div>
-
-    <div class="card">
-      <h2 id="images-heading">Images</h2>
-      <p class="muted" id="session-template-hint" hidden>This session was started from a template. The next image you add replaces the template image on every transition.</p>
-      <label class="drop" id="drop">
-        + Add images
-        <input id="file-input" type="file" accept="image/*" multiple hidden>
-      </label>
-      <button id="add-transition" class="ghost small" hidden>+ Add transition</button>
-      <div id="images"></div>
-    </div>
-
-    <div class="actions">
-      <button id="save">Save</button>
-      <button id="render" class="primary">Render video</button>
-      <a id="download-usrcfg" class="button" href="#" download>Download usrcfg</a>
-    </div>
-    <button id="delete-session" class="ghost danger small">Delete this session</button>
-    <p id="status" class="status"></p>
-
-    <div id="video-wrap" hidden>
-      <div class="card">
-        <h2>Rendered video</h2>
-        <video id="video" controls playsinline></video>
-        <a id="download-video" class="button" download>Download video</a>
+      <div class="editor-column editor-images-column">
+        <div class="card">
+          <h2 id="images-heading">Images</h2>
+          <p class="muted" id="session-template-hint" hidden>This session was started from a template. The next image you add replaces the template image on every transition.</p>
+          <label class="drop" id="drop">
+            + Add images
+            <input id="file-input" type="file" accept="image/*" multiple hidden>
+          </label>
+          <button id="add-transition" class="ghost small" hidden>+ Add transition</button>
+          <div id="images"></div>
+        </div>
       </div>
     </div>
   </section>
@@ -3233,19 +3268,23 @@ function animationTimelineInspector(image, imageIndex, key) {
     text: 'Drag another effect from the palette onto this block or lane to replace it.'
   });
   const body = h('div', { class: 'timeline-inspector-body' },
-    preview,
-    hint,
-    h('div', { class: 'grid' },
-      field('Duration (s)', durationInput),
-      field('Easing', selectControl([{ value: '', label: 'Default' }, ...EASINGS], animation.easing ?? null, (value) => {
-        bindNullable(animation, 'easing', value);
-      })),
-      field('Direction', selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], animation.direction ?? null, (value) => {
-        bindNullable(animation, 'direction', value);
-      }))
+    h('div', { class: 'timeline-inspector-split' },
+      h('div', { class: 'animation-preview-column' }, preview),
+      h('div', { class: 'animation-config-column' },
+        hint,
+        h('div', { class: 'grid' },
+          field('Duration (s)', durationInput),
+          field('Easing', selectControl([{ value: '', label: 'Default' }, ...EASINGS], animation.easing ?? null, (value) => {
+            bindNullable(animation, 'easing', value);
+          })),
+          field('Direction', selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], animation.direction ?? null, (value) => {
+            bindNullable(animation, 'direction', value);
+          }))
+        ),
+        ...optionEditors.boxes
+      )
     ),
-    nodeGraph.box,
-    ...optionEditors.boxes
+    nodeGraph.box
   );
   syncOptions();
   return h('div', { class: 'timeline-inspector-content' }, header, body);
@@ -3303,23 +3342,27 @@ function subTimelineInspector(image, imageIndex, subIndex) {
     text: 'Drag the block to move its start time or its right edge to change duration; drag another effect onto it to replace its type.'
   });
   const body = h('div', { class: 'timeline-inspector-body' },
-    preview,
-    hint,
-    h('div', { class: 'grid' },
-      field('Start (s)', startInput),
-      field('Duration (s)', durationInput),
-      field('Mode', selectControl([{ value: '', label: 'Default' }, ...MODES], sub.mode ?? null, (value) => {
-        bindNullable(sub, 'mode', value);
-      })),
-      field('Easing', selectControl([{ value: '', label: 'Default' }, ...EASINGS], sub.easing ?? null, (value) => {
-        bindNullable(sub, 'easing', value);
-      })),
-      field('Direction', selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], sub.direction ?? null, (value) => {
-        bindNullable(sub, 'direction', value);
-      }))
+    h('div', { class: 'timeline-inspector-split' },
+      h('div', { class: 'animation-preview-column' }, preview),
+      h('div', { class: 'animation-config-column' },
+        hint,
+        h('div', { class: 'grid' },
+          field('Start (s)', startInput),
+          field('Duration (s)', durationInput),
+          field('Mode', selectControl([{ value: '', label: 'Default' }, ...MODES], sub.mode ?? null, (value) => {
+            bindNullable(sub, 'mode', value);
+          })),
+          field('Easing', selectControl([{ value: '', label: 'Default' }, ...EASINGS], sub.easing ?? null, (value) => {
+            bindNullable(sub, 'easing', value);
+          })),
+          field('Direction', selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], sub.direction ?? null, (value) => {
+            bindNullable(sub, 'direction', value);
+          }))
+        ),
+        ...optionEditors.boxes
+      )
     ),
-    nodeGraph.box,
-    ...optionEditors.boxes
+    nodeGraph.box
   );
   syncOptions();
   return h('div', { class: 'timeline-inspector-content' }, header, body);
@@ -3371,7 +3414,15 @@ function motionTimelineInspector(image, imageIndex) {
     class: 'muted timeline-inspector-hint',
     text: 'Drag a motion effect onto the motion lane to place it. Drag the block to move it or its right edge to change its duration.'
   });
-  return h('div', { class: 'timeline-inspector-content' }, header, h('div', { class: 'timeline-inspector-body' }, preview, hint, editor));
+  return h('div', { class: 'timeline-inspector-content' },
+    header,
+    h('div', { class: 'timeline-inspector-body' },
+      h('div', { class: 'timeline-inspector-split' },
+        h('div', { class: 'animation-preview-column' }, preview),
+        h('div', { class: 'animation-config-column' }, hint, editor)
+      )
+    )
+  );
 }
 
 function imageTimelineInspector(image, imageIndex, images) {
