@@ -2705,9 +2705,12 @@ mod tests {
     }
 
     #[test]
-    fn web_ui_uses_two_column_editor_and_animation_inspectors() {
-        assert!(INDEX_HTML.contains("class=\"editor-layout\""));
-        assert!(INDEX_HTML.contains("editor-session-column"));
+    fn web_ui_uses_multi_column_global_settings_and_animation_inspectors() {
+        assert!(INDEX_HTML.contains("class=\"global-settings\""));
+        assert!(INDEX_HTML.contains("class=\"global-settings-grid\""));
+        assert!(INDEX_HTML
+            .contains("grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr))"));
+        assert!(!INDEX_HTML.contains("class=\"editor-layout\""));
         assert!(INDEX_HTML.contains("editor-images-column"));
         assert!(INDEX_HTML.contains("timeline-inspector-split"));
         assert!(INDEX_HTML.contains("animation-preview-column"));
@@ -2715,10 +2718,10 @@ mod tests {
     }
 
     #[test]
-    fn web_ui_keeps_actions_top_of_second_column_and_sub_animation_two_column() {
+    fn web_ui_keeps_actions_top_of_images_column_and_sub_animation_two_column() {
         let second_column = INDEX_HTML
-            .find("class=\"editor-column editor-images-column\"")
-            .expect("second editor column");
+            .find("class=\"editor-images-column\"")
+            .expect("images column");
         let images_heading = INDEX_HTML
             .find("id=\"images-heading\"")
             .expect("images heading");
@@ -2760,23 +2763,46 @@ mod tests {
     }
 
     #[test]
-    fn web_ui_places_full_width_single_column_timeline_above_two_column_editor() {
+    fn web_ui_places_global_settings_above_timeline_and_images_below() {
+        let settings = INDEX_HTML
+            .find("class=\"global-settings\"")
+            .expect("global settings section");
+        let settings_grid = INDEX_HTML
+            .find("class=\"global-settings-grid\"")
+            .expect("global settings grid");
         let timeline_card = INDEX_HTML
             .find("class=\"card editor-timeline-card\"")
             .expect("timeline card");
         let timeline = INDEX_HTML
             .find("id=\"timeline\"")
             .expect("timeline mount point");
-        let layout = INDEX_HTML
-            .find("class=\"editor-layout\"")
-            .expect("editor layout");
+        let images_column = INDEX_HTML
+            .find("class=\"editor-images-column\"")
+            .expect("images column");
         let inspector = INDEX_HTML
             .find("id=\"image-inspector\"")
             .expect("image inspector mount point");
-        assert!(timeline_card < timeline && timeline < layout);
-        assert!(layout < inspector);
+        assert!(settings < settings_grid);
+        assert!(settings_grid < timeline_card);
+        assert!(timeline_card < timeline && timeline < images_column);
+        assert!(images_column < inspector);
         assert!(!INDEX_HTML.contains("id=\"images\""));
         assert!(INDEX_HTML.contains("timelineContainer.append(palette, scroller)"));
         assert!(INDEX_HTML.contains("inspectorContainer.append(inspector)"));
+    }
+
+    #[test]
+    fn web_ui_scales_timeline_timeframe_to_available_width() {
+        assert!(INDEX_HTML.contains("function timelineAvailableWidth"));
+        assert!(INDEX_HTML.contains("function timelineScale"));
+        assert!(INDEX_HTML.contains("const { timelineWidth, pxPerSecond } = timelineScale(layout.total, timelineAvailableWidth())"));
+        assert!(!INDEX_HTML.contains("Math.max(900, layout.total * pxPerSecond)"));
+        assert!(INDEX_HTML.contains("window.addEventListener('resize', scheduleTimelineResize)"));
+        assert!(INDEX_HTML
+            .contains("new ResizeObserver(scheduleTimelineResize).observe($('#timeline'))"));
+        assert!(INDEX_HTML.contains("timelineView.lastWidth = timelineContainer.clientWidth"));
+        assert!(INDEX_HTML.contains(
+            "const tickSteps = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]"
+        ));
     }
 }
