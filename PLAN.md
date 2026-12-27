@@ -1765,6 +1765,38 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   templates report source image dimensions, output sliders use them, and
   session APIs plus an entry preview still return 200.
 
+### CR-066 — Static watermark preview with click-to-reposition
+
+- **Status:** done on `feature/watermark-preview`.
+- **Request:** add a preview of the watermark over the static image and allow
+  repositioning it by clicking on the image.
+- **Design:**
+  - Render a static PNG preview of the selected image with the current output
+    canvas, fit, effects and watermark applied, but without entry/exit
+    animation or motion; expose session and template watermark-preview API
+    endpoints that return the PNG plus its output-canvas dimensions.
+  - Add a live preview to the Watermark card, refreshed after edits and when
+    the selected image changes; show a clear placeholder until an image is
+    available.
+  - Map clicks on the preview from displayed-image pixels to output-canvas
+    pixels, clamp them to the configurable `x`/`y` bounds, update the X/Y
+    sliders, and refresh the preview.
+- **Tasks:**
+  - [x] Add static preview rendering and session/template preview endpoints.
+  - [x] Add the Watermark card preview and click-to-reposition mapping.
+  - [x] Update README and add regression coverage.
+  - [x] Run fmt, Clippy, tests, rustdoc, JS checks, HTML validation and HTTP
+    smoke test; then merge to `main`.
+- **Verification:** 152 unit tests, 3 disable-crossfade tests, 1 node-graph
+  parity test, 41 render-pipeline tests, 4 schema tests and 1 doctest pass;
+  fmt, Clippy (`-D warnings`), rustdoc (`-D warnings`), JavaScript syntax,
+  slider and watermark-click harnesses, HTML structure validation and
+  `git diff --check` pass. A served-UI HTTP smoke test confirmed the watermark
+  preview markup and endpoints serve static PNG previews for sessions and
+  templates with output-canvas dimension headers, moving X/Y changes the
+  render, missing images/templates return errors, and existing animation
+  previews still return GIFs.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

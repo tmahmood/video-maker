@@ -104,7 +104,9 @@ session templates, and each session gets its own directory for uploaded images,
 - adjust numeric settings with sliders that show a live value readout; optional
   fields follow their config default when untouched and have a reset button;
 - add an optional text watermark with position, size, letter spacing, colour,
-  opacity, margin, and an embedded or uploaded font;
+  opacity, margin, and an embedded or uploaded font; its Watermark card shows
+  a live static-image preview, and clicking the preview repositions the
+  watermark by setting its X/Y coordinates at the clicked canvas point;
 - arrange each image sequence on a timeline: drag or click an effect in the
   palette and drop it onto the Entry/Exit, Sub-effects or Motion lane; drag
   sub-animation and motion blocks to move their windows and drag block edges to
@@ -993,7 +995,9 @@ margin = 24
 Setting `x` and `y` positions the watermark's top-left corner directly. Either
 coordinate can be used on its own: the other axis keeps following `position`
 and `margin`. For example, `x = 40` with `position = "bottom-center"` pins the
-text to the left while keeping it near the bottom.
+text to the left while keeping it near the bottom. In the web interface,
+clicking anywhere on the static watermark preview sets both `x` and `y` to the
+corresponding canvas position.
 
 The embedded font is DejaVu Sans (see `assets/fonts/LICENSE-DejaVu.txt`). The
 watermark is drawn after all image compositing, so it stays sharp and identical
