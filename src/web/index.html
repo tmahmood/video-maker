@@ -418,6 +418,13 @@
   .sub-animation-inspector .animation-config-column > .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .editor-timeline-card { margin-bottom: 16px; }
+  #timeline, #image-inspector { min-width: 0; }
+  #image-inspector > .timeline-inspector {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
 
   @media (max-width: 960px) {
     .editor-layout { grid-template-columns: minmax(0, 1fr); }
@@ -459,6 +466,11 @@
   <section id="editor" hidden>
     <div class="actions">
       <button id="back" class="ghost">← Sessions</button>
+    </div>
+
+    <div class="card editor-timeline-card">
+      <h2>Timeline</h2>
+      <div id="timeline"></div>
     </div>
 
     <div class="editor-layout">
@@ -609,7 +621,7 @@
             <input id="file-input" type="file" accept="image/*" multiple hidden>
           </label>
           <button id="add-transition" class="ghost small" hidden>+ Add transition</button>
-          <div id="images"></div>
+          <div id="image-inspector"></div>
         </div>
       </div>
     </div>
@@ -3519,17 +3531,19 @@ function renderTimelineInspector(images) {
 }
 
 function renderImages() {
-  const container = $('#images');
-  const previousScroller = container.querySelector('.timeline-scroll');
+  const timelineContainer = $('#timeline');
+  const inspectorContainer = $('#image-inspector');
+  const previousScroller = timelineContainer.querySelector('.timeline-scroll');
   const previousScrollLeft = previousScroller ? previousScroller.scrollLeft : 0;
   const activeSliderKey = document.activeElement?.closest?.('.slider-control')
     ?.querySelector('input[data-slider-key]')?.dataset.sliderKey || null;
-  container.replaceChildren();
+  timelineContainer.replaceChildren();
+  inspectorContainer.replaceChildren();
   const editingTemplate = isTemplateEditor();
   const images = config.images || [];
   if (!images.length) {
     timelineView.selection = null;
-    container.append(h('div', {
+    timelineContainer.append(h('div', {
       class: 'empty',
       text: editingTemplate ? 'No transitions yet. Add one to build the template.' : 'No images yet. Add a few to build the sequence.'
     }));
@@ -3539,10 +3553,13 @@ function renderImages() {
   const palette = timelinePalette();
   const { scroller } = renderTimeline(images);
   const inspector = renderTimelineInspector(images);
-  container.append(palette, scroller, inspector);
+  timelineContainer.append(palette, scroller);
+  inspectorContainer.append(inspector);
   if (activeSliderKey) {
-    const next = Array.from(container.querySelectorAll('input[data-slider-key]'))
-      .find((input) => input.dataset.sliderKey === activeSliderKey);
+    const next = [
+      ...timelineContainer.querySelectorAll('input[data-slider-key]'),
+      ...inspectorContainer.querySelectorAll('input[data-slider-key]')
+    ].find((input) => input.dataset.sliderKey === activeSliderKey);
     next?.focus();
   }
   requestAnimationFrame(() => { scroller.scrollLeft = previousScrollLeft; });
@@ -3574,7 +3591,7 @@ function addTransition() {
   timelineView.selection = { kind: 'image', imageIndex: config.images.length - 1 };
   renderImages();
   renderTemplateImage();
-  const scroller = $('#images').querySelector('.timeline-scroll');
+  const scroller = $('#timeline').querySelector('.timeline-scroll');
   if (scroller) requestAnimationFrame(() => { scroller.scrollLeft = scroller.scrollWidth; });
 }
 
