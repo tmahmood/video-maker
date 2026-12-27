@@ -1973,6 +1973,28 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   test confirmed the fixed bottom-right PiP popup styles, compact single-column
   inspector markup, and outside-click/Escape/Close dismiss handlers are served.
 
+### CR-073 — Single-column popup config editor
+
+- **Status:** done on `feature/single-column-popup-editor`.
+- **Request:** make the popups single column, not two columns.
+- **Design:**
+  - Remove the duplicate two-column split rule that overrode the compact popup,
+    and keep the preview and config columns stacked in one column.
+  - Force every field grid inside the popup—animation config grids,
+    sub-animation grids, node graph node-card grids, sub-animation rows—to a
+    single column, and stack node graph toolbar controls and node port rows.
+- **Tasks:**
+  - [x] Make all popup inspector layouts single column.
+  - [x] Update regression tests, README and PLAN.
+  - [x] Run fmt, Clippy, tests, rustdoc, JS checks, HTML/CSS validation and
+    HTTP smoke test; then merge to `main`.
+- **Verification:** 154 unit tests, 3 disable-crossfade tests, 1 node-graph
+  parity test, 41 render-pipeline tests, 4 schema tests and 1 doctest pass;
+  fmt, Clippy (`-D warnings`), rustdoc (`-D warnings`), JavaScript syntax,
+  slider and popup close harnesses, HTML/CSS single-column popup validation
+  and `git diff --check` pass. A served-UI HTTP smoke test confirmed the
+  single-column popup grid/split overrides are served.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

@@ -444,7 +444,6 @@
     overflow-y: auto;
   }
   .inspector-popup-body .timeline-inspector { margin-top: 0; padding-top: 0; border-top: 0; }
-  .inspector-popup .timeline-inspector-split { grid-template-columns: minmax(0, 1fr); }
   .inspector-popup .animation-preview-column .anim-preview-frame { max-height: 190px; width: auto; max-width: 100%; margin: 0 auto; }
   .inspector-popup .timeline-inspector-head { margin-bottom: 8px; }
   .inspector-popup .timeline-inspector-title strong { font-size: .88rem; }
@@ -452,7 +451,7 @@
   .inspector-popup .timeline-inspector-actions button { min-height: 30px; padding: 2px 8px; font-size: .75rem; }
   .inspector-popup .timeline-inspector-body { gap: 8px; }
   .inspector-popup .timeline-inspector-hint { font-size: .76rem; }
-  .inspector-popup .timeline-inspector-split { grid-template-columns: minmax(150px, 32%) minmax(0, 1fr); gap: 10px; }
+  .inspector-popup .timeline-inspector-split { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .inspector-popup .field { gap: 3px; font-size: .78rem; }
   .inspector-popup select,
   .inspector-popup input:not([type="checkbox"]):not([type="range"]),
@@ -521,6 +520,24 @@
   .sub-animation-inspector .animation-config-column > .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .inspector-popup .timeline-inspector-split,
+  .inspector-popup .grid,
+  .inspector-popup .sub-animation-inspector .animation-config-column > .grid,
+  .inspector-popup .sub-row,
+  .inspector-popup .node-card .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .inspector-popup .node-graph-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .inspector-popup .node-graph-toolbar .field {
+    min-width: 0;
+    flex: 0 0 auto;
+  }
+  .inspector-popup .node-port-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .editor-timeline-card { margin-bottom: 16px; }
   #timeline, #image-inspector { min-width: 0; }
   #image-inspector > .timeline-inspector {
@@ -541,7 +558,6 @@
   @media (max-width: 520px) {
     main { padding: 12px; }
     .inspector-popup { width: calc(100vw - 16px); max-height: calc(100vh - 16px); }
-    .inspector-popup .timeline-inspector-split { grid-template-columns: minmax(0, 1fr); }
     .actions button, .actions .button { flex-basis: 100%; }
     .image-head { align-items: flex-start; }
     .icon-actions { flex-wrap: wrap; justify-content: flex-end; }
