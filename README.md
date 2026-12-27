@@ -112,18 +112,18 @@ session templates, and each session gets its own directory for uploaded images,
   sub-animation and motion blocks to move their windows and drag block edges to
   change durations; select any image or block to edit its settings in the
   inspector;
-- use the full-width editor: session properties, global animation settings,
-  watermark, showcase and template image cards are arranged above the timeline
-  in a two-column grid (collapsing to one column on narrow screens); each
-  settings panel has a fixed height with internal scrolling and splits its long
-  field lists into two columns, while the watermark preview and its fields sit
-  side by side; the timeline spans the page width and scales its timeframe to
-  fit the available width (reflowing when the window resizes) rather than
-  scrolling horizontally; screen actions, the rendered video and the Images
-  card sit below the timeline, and animation inspectors show the preview in
-  the first column and its configuration beside it, with sub-animation
-  configuration fields laid out in two columns and its preview opened
-  automatically;
+- use the full-width editor: session properties, transition, grid showcase,
+  watermark, global motion, global effects and template image settings live in
+  a tabbed container above the timeline; switch tabs by clicking or with the
+  arrow keys; each tab panel has a fixed height with internal scrolling and
+  splits its long field lists into two columns, while the watermark preview and
+  its fields sit side by side; the timeline spans the page width and scales its
+  timeframe to fit the available width (reflowing when the window resizes)
+  rather than scrolling horizontally; screen actions, the rendered video and
+  the Images card sit below the timeline, and animation inspectors show the
+  preview in the first column and its configuration beside it, with
+  sub-animation configuration fields laid out in two columns and its preview
+  opened automatically;
 - edit per-image duration, fit, entry/exit animations, continuous motion,
   effects and sub-animations, including the circular-sweep options (random
   start/radius, sideways growth, vary pace, wedges and seed), the break-away

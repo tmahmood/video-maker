@@ -2705,18 +2705,24 @@ mod tests {
     }
 
     #[test]
-    fn web_ui_uses_multi_column_global_settings_and_animation_inspectors() {
+    fn web_ui_uses_tabbed_global_settings_and_animation_inspectors() {
         assert!(INDEX_HTML.contains("class=\"global-settings\""));
-        assert!(INDEX_HTML.contains("class=\"global-settings-grid\""));
+        assert!(INDEX_HTML.contains("class=\"global-settings-tabs\" role=\"tablist\""));
+        assert!(INDEX_HTML.contains("class=\"global-settings-panels\""));
+        assert!(INDEX_HTML.contains("class=\"card global-settings-panel\" role=\"tabpanel\""));
         assert!(INDEX_HTML.contains("grid-template-columns: repeat(2, minmax(0, 1fr))"));
         assert!(INDEX_HTML.contains("height: 460px;"));
         assert!(INDEX_HTML.contains("overflow-y: auto;"));
         assert!(INDEX_HTML.contains("class=\"watermark-panel\""));
-        assert!(INDEX_HTML.contains(".global-settings-grid > .card .grid"));
-        assert!(INDEX_HTML.contains("@media (max-width: 960px)"));
+        assert!(INDEX_HTML.contains(".global-settings-panel .grid"));
+        assert!(INDEX_HTML.contains("function setGlobalSettingsTab"));
+        assert!(INDEX_HTML.contains("activeGlobalSettingsTab = 'session'"));
         assert!(
-            INDEX_HTML.contains(".global-settings-grid { grid-template-columns: minmax(0, 1fr); }")
+            INDEX_HTML.contains("tab.setAttribute('aria-selected', selected ? 'true' : 'false')")
         );
+        assert!(INDEX_HTML.contains("const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']"));
+        assert!(INDEX_HTML.contains("$('#settings-tab-template').hidden = !editingTemplate"));
+        assert!(!INDEX_HTML.contains("class=\"global-settings-grid\""));
         assert!(!INDEX_HTML.contains("minmax(min(100%, 320px), 1fr)"));
         assert!(!INDEX_HTML.contains("class=\"editor-layout\""));
         assert!(INDEX_HTML.contains("editor-images-column"));
@@ -2775,9 +2781,9 @@ mod tests {
         let settings = INDEX_HTML
             .find("class=\"global-settings\"")
             .expect("global settings section");
-        let settings_grid = INDEX_HTML
-            .find("class=\"global-settings-grid\"")
-            .expect("global settings grid");
+        let settings_panels = INDEX_HTML
+            .find("class=\"global-settings-panels\"")
+            .expect("global settings panels");
         let timeline_card = INDEX_HTML
             .find("class=\"card editor-timeline-card\"")
             .expect("timeline card");
@@ -2790,8 +2796,8 @@ mod tests {
         let inspector = INDEX_HTML
             .find("id=\"image-inspector\"")
             .expect("image inspector mount point");
-        assert!(settings < settings_grid);
-        assert!(settings_grid < timeline_card);
+        assert!(settings < settings_panels);
+        assert!(settings_panels < timeline_card);
         assert!(timeline_card < timeline && timeline < images_column);
         assert!(images_column < inspector);
         assert!(!INDEX_HTML.contains("id=\"images\""));

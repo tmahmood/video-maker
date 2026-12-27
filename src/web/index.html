@@ -413,21 +413,40 @@
   .timeline-inspector .subcard { margin-top: 0; }
   .timeline-inspector .node-graph-editor { margin-top: 0; }
   .global-settings { width: 100%; margin: 0 0 16px; }
-  .global-settings-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-    align-items: start;
-    width: 100%;
+  .global-settings-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px;
+    margin: 0 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card);
   }
-  .global-settings-grid > .card {
+  .global-settings-tab {
+    min-height: 38px;
+    padding: 6px 12px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-size: .85rem;
+  }
+  .global-settings-tab:hover { color: var(--text); border-color: var(--line); }
+  .global-settings-tab[aria-selected="true"] {
+    background: #223c6b;
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .global-settings-panel {
     margin: 0;
     min-width: 0;
     height: 460px;
     overflow-y: auto;
     overscroll-behavior: contain;
+    scrollbar-gutter: stable;
   }
-  .global-settings-grid > .card .grid {
+  .global-settings-panel .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .watermark-panel {
@@ -461,9 +480,6 @@
     border-top: 0;
   }
 
-  @media (max-width: 960px) {
-    .global-settings-grid { grid-template-columns: minmax(0, 1fr); }
-  }
   @media (max-width: 1100px) {
     .watermark-panel { grid-template-columns: minmax(0, 1fr); }
   }
@@ -471,7 +487,7 @@
     .timeline-inspector-split { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 560px) {
-    .global-settings-grid > .card .grid { grid-template-columns: minmax(0, 1fr); }
+    .global-settings-panel .grid { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 520px) {
     main { padding: 12px; }
@@ -510,8 +526,17 @@
     </div>
 
     <section class="global-settings">
-      <div class="global-settings-grid">
-        <div class="card">
+      <nav class="global-settings-tabs" role="tablist" aria-label="Global settings">
+        <button type="button" class="global-settings-tab" role="tab" id="settings-tab-session" data-settings-tab="session" aria-controls="settings-panel-session" aria-selected="true" tabindex="0">Session</button>
+        <button type="button" class="global-settings-tab" role="tab" id="settings-tab-transition" data-settings-tab="transition" aria-controls="settings-panel-transition" aria-selected="false" tabindex="-1">Transition</button>
+        <button type="button" class="global-settings-tab" role="tab" id="settings-tab-showcase" data-settings-tab="showcase" aria-controls="settings-panel-showcase" aria-selected="false" tabindex="-1">Grid showcase</button>
+        <button type="button" class="global-settings-tab" role="tab" id="settings-tab-watermark" data-settings-tab="watermark" aria-controls="settings-panel-watermark" aria-selected="false" tabindex="-1">Watermark</button>
+        <button type="button" class="global-settings-tab" role="tab" id="settings-tab-motion" data-settings-tab="motion" aria-controls="settings-panel-motion" aria-selected="false" tabindex="-1">Global motion</button>
+        <button type="button" class="global-settings-tab" role="tab" id="settings-tab-effects" data-settings-tab="effects" aria-controls="settings-panel-effects" aria-selected="false" tabindex="-1">Global effects</button>
+        <button type="button" class="global-settings-tab" role="tab" id="settings-tab-template" data-settings-tab="template" aria-controls="template-image-card" aria-selected="false" tabindex="-1" hidden>Template image</button>
+      </nav>
+      <div class="global-settings-panels">
+        <div class="card global-settings-panel" role="tabpanel" id="settings-panel-session" aria-labelledby="settings-tab-session">
           <h2>Session properties</h2>
           <label class="field">Session name
             <input id="session-name" maxlength="120" autocomplete="off">
@@ -529,7 +554,7 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card global-settings-panel" role="tabpanel" id="settings-panel-transition" aria-labelledby="settings-tab-transition" hidden>
           <h2>Transition</h2>
           <div class="grid">
             <label class="field">Crossfade
@@ -556,7 +581,7 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card global-settings-panel" role="tabpanel" id="settings-panel-showcase" aria-labelledby="settings-tab-showcase" hidden>
           <h2>Grid showcase</h2>
           <p class="muted" style="margin-top:0">A global effect that shows every image in an automatic grid on a black background, then slowly zooms each image to fullscreen, holds it, and slides to the next. While enabled it replaces the normal image timeline (per-image durations, animations, motion and transitions).</p>
           <div class="grid">
@@ -580,7 +605,7 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card global-settings-panel" role="tabpanel" id="settings-panel-watermark" aria-labelledby="settings-tab-watermark" hidden>
           <h2>Watermark</h2>
           <div class="watermark-panel">
             <div id="watermark-preview" class="watermark-preview">
@@ -619,18 +644,18 @@
           </div>
         </div>
 
-        <details class="card">
-          <summary><strong>Global motion</strong></summary>
-          <p class="muted" style="margin:8px 0 0">A continuous animation applied to every image while it is displayed, such as drifting, a moving lens, a travelling wave, or expanding water ripples.</p>
-          <div id="global-motion" style="margin-top:12px"></div>
-        </details>
+        <div class="card global-settings-panel" role="tabpanel" id="settings-panel-motion" aria-labelledby="settings-tab-motion" hidden>
+          <h2>Global motion</h2>
+          <p class="muted" style="margin:0 0 12px">A continuous animation applied to every image while it is displayed, such as drifting, a moving lens, a travelling wave, or expanding water ripples.</p>
+          <div id="global-motion"></div>
+        </div>
 
-        <details class="card">
-          <summary><strong>Global effects</strong></summary>
-          <div id="global-effects" class="grid" style="margin-top:12px"></div>
-        </details>
+        <div class="card global-settings-panel" role="tabpanel" id="settings-panel-effects" aria-labelledby="settings-tab-effects" hidden>
+          <h2>Global effects</h2>
+          <div id="global-effects" class="grid"></div>
+        </div>
 
-        <div class="card" id="template-image-card" hidden>
+        <div class="card global-settings-panel" role="tabpanel" id="template-image-card" aria-labelledby="settings-tab-template" hidden>
           <h2>Template image</h2>
           <p class="muted" id="template-image-hint">This image is used on every transition. Adding another image replaces it on all transitions.</p>
           <label class="drop" id="template-image-drop">
@@ -728,6 +753,7 @@ const watermarkPreviewState = {
   canvasHeight: 0
 };
 const watermarkPositionControls = { x: null, y: null };
+let activeGlobalSettingsTab = 'session';
 
 function scheduleAnimationPreviewRefresh() {
   clearTimeout(animationPreviewRefreshTimer);
@@ -2202,6 +2228,23 @@ function currentRecord() {
   return isTemplateEditor() ? template : session;
 }
 
+function setGlobalSettingsTab(name, focus = false) {
+  const tabs = Array.from(document.querySelectorAll('.global-settings-tab')).filter((tab) => !tab.hidden);
+  if (!tabs.length) return;
+  const active = tabs.find((tab) => tab.dataset.settingsTab === name) || tabs[0];
+  activeGlobalSettingsTab = active.dataset.settingsTab;
+  for (const tab of document.querySelectorAll('.global-settings-tab')) {
+    const selected = tab === active;
+    tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+    tab.tabIndex = selected ? 0 : -1;
+  }
+  const panelId = active.getAttribute('aria-controls');
+  for (const panel of document.querySelectorAll('.global-settings-panel')) {
+    panel.hidden = panel.id !== panelId;
+  }
+  if (focus) active.focus();
+}
+
 function renderEditor() {
   const editingTemplate = isTemplateEditor();
   const record = currentRecord();
@@ -2212,7 +2255,9 @@ function renderEditor() {
   $('#render').hidden = editingTemplate;
   $('#download-usrcfg').hidden = editingTemplate;
   $('#download-usrcfg').href = editingTemplate ? '#' : session.usrcfg_url;
-  $('#template-image-card').hidden = !editingTemplate;
+  $('#settings-tab-template').hidden = !editingTemplate;
+  if (!editingTemplate && activeGlobalSettingsTab === 'template') activeGlobalSettingsTab = 'session';
+  setGlobalSettingsTab(activeGlobalSettingsTab);
   $('#drop').hidden = editingTemplate;
   $('#add-transition').hidden = !editingTemplate;
   $('#images-heading').textContent = editingTemplate ? 'Transitions' : 'Images';
@@ -4073,6 +4118,23 @@ async function deleteSession() {
   }
 }
 
+for (const tab of document.querySelectorAll('.global-settings-tab')) {
+  tab.addEventListener('click', () => setGlobalSettingsTab(tab.dataset.settingsTab));
+  tab.addEventListener('keydown', (event) => {
+    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+    if (!keys.includes(event.key)) return;
+    const tabs = Array.from(document.querySelectorAll('.global-settings-tab')).filter((item) => !item.hidden);
+    const current = tabs.indexOf(tab);
+    if (current < 0) return;
+    let next = current;
+    if (event.key === 'ArrowLeft') next = (current - 1 + tabs.length) % tabs.length;
+    else if (event.key === 'ArrowRight') next = (current + 1) % tabs.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = tabs.length - 1;
+    event.preventDefault();
+    setGlobalSettingsTab(tabs[next].dataset.settingsTab, true);
+  });
+}
 $('#new-session').addEventListener('click', createSession);
 $('#new-template').addEventListener('click', createTemplate);
 $('#back').addEventListener('click', showHome);
