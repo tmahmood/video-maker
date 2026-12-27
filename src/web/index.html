@@ -414,49 +414,51 @@
   .timeline-inspector .node-graph-editor { margin-top: 0; }
   .inspector-popup {
     position: fixed;
-    inset: 0;
+    top: 12px;
+    left: 12px;
     z-index: 60;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-  }
-  .inspector-popup-backdrop {
-    position: absolute;
-    inset: 0;
-    background: rgba(4, 7, 12, .74);
-    backdrop-filter: blur(3px);
-  }
-  .inspector-popup-dialog {
-    position: relative;
-    z-index: 1;
-    display: flex;
     flex-direction: column;
-    width: min(1100px, 100%);
-    max-height: calc(100vh - 40px);
+    width: min(640px, calc(100vw - 24px));
+    max-height: min(72vh, 620px);
     background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    box-shadow: 0 24px 70px rgba(0, 0, 0, .55);
+    border: 1px solid #3a465c;
+    border-radius: 12px;
+    box-shadow: 0 16px 42px rgba(0, 0, 0, .55);
     overflow: hidden;
   }
   .inspector-popup-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 10px 14px;
+    gap: 8px;
+    padding: 6px 10px;
     border-bottom: 1px solid var(--line);
     background: #12161e;
   }
-  .inspector-popup-bar h2 { margin: 0; font-size: .95rem; }
-  .inspector-popup-close { min-width: 38px; min-height: 36px; padding: 4px 10px; }
+  .inspector-popup-bar h2 { margin: 0; font-size: .82rem; letter-spacing: .02em; }
+  .inspector-popup-close { min-width: 30px; min-height: 28px; padding: 2px 8px; font-size: .78rem; }
   .inspector-popup-body {
     min-height: 0;
-    padding: 14px;
+    padding: 10px 12px;
     overflow-y: auto;
   }
   .inspector-popup-body .timeline-inspector { margin-top: 0; padding-top: 0; border-top: 0; }
+  .inspector-popup .timeline-inspector-head { margin-bottom: 8px; }
+  .inspector-popup .timeline-inspector-title strong { font-size: .88rem; }
+  .inspector-popup .timeline-inspector-title .muted { font-size: .76rem; }
+  .inspector-popup .timeline-inspector-actions button { min-height: 30px; padding: 2px 8px; font-size: .75rem; }
+  .inspector-popup .timeline-inspector-body { gap: 8px; }
+  .inspector-popup .timeline-inspector-hint { font-size: .76rem; }
+  .inspector-popup .timeline-inspector-split { grid-template-columns: minmax(150px, 32%) minmax(0, 1fr); gap: 10px; }
+  .inspector-popup .field { gap: 3px; font-size: .78rem; }
+  .inspector-popup select,
+  .inspector-popup input:not([type="checkbox"]):not([type="range"]),
+  .inspector-popup textarea { min-height: 34px; padding: 5px 7px; font-size: 14px; }
+  .inspector-popup .slider-control { min-height: 34px; gap: 6px; }
+  .inspector-popup .slider-value { font-size: .74rem; min-width: 28px; }
+  .inspector-popup .slider-control .slider-reset { min-width: 24px; min-height: 24px; padding: 0 5px; font-size: .72rem; }
+  .inspector-popup .actions { margin: 6px 0 0; }
   .global-settings { width: 100%; margin: 0 0 16px; }
   .global-settings-tabs {
     display: flex;
@@ -536,8 +538,8 @@
   }
   @media (max-width: 520px) {
     main { padding: 12px; }
-    .inspector-popup { padding: 8px; }
-    .inspector-popup-dialog { max-height: calc(100vh - 16px); }
+    .inspector-popup { width: calc(100vw - 16px); max-height: calc(100vh - 16px); }
+    .inspector-popup .timeline-inspector-split { grid-template-columns: minmax(0, 1fr); }
     .actions button, .actions .button { flex-basis: 100%; }
     .image-head { align-items: flex-start; }
     .icon-actions { flex-wrap: wrap; justify-content: flex-end; }
@@ -747,15 +749,12 @@
       </div>
     </div>
 
-    <div id="inspector-popup" class="inspector-popup" hidden>
-      <div id="inspector-popup-backdrop" class="inspector-popup-backdrop"></div>
-      <div class="inspector-popup-dialog" role="dialog" aria-modal="true" aria-labelledby="inspector-popup-title">
-        <div class="inspector-popup-bar">
-          <h2 id="inspector-popup-title">Timeline node properties</h2>
-          <button type="button" id="inspector-popup-close" class="ghost small inspector-popup-close" aria-label="Close properties" title="Close properties">✕ Close</button>
-        </div>
-        <div id="image-inspector" class="inspector-popup-body"></div>
+    <div id="inspector-popup" class="inspector-popup" role="dialog" aria-labelledby="inspector-popup-title" hidden>
+      <div class="inspector-popup-bar">
+        <h2 id="inspector-popup-title">Timeline node properties</h2>
+        <button type="button" id="inspector-popup-close" class="ghost small inspector-popup-close" aria-label="Close properties" title="Close properties">✕</button>
       </div>
+      <div id="image-inspector" class="inspector-popup-body"></div>
     </div>
   </section>
 </main>
@@ -3059,6 +3058,26 @@ function closeInspectorPopup() {
   if (popup) popup.hidden = true;
 }
 
+function positionInspectorPopup() {
+  const popup = $('#inspector-popup');
+  if (!popup || popup.hidden) return;
+  const margin = 12;
+  const anchor = $('#timeline .timeline-block.selected, #timeline .timeline-image-clip.selected');
+  const rect = anchor?.getBoundingClientRect?.();
+  const width = popup.offsetWidth;
+  const height = popup.offsetHeight;
+  let left = rect ? rect.left : margin;
+  let top = rect ? rect.bottom + 8 : margin;
+  if (left + width > window.innerWidth - margin) left = window.innerWidth - margin - width;
+  if (top + height > window.innerHeight - margin) {
+    top = rect ? rect.top - height - 8 : window.innerHeight - margin - height;
+  }
+  left = Math.max(margin, left);
+  top = Math.max(margin, top);
+  popup.style.left = `${Math.round(left)}px`;
+  popup.style.top = `${Math.round(top)}px`;
+}
+
 function isPaletteCompatible(payload, laneKind) {
   if (!payload) return false;
   if (payload.category === 'motion') return laneKind === 'motion';
@@ -3961,7 +3980,10 @@ function renderImages() {
   timelineContainer.append(palette, scroller);
   if (timelineView.inspectorOpen) {
     inspectorContainer.append(renderTimelineInspector(images));
-    if (inspectorPopup) inspectorPopup.hidden = false;
+    if (inspectorPopup) {
+      inspectorPopup.hidden = false;
+      positionInspectorPopup();
+    }
   } else if (inspectorPopup) {
     inspectorPopup.hidden = true;
   }
@@ -4195,13 +4217,20 @@ async function deleteSession() {
 }
 
 $('#inspector-popup-close').addEventListener('click', closeInspectorPopup);
-$('#inspector-popup-backdrop').addEventListener('click', closeInspectorPopup);
+document.addEventListener('pointerdown', (event) => {
+  if (!timelineView.inspectorOpen) return;
+  const popup = $('#inspector-popup');
+  if (!popup || popup.contains(event.target)) return;
+  if (event.target.closest?.('.timeline-block, .timeline-image-clip')) return;
+  closeInspectorPopup();
+});
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && timelineView.inspectorOpen) {
     event.preventDefault();
     closeInspectorPopup();
   }
 });
+window.addEventListener('resize', positionInspectorPopup);
 
 for (const tab of document.querySelectorAll('.global-settings-tab')) {
   tab.addEventListener('click', () => setGlobalSettingsTab(tab.dataset.settingsTab));
