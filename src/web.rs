@@ -2826,24 +2826,25 @@ mod tests {
             "aria-label=\"Close properties\"",
             ">✕</button>",
             "position: fixed;",
-            "width: min(640px, calc(100vw - 24px));",
-            "max-height: min(72vh, 620px);",
+            "right: 16px;",
+            "bottom: 16px;",
+            "width: min(440px, calc(100vw - 24px));",
+            "max-height: min(64vh, 560px);",
+            ".inspector-popup .timeline-inspector-split { grid-template-columns: minmax(0, 1fr); }",
         ] {
             assert!(INDEX_HTML.contains(marker), "{marker}");
         }
+        assert!(!INDEX_HTML.contains("function positionInspectorPopup"));
         for marker in [
             "function closeInspectorPopup",
-            "function positionInspectorPopup",
             "timelineView.inspectorOpen = true",
             "timelineCommit(selection, { openInspector: !moved })",
             "timelineCommit(selection, { openInspector: true })",
             "inspectorPopup.hidden = false",
-            "positionInspectorPopup();",
             "$('#inspector-popup-close').addEventListener('click', closeInspectorPopup)",
             "document.addEventListener('pointerdown', (event) => {",
             "if (!popup || popup.contains(event.target)) return;",
             "event.key === 'Escape' && timelineView.inspectorOpen",
-            "window.addEventListener('resize', positionInspectorPopup)",
         ] {
             assert!(INDEX_HTML.contains(marker), "{marker}");
         }

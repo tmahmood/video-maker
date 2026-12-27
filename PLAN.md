@@ -1945,6 +1945,34 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   test confirmed the non-modal compact popup markup, anchored positioning and
   outside-click/Escape dismiss handlers are served.
 
+### CR-072 — Fixed picture-in-picture config editor popup
+
+- **Status:** done on `feature/pip-fixed-node-config-editor`.
+- **Request:** make all the config editor a PiP-like compact popup in a fixed
+  place.
+- **Design:**
+  - Dock the timeline node properties/config editor as a compact
+    picture-in-picture panel fixed to the bottom-right corner for every node
+    type instead of anchoring it to the selected timeline block.
+  - Use a 440px maximum width, 64vh/560px maximum height, single-column
+    inspector layout, and a capped preview frame height so the editor stays
+    compact and scrolls internally.
+  - Remove viewport-coordinate anchoring and resize reposition logic; keep
+    outside-click, Escape and Close-button dismissal.
+- **Tasks:**
+  - [x] Dock the properties editor as a fixed bottom-right PiP popup.
+  - [x] Compact the inspector layout/preview and remove anchoring logic.
+  - [x] Update tests, README and PLAN.
+  - [x] Run fmt, Clippy, tests, rustdoc, JS checks, HTML validation and HTTP
+    smoke test; then merge to `main`.
+- **Verification:** 154 unit tests, 3 disable-crossfade tests, 1 node-graph
+  parity test, 41 render-pipeline tests, 4 schema tests and 1 doctest pass;
+  fmt, Clippy (`-D warnings`), rustdoc (`-D warnings`), JavaScript syntax,
+  slider, settings-tab and inspector-popup close harnesses, HTML/CSS
+  structure validation and `git diff --check` pass. A served-UI HTTP smoke
+  test confirmed the fixed bottom-right PiP popup styles, compact single-column
+  inspector markup, and outside-click/Escape/Close dismiss handlers are served.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
