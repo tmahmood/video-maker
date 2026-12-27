@@ -204,6 +204,10 @@ fn router(state: AppState) -> Router {
         .route("/api/sessions/{id}/usrcfg", get(export_usrcfg))
         .route("/api/sessions/{id}/render", post(render_session))
         .route("/api/sessions/{id}/preview", post(preview_session))
+        .route(
+            "/api/sessions/{id}/watermark-preview",
+            post(preview_watermark_session),
+        )
         .route("/api/templates", get(list_templates).post(create_template))
         .route(
             "/api/templates/{id}",
@@ -215,6 +219,10 @@ fn router(state: AppState) -> Router {
         .route("/api/templates/{id}/fonts", post(upload_template_font))
         .route("/api/templates/{id}/image", get(serve_template_image))
         .route("/api/templates/{id}/preview", post(preview_template))
+        .route(
+            "/api/templates/{id}/watermark-preview",
+            post(preview_watermark_template),
+        )
         .layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES))
         .with_state(state)
 }
@@ -1079,6 +1087,13 @@ struct PreviewRequest {
     animation: PreviewAnimation,
 }
 
+#[derive(Deserialize)]
+struct WatermarkPreviewRequest {
+    config: UserConfig,
+    #[serde(default)]
+    image_index: usize,
+}
+
 async fn preview_session(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,
@@ -1130,6 +1145,110 @@ async fn preview_template(
     .map_err(|error| ApiError::internal(format!("preview task failed: {error}")))?
     .map_err(bad_config)?;
     gif_response(bytes)
+}
+
+async fn preview_watermark_session(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Json(payload): Json<WatermarkPreviewRequest>,
+) -> Result<Response, ApiError> {
+    let _session = load_session(&state, &id)?;
+    let directory = state.session_dir(&id)?;
+    let engine = state.engine.clone();
+    let (bytes, width, height) = tokio::task::spawn_blocking(move || {
+        render_watermark_preview_png(
+            &engine,
+            payload.config,
+            &directory,
+            None,
+            payload.image_index,
+        )
+    })
+    .await
+    .map_err(|error| ApiError::internal(format!("watermark preview task failed: {error}")))?
+    .map_err(bad_config)?;
+    watermark_preview_response(bytes, width, height)
+}
+
+async fn preview_watermark_template(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Json(payload): Json<WatermarkPreviewRequest>,
+) -> Result<Response, ApiError> {
+    let template = load_template(&state, &id)?;
+    let Some(image_file) = template.image_file else {
+        return Err(ApiError::bad(
+            "upload a template image before previewing the watermark",
+        ));
+    };
+    let directory = state.template_dir(&id)?;
+    let engine = state.engine.clone();
+    let (bytes, width, height) = tokio::task::spawn_blocking(move || {
+        render_watermark_preview_png(
+            &engine,
+            payload.config,
+            &directory,
+            Some(&image_file),
+            payload.image_index,
+        )
+    })
+    .await
+    .map_err(|error| ApiError::internal(format!("watermark preview task failed: {error}")))?
+    .map_err(bad_config)?;
+    watermark_preview_response(bytes, width, height)
+}
+
+fn render_watermark_preview_png(
+    engine: &Engine,
+    mut config: UserConfig,
+    directory: &Path,
+    template_image: Option<&str>,
+    image_index: usize,
+) -> Result<(Vec<u8>, u32, u32)> {
+    if let Some(image_file) = template_image {
+        if config.images.is_empty() {
+            // Keep the watermark preview usable even after every transition
+            // has been removed from a template that still has an image.
+            let relative = PathBuf::from("images").join(image_file);
+            config
+                .images
+                .push(new_image_config(relative, engine.app_config()));
+        }
+        sanitize_template_config(&mut config, directory, Some(image_file))?;
+    } else {
+        sanitize_config(&mut config, directory)?;
+        if config.images.is_empty() {
+            bail!("add an image to preview the watermark");
+        }
+    }
+    let resolved = engine.resolve(&config, directory.join("usrcfg.toml"))?;
+    let (width, height) = (resolved.output.width, resolved.output.height);
+    let frame = crate::render::render_static_preview_frame(&resolved, image_index)?;
+    let preview = shrink_preview_frame(frame, PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT);
+    let bytes = encode_preview_png(&preview)?;
+    Ok((bytes, width, height))
+}
+
+fn encode_preview_png(frame: &RgbaImage) -> Result<Vec<u8>> {
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    frame
+        .write_to(&mut cursor, image::ImageFormat::Png)
+        .context("failed to encode watermark preview PNG")?;
+    Ok(cursor.into_inner())
+}
+
+fn watermark_preview_response(
+    bytes: Vec<u8>,
+    width: u32,
+    height: u32,
+) -> Result<Response, ApiError> {
+    Response::builder()
+        .header(header::CONTENT_TYPE, "image/png")
+        .header(header::CACHE_CONTROL, "no-store")
+        .header("x-preview-width", width.to_string())
+        .header("x-preview-height", height.to_string())
+        .body(Body::from(bytes))
+        .map_err(|error| ApiError::internal(format!("failed to build preview response: {error}")))
 }
 
 fn gif_response(bytes: Vec<u8>) -> Result<Response, ApiError> {
@@ -2140,6 +2259,161 @@ mod tests {
         ));
     }
 
+    fn watermark_config(x: Option<f32>, y: Option<f32>) -> crate::config::WatermarkConfig {
+        crate::config::WatermarkConfig {
+            text: "MARK".to_owned(),
+            font: None,
+            size: Some(16.0),
+            letter_spacing: None,
+            color: Some("#ff0000".to_owned()),
+            opacity: None,
+            position: Some(crate::config::WatermarkPosition::TopLeft),
+            margin: Some(2.0),
+            x,
+            y,
+        }
+    }
+
+    #[tokio::test]
+    async fn watermark_preview_endpoints_render_static_png_for_sessions_and_templates() {
+        let (_directory, state) = test_state();
+        let Json(session) = create_session(
+            State(state.clone()),
+            Json(CreateSession {
+                name: None,
+                template_id: None,
+            }),
+        )
+        .await
+        .unwrap();
+        let no_image = preview_watermark_session(
+            State(state.clone()),
+            AxumPath(session.id.clone()),
+            Json(WatermarkPreviewRequest {
+                config: session.config.clone(),
+                image_index: 0,
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(no_image.status, StatusCode::BAD_REQUEST);
+
+        let Json(session) = upload_image(
+            State(state.clone()),
+            AxumPath(session.id.clone()),
+            Query(UploadQuery {
+                name: "a.png".to_owned(),
+            }),
+            Bytes::from(png(80, 60)),
+        )
+        .await
+        .unwrap();
+        let mut config = session.config.clone();
+        config.watermark = Some(watermark_config(None, None));
+        let response = preview_watermark_session(
+            State(state.clone()),
+            AxumPath(session.id.clone()),
+            Json(WatermarkPreviewRequest {
+                config: config.clone(),
+                image_index: 0,
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "image/png");
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        assert_eq!(response.headers()["x-preview-width"], "80");
+        assert_eq!(response.headers()["x-preview-height"], "60");
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let frame = image::load_from_memory(&body).unwrap().to_rgba8();
+        assert_eq!(frame.dimensions(), (80, 60));
+        // The static preview ignores entry animations, so the image is visible
+        // at full strength behind the red watermark.
+        assert_eq!(*frame.get_pixel(70, 50), image::Rgba([9, 8, 7, 255]));
+        let red_pixels = |frame: &RgbaImage| {
+            frame
+                .enumerate_pixels()
+                .filter(|(_, _, pixel)| pixel.0[0] > 120 && pixel.0[1] < 80)
+                .map(|(x, y, _)| (x, y))
+                .collect::<Vec<_>>()
+        };
+        assert!(!red_pixels(&frame).is_empty());
+
+        let mut moved = config.clone();
+        moved.watermark = Some(watermark_config(Some(40.0), Some(30.0)));
+        let response = preview_watermark_session(
+            State(state.clone()),
+            AxumPath(session.id.clone()),
+            Json(WatermarkPreviewRequest {
+                config: moved,
+                image_index: 0,
+            }),
+        )
+        .await
+        .unwrap();
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let moved_frame = image::load_from_memory(&body).unwrap().to_rgba8();
+        let moved_red = red_pixels(&moved_frame);
+        assert!(!moved_red.is_empty());
+        assert!(moved_red.iter().all(|&(x, y)| x >= 40 && y >= 30));
+
+        let Json(template) = create_template(
+            State(state.clone()),
+            Json(CreateTemplate {
+                name: Some("Watermark preview".to_owned()),
+            }),
+        )
+        .await
+        .unwrap();
+        let missing_image = preview_watermark_template(
+            State(state.clone()),
+            AxumPath(template.id.clone()),
+            Json(WatermarkPreviewRequest {
+                config: template.config.clone(),
+                image_index: 0,
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(missing_image.status, StatusCode::BAD_REQUEST);
+
+        let Json(template) = upload_template_image(
+            State(state.clone()),
+            AxumPath(template.id.clone()),
+            Query(UploadQuery {
+                name: "template.png".to_owned(),
+            }),
+            Bytes::from(png(80, 60)),
+        )
+        .await
+        .unwrap();
+        let mut template_config = template.config.clone();
+        template_config.watermark = Some(watermark_config(None, None));
+        template_config.images.clear();
+        let response = preview_watermark_template(
+            State(state.clone()),
+            AxumPath(template.id),
+            Json(WatermarkPreviewRequest {
+                config: template_config,
+                image_index: 0,
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "image/png");
+        assert_eq!(response.headers()["x-preview-width"], "80");
+        assert_eq!(response.headers()["x-preview-height"], "60");
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let template_frame = image::load_from_memory(&body).unwrap().to_rgba8();
+        assert!(!red_pixels(&template_frame).is_empty());
+    }
+
     #[test]
     fn preview_frames_are_bounded_and_include_both_endpoints() {
         assert_eq!(preview_sample_times(0.5, 0.0), vec![0.5]);
@@ -2410,6 +2684,24 @@ mod tests {
         assert!(!INDEX_HTML.contains("type: 'number'"));
         assert!(INDEX_HTML.contains("type: 'range'"));
         assert!(INDEX_HTML.contains("function createSliderControl"));
+    }
+
+    #[test]
+    fn web_ui_previews_watermark_and_repositions_on_click() {
+        assert!(INDEX_HTML.contains("id=\"watermark-preview\""));
+        assert!(INDEX_HTML.contains("id=\"watermark-preview-stage\""));
+        assert!(INDEX_HTML.contains("id=\"watermark-preview-image\""));
+        assert!(INDEX_HTML.contains("id=\"watermark-preview-hint\""));
+        assert!(INDEX_HTML.contains("/watermark-preview"));
+        assert!(INDEX_HTML.contains("function refreshWatermarkPreview"));
+        assert!(INDEX_HTML.contains("function watermarkPositionFromClick"));
+        assert!(INDEX_HTML.contains("x-preview-width"));
+        assert!(INDEX_HTML.contains("x-preview-height"));
+        assert!(INDEX_HTML.contains("addEventListener('click', applyWatermarkPreviewClick)"));
+        assert!(INDEX_HTML.contains("watermarkPositionControls.x?.setValue(position.x)"));
+        assert!(INDEX_HTML.contains("watermarkPositionControls.y?.setValue(position.y)"));
+        assert!(INDEX_HTML.contains("scheduleWatermarkPreviewRefresh(0)"));
+        assert!(INDEX_HTML.contains("Click the image to place the watermark at that X/Y position."));
     }
 
     #[test]

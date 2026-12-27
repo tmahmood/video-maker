@@ -2625,6 +2625,40 @@ pub fn render_preview_frame(
     render_preview_frame_cached(config, image_index, t, &mut cache, watermark.as_ref())
 }
 
+/// Render a static frame of one image with its configured fit, effects,
+/// background and watermark but without entry/exit animation or motion.
+///
+/// The web interface uses this for the clickable watermark preview so
+/// placements on the preview map directly to output-canvas coordinates.
+pub(crate) fn render_static_preview_frame(
+    config: &ResolvedConfig,
+    image_index: usize,
+) -> Result<RgbaImage> {
+    let image = config
+        .images
+        .get(image_index)
+        .with_context(|| format!("image index {image_index} is out of range"))?;
+    let watermark = config.watermark.as_ref().map(Watermark::load).transpose()?;
+    let prepared = prepare_image(image, &config.output, &config.global_effects)?;
+    let mut canvas = RgbaImage::from_pixel(
+        config.output.width,
+        config.output.height,
+        config.output.background,
+    );
+    render_frame_with_motion(
+        &mut canvas,
+        &prepared,
+        &AnimationState::default(),
+        &config.output,
+        None,
+        None,
+    );
+    if let Some(watermark) = watermark {
+        watermark.draw(&mut canvas);
+    }
+    Ok(canvas)
+}
+
 /// Render several preview frames of one image, reusing its decoded and prepared
 /// image across the sequence.
 pub(crate) fn render_preview_frames(

@@ -171,6 +171,25 @@
   .anim-preview-status { min-height: 0; font-size: .82rem; }
   .anim-preview-body { margin-top: 8px; }
   .anim-preview-frame { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; background: #000; }
+  .watermark-preview { margin: 0 0 12px; }
+  .watermark-preview-stage {
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #000;
+    cursor: crosshair;
+    line-height: 0;
+  }
+  .watermark-preview-stage img {
+    display: block;
+    width: 100%;
+    height: auto;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+  .watermark-preview-empty { margin: 0; }
+  .watermark-preview-hint { margin: 6px 0 0; }
+  .watermark-preview-status { display: block; min-height: 0; font-size: .82rem; }
   .sub-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; align-items: end; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .drop {
     display: flex;
@@ -546,6 +565,14 @@
 
         <div class="card">
           <h2>Watermark</h2>
+          <div id="watermark-preview" class="watermark-preview">
+            <div id="watermark-preview-stage" class="watermark-preview-stage" hidden>
+              <img id="watermark-preview-image" alt="Watermark preview. Click to reposition." draggable="false">
+            </div>
+            <p id="watermark-preview-empty" class="muted watermark-preview-empty">Add an image to preview the watermark.</p>
+            <p id="watermark-preview-hint" class="muted watermark-preview-hint" hidden>Click the image to place the watermark at that X/Y position.</p>
+            <span id="watermark-preview-status" class="status watermark-preview-status"></span>
+          </div>
           <div class="grid">
             <label class="field">Text
               <input id="watermark-text" type="text" placeholder="No watermark" autocomplete="off">
@@ -668,6 +695,16 @@ let busy = false;
 const animationPreviews = new Set();
 const animationPreviewVisibility = new Map();
 let animationPreviewRefreshTimer = null;
+const watermarkPreviewState = {
+  objectUrl: null,
+  renderedKey: null,
+  pendingKey: null,
+  requestId: 0,
+  refreshTimer: null,
+  canvasWidth: 0,
+  canvasHeight: 0
+};
+const watermarkPositionControls = { x: null, y: null };
 
 function scheduleAnimationPreviewRefresh() {
   clearTimeout(animationPreviewRefreshTimer);
@@ -680,6 +717,7 @@ function scheduleAnimationPreviewRefresh() {
       }
       preview.scheduleRefresh();
     }
+    scheduleWatermarkPreviewRefresh(0);
   }, 250);
 }
 
@@ -718,6 +756,12 @@ function field(label, control) {
 function bindNullable(object, key, value) {
   if (value === null || value === undefined || value === '') delete object[key];
   else object[key] = value;
+}
+
+function ensureWatermark() {
+  config.watermark ||= { text: '' };
+  if (typeof config.watermark.text !== 'string') config.watermark.text = '';
+  return config.watermark;
 }
 
 function sliderStepDecimals(step) {
@@ -1983,6 +2027,7 @@ function showHome() {
   template = null;
   editorMode = 'session';
   config = null;
+  resetWatermarkPreview();
   $('#editor').hidden = true;
   $('#home').hidden = false;
   $('#header-note').textContent = '';
@@ -2042,6 +2087,7 @@ async function openTemplate(id) {
     config = structuredClone(template.config);
     timelineView.selection = null;
     timelineView.armed = null;
+    resetWatermarkPreview();
     showEditor();
     renderEditor();
   } catch (error) {
@@ -2117,6 +2163,7 @@ async function openSession(id) {
     config = structuredClone(session.config);
     timelineView.selection = null;
     timelineView.armed = null;
+    resetWatermarkPreview();
     showEditor();
     renderEditor();
   } catch (error) {
@@ -2368,13 +2415,183 @@ function renderShowcase() {
   };
 }
 
+function selectedImageIndex() {
+  const images = config?.images || [];
+  const index = timelineView.selection?.imageIndex;
+  return Number.isInteger(index) && index >= 0 && index < images.length ? index : 0;
+}
+
+function watermarkPreviewSource() {
+  if (!config) return null;
+  const images = config.images || [];
+  if (isTemplateEditor()) {
+    if (!template?.image_url) return null;
+    return {
+      endpoint: `/api/templates/${encodeURIComponent(template.id)}/watermark-preview`,
+      imageIndex: images.length ? selectedImageIndex() : 0
+    };
+  }
+  if (!session || !images.length) return null;
+  const imageIndex = selectedImageIndex();
+  const fileName = String(images[imageIndex]?.path || '').split('/').pop();
+  if (!fileName) return null;
+  return {
+    endpoint: `/api/sessions/${encodeURIComponent(session.id)}/watermark-preview`,
+    imageIndex
+  };
+}
+
+function resetWatermarkPreview() {
+  const state = watermarkPreviewState;
+  clearTimeout(state.refreshTimer);
+  state.refreshTimer = null;
+  state.requestId++;
+  state.pendingKey = null;
+  state.renderedKey = null;
+  state.canvasWidth = 0;
+  state.canvasHeight = 0;
+  if (state.objectUrl) {
+    URL.revokeObjectURL(state.objectUrl);
+    state.objectUrl = null;
+  }
+  const image = $('#watermark-preview-image');
+  if (image) image.removeAttribute('src');
+  const stage = $('#watermark-preview-stage');
+  if (stage) {
+    stage.hidden = true;
+    stage.style.aspectRatio = '';
+  }
+  const hint = $('#watermark-preview-hint');
+  if (hint) hint.hidden = true;
+  const status = $('#watermark-preview-status');
+  if (status) setStatus(status, '');
+}
+
+function scheduleWatermarkPreviewRefresh(delay = 250) {
+  clearTimeout(watermarkPreviewState.refreshTimer);
+  watermarkPreviewState.refreshTimer = setTimeout(() => {
+    watermarkPreviewState.refreshTimer = null;
+    refreshWatermarkPreview();
+  }, delay);
+}
+
+async function refreshWatermarkPreview() {
+  const state = watermarkPreviewState;
+  const stage = $('#watermark-preview-stage');
+  const image = $('#watermark-preview-image');
+  const empty = $('#watermark-preview-empty');
+  const hint = $('#watermark-preview-hint');
+  const status = $('#watermark-preview-status');
+  if (!stage || !image || !empty || !hint || !status) return;
+  const source = watermarkPreviewSource();
+  if (!source) {
+    resetWatermarkPreview();
+    empty.textContent = isTemplateEditor()
+      ? 'Add a template image to preview the watermark.'
+      : 'Add an image to preview the watermark.';
+    empty.hidden = false;
+    return;
+  }
+  const payload = { config: structuredClone(config), image_index: source.imageIndex };
+  const key = `${source.endpoint}\n${JSON.stringify(payload)}`;
+  if (state.objectUrl && key === state.renderedKey) {
+    stage.hidden = false;
+    empty.hidden = true;
+    hint.hidden = false;
+    setStatus(status, '');
+    return;
+  }
+  if (state.pendingKey === key) return;
+
+  const request = ++state.requestId;
+  state.pendingKey = key;
+  empty.hidden = true;
+  setStatus(status, state.objectUrl ? 'Updating preview…' : 'Rendering preview…');
+  try {
+    const response = await fetch(source.endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!response.ok) {
+      let message = `${response.status} ${response.statusText}`;
+      try {
+        const data = await response.json();
+        if (data.error) message = data.error;
+      } catch (_) { /* not JSON */ }
+      throw new Error(message);
+    }
+    const fallbackSize = sourceImageSize(currentRecord());
+    const canvasWidth = Number(response.headers.get('x-preview-width')) || fallbackSize?.width || 0;
+    const canvasHeight = Number(response.headers.get('x-preview-height')) || fallbackSize?.height || 0;
+    const blob = await response.blob();
+    if (request !== state.requestId || !$('#editor') || $('#editor').hidden) return;
+    if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+    state.objectUrl = URL.createObjectURL(blob);
+    state.renderedKey = key;
+    state.pendingKey = null;
+    state.canvasWidth = canvasWidth;
+    state.canvasHeight = canvasHeight;
+    if (canvasWidth > 0 && canvasHeight > 0) {
+      stage.style.aspectRatio = `${canvasWidth} / ${canvasHeight}`;
+    }
+    image.src = state.objectUrl;
+    stage.hidden = false;
+    empty.hidden = true;
+    hint.hidden = false;
+    setStatus(status, '');
+  } catch (error) {
+    if (request !== state.requestId) return;
+    state.pendingKey = null;
+    stage.hidden = !state.objectUrl;
+    empty.hidden = true;
+    hint.hidden = true;
+    setStatus(status, error.message, 'error');
+  }
+}
+
+function watermarkPositionFromClick(offsetX, offsetY, rectWidth, rectHeight, canvasWidth, canvasHeight) {
+  if (!(rectWidth > 0 && rectHeight > 0 && canvasWidth > 0 && canvasHeight > 0)) return null;
+  const axis = (offset, rectSize, canvasSize) => {
+    const limit = Math.min(10000, Math.max(0, canvasSize));
+    const value = (offset / rectSize) * canvasSize;
+    return Math.round(Math.min(limit, Math.max(0, value)));
+  };
+  return {
+    x: axis(offsetX, rectWidth, canvasWidth),
+    y: axis(offsetY, rectHeight, canvasHeight)
+  };
+}
+
+function applyWatermarkPreviewClick(event) {
+  if (!config) return;
+  const image = $('#watermark-preview-image');
+  const rect = image?.getBoundingClientRect();
+  const position = rect
+    ? watermarkPositionFromClick(
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+        rect.width,
+        rect.height,
+        watermarkPreviewState.canvasWidth,
+        watermarkPreviewState.canvasHeight
+      )
+    : null;
+  if (!position) return;
+  const watermark = ensureWatermark();
+  watermark.x = position.x;
+  watermark.y = position.y;
+  watermarkPositionControls.x?.setValue(position.x);
+  watermarkPositionControls.y?.setValue(position.y);
+  scheduleWatermarkPreviewRefresh(0);
+}
+
 function renderWatermark() {
   const watermark = config.watermark || {};
   $('#watermark-text').value = watermark.text ?? '';
   $('#watermark-color').value = watermark.color ?? '';
   const update = (key, value) => {
-    config.watermark ||= {};
-    bindNullable(config.watermark, key, value);
+    bindNullable(ensureWatermark(), key, value);
   };
   mountSliderField('watermark-size-field', 'Size (px)', watermark.size ?? null, (value) => update('size', value), {
     min: 1, max: 1000, step: 1, placeholder: '32', defaultValue: 32, id: 'watermark-size'
@@ -2388,10 +2605,10 @@ function renderWatermark() {
   mountSliderField('watermark-margin-field', 'Margin (px)', watermark.margin ?? null, (value) => update('margin', value), {
     min: 0, max: 10000, step: 1, placeholder: '24', defaultValue: 24, id: 'watermark-margin'
   });
-  mountSliderField('watermark-x-field', 'X coordinate (px)', watermark.x ?? null, (value) => update('x', value), {
+  watermarkPositionControls.x = mountSliderField('watermark-x-field', 'X coordinate (px)', watermark.x ?? null, (value) => update('x', value), {
     min: 0, max: 10000, step: 1, placeholder: 'Auto', id: 'watermark-x'
   });
-  mountSliderField('watermark-y-field', 'Y coordinate (px)', watermark.y ?? null, (value) => update('y', value), {
+  watermarkPositionControls.y = mountSliderField('watermark-y-field', 'Y coordinate (px)', watermark.y ?? null, (value) => update('y', value), {
     min: 0, max: 10000, step: 1, placeholder: 'Auto', id: 'watermark-y'
   });
 
@@ -3571,6 +3788,7 @@ function renderImages() {
       class: 'empty',
       text: editingTemplate ? 'No transitions yet. Add one to build the template.' : 'No images yet. Add a few to build the sequence.'
     }));
+    scheduleWatermarkPreviewRefresh(0);
     return;
   }
   normalizeTimelineSelection(images);
@@ -3586,6 +3804,7 @@ function renderImages() {
     ].find((input) => input.dataset.sliderKey === activeSliderKey);
     next?.focus();
   }
+  scheduleWatermarkPreviewRefresh(0);
   requestAnimationFrame(() => { scroller.scrollLeft = previousScrollLeft; });
 }
 
@@ -3714,8 +3933,7 @@ async function uploadFont(file) {
     } else {
       session.fonts = [...(session.fonts || []), result.path];
     }
-    config.watermark ||= {};
-    config.watermark.font = result.path;
+    ensureWatermark().font = result.path;
     renderWatermark();
     scheduleAnimationPreviewRefresh();
     setStatus($('#status'), `Font ${file.name} uploaded. Save to keep it.`, 'ok');
@@ -3837,22 +4055,20 @@ $('#session-name').addEventListener('input', () => {
   $('#header-note').textContent = $('#session-name').value;
 });
 
+$('#watermark-preview-stage').addEventListener('click', applyWatermarkPreviewClick);
 $('#watermark-text').addEventListener('input', (event) => {
-  config.watermark ||= {};
-  config.watermark.text = event.target.value;
+  ensureWatermark().text = event.target.value;
 });
 for (const [id, key] of [
   ['watermark-position', 'position'],
   ['watermark-font', 'font']
 ]) {
   $(`#${id}`).addEventListener('change', (event) => {
-    config.watermark ||= {};
-    bindNullable(config.watermark, key, event.target.value || null);
+    bindNullable(ensureWatermark(), key, event.target.value || null);
   });
 }
 $('#watermark-color').addEventListener('input', (event) => {
-  config.watermark ||= {};
-  bindNullable(config.watermark, 'color', event.target.value || null);
+  bindNullable(ensureWatermark(), 'color', event.target.value || null);
 });
 
 for (const [id, key] of [['out-background', 'background'], ['out-path', 'path']]) {
