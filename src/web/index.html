@@ -415,6 +415,9 @@
   .animation-preview-column .anim-preview { margin: 0; }
   .animation-config-column { display: flex; flex-direction: column; gap: 10px; }
   .animation-config-column .sweep-box { margin-top: 0; }
+  .sub-animation-inspector .animation-config-column > .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 
   @media (max-width: 960px) {
     .editor-layout { grid-template-columns: minmax(0, 1fr); }
@@ -427,6 +430,9 @@
     .actions button, .actions .button { flex-basis: 100%; }
     .image-head { align-items: flex-start; }
     .icon-actions { flex-wrap: wrap; justify-content: flex-end; }
+    .sub-animation-inspector .animation-config-column > .grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 </style>
 </head>
@@ -576,12 +582,15 @@
           <div id="template-image-preview"></div>
         </div>
 
+        <button id="delete-session" class="ghost danger small">Delete this session</button>
+      </div>
+
+      <div class="editor-column editor-images-column">
         <div class="actions">
           <button id="save">Save</button>
           <button id="render" class="primary">Render video</button>
           <a id="download-usrcfg" class="button" href="#" download>Download usrcfg</a>
         </div>
-        <button id="delete-session" class="ghost danger small">Delete this session</button>
         <p id="status" class="status"></p>
 
         <div id="video-wrap" hidden>
@@ -591,9 +600,7 @@
             <a id="download-video" class="button" download>Download video</a>
           </div>
         </div>
-      </div>
 
-      <div class="editor-column editor-images-column">
         <div class="card">
           <h2 id="images-heading">Images</h2>
           <p class="muted" id="session-template-hint" hidden>This session was started from a template. The next image you add replaces the template image on every transition.</p>
@@ -3297,7 +3304,7 @@ function subTimelineInspector(image, imageIndex, subIndex) {
   const previewKey = `${timelineRecordKey()}:${imageIndex}:sub:${subIndex}`;
   if (sub.type === 'node-graph') ensureNodeGraph(sub);
   const preview = animationPreview(imageIndex, { kind: 'sub_animation', index: subIndex }, {
-    initiallyOpen: sub.type === 'node-graph',
+    initiallyOpen: true,
     stateKey: previewKey
   });
   const nodeGraph = nodeGraphEditor(() => sub, previewKey);
@@ -3365,7 +3372,7 @@ function subTimelineInspector(image, imageIndex, subIndex) {
     nodeGraph.box
   );
   syncOptions();
-  return h('div', { class: 'timeline-inspector-content' }, header, body);
+  return h('div', { class: 'timeline-inspector-content sub-animation-inspector' }, header, body);
 }
 
 function motionTimelineInspector(image, imageIndex) {
