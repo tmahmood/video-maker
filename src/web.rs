@@ -2830,10 +2830,19 @@ mod tests {
             "bottom: 16px;",
             "width: min(440px, calc(100vw - 24px));",
             "max-height: min(64vh, 560px);",
-            ".inspector-popup .timeline-inspector-split { grid-template-columns: minmax(0, 1fr); }",
+            ".inspector-popup .timeline-inspector-split { grid-template-columns: minmax(0, 1fr); gap: 10px; }",
+            ".inspector-popup .grid,",
+            ".inspector-popup .sub-animation-inspector .animation-config-column > .grid,",
+            ".inspector-popup .sub-row,",
+            ".inspector-popup .node-card .grid {",
+            ".inspector-popup .node-graph-toolbar {",
+            ".inspector-popup .node-port-row {",
         ] {
             assert!(INDEX_HTML.contains(marker), "{marker}");
         }
+        assert!(!INDEX_HTML.contains(
+            ".inspector-popup .timeline-inspector-split { grid-template-columns: minmax(150px, 32%) minmax(0, 1fr);"
+        ));
         assert!(!INDEX_HTML.contains("function positionInspectorPopup"));
         for marker in [
             "function closeInspectorPopup",
