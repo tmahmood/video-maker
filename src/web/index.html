@@ -412,6 +412,51 @@
   .timeline-inspector-hint { margin: 0; font-size: .8rem; }
   .timeline-inspector .subcard { margin-top: 0; }
   .timeline-inspector .node-graph-editor { margin-top: 0; }
+  .inspector-popup {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .inspector-popup-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(4, 7, 12, .74);
+    backdrop-filter: blur(3px);
+  }
+  .inspector-popup-dialog {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    width: min(1100px, 100%);
+    max-height: calc(100vh - 40px);
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, .55);
+    overflow: hidden;
+  }
+  .inspector-popup-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    background: #12161e;
+  }
+  .inspector-popup-bar h2 { margin: 0; font-size: .95rem; }
+  .inspector-popup-close { min-width: 38px; min-height: 36px; padding: 4px 10px; }
+  .inspector-popup-body {
+    min-height: 0;
+    padding: 14px;
+    overflow-y: auto;
+  }
+  .inspector-popup-body .timeline-inspector { margin-top: 0; padding-top: 0; border-top: 0; }
   .global-settings { width: 100%; margin: 0 0 16px; }
   .global-settings-tabs {
     display: flex;
@@ -491,6 +536,8 @@
   }
   @media (max-width: 520px) {
     main { padding: 12px; }
+    .inspector-popup { padding: 8px; }
+    .inspector-popup-dialog { max-height: calc(100vh - 16px); }
     .actions button, .actions .button { flex-basis: 100%; }
     .image-head { align-items: flex-start; }
     .icon-actions { flex-wrap: wrap; justify-content: flex-end; }
@@ -697,7 +744,17 @@
           <input id="file-input" type="file" accept="image/*" multiple hidden>
         </label>
         <button id="add-transition" class="ghost small" hidden>+ Add transition</button>
-        <div id="image-inspector"></div>
+      </div>
+    </div>
+
+    <div id="inspector-popup" class="inspector-popup" hidden>
+      <div id="inspector-popup-backdrop" class="inspector-popup-backdrop"></div>
+      <div class="inspector-popup-dialog" role="dialog" aria-modal="true" aria-labelledby="inspector-popup-title">
+        <div class="inspector-popup-bar">
+          <h2 id="inspector-popup-title">Timeline node properties</h2>
+          <button type="button" id="inspector-popup-close" class="ghost small inspector-popup-close" aria-label="Close properties" title="Close properties">✕ Close</button>
+        </div>
+        <div id="image-inspector" class="inspector-popup-body"></div>
       </div>
     </div>
   </section>
@@ -2076,6 +2133,7 @@ function showHome() {
   template = null;
   editorMode = 'session';
   config = null;
+  timelineView.inspectorOpen = false;
   resetWatermarkPreview();
   $('#editor').hidden = true;
   $('#home').hidden = false;
@@ -2136,6 +2194,7 @@ async function openTemplate(id) {
     config = structuredClone(template.config);
     timelineView.selection = null;
     timelineView.armed = null;
+    timelineView.inspectorOpen = false;
     resetWatermarkPreview();
     showEditor();
     renderEditor();
@@ -2212,6 +2271,7 @@ async function openSession(id) {
     config = structuredClone(session.config);
     timelineView.selection = null;
     timelineView.armed = null;
+    timelineView.inspectorOpen = false;
     resetWatermarkPreview();
     showEditor();
     renderEditor();
@@ -2248,6 +2308,7 @@ function setGlobalSettingsTab(name, focus = false) {
 function renderEditor() {
   const editingTemplate = isTemplateEditor();
   const record = currentRecord();
+  timelineView.inspectorOpen = false;
   $('#session-name').value = record.name;
   renderOutput();
   $('#header-note').textContent = record.name;
@@ -2928,7 +2989,7 @@ const DEFAULT_SUB_DURATION = 0.5;
 const DEFAULT_MOTION_DURATION = 1.5;
 const MIN_TIMELINE_DURATION = 0.05;
 const TIMELINE_LABEL_WIDTH = 132;
-const timelineView = { selection: null, armed: null, dragPayload: null, lastWidth: 0, resizeTimer: null };
+const timelineView = { selection: null, armed: null, dragPayload: null, lastWidth: 0, resizeTimer: null, inspectorOpen: false };
 
 function roundTimelineTime(value) {
   return Math.round(value * 100) / 100;
@@ -2985,10 +3046,17 @@ function normalizeTimelineSelection(images) {
   return selection;
 }
 
-function timelineCommit(selection) {
+function timelineCommit(selection, options = {}) {
   if (selection) timelineView.selection = selection;
+  if (options.openInspector) timelineView.inspectorOpen = true;
   scheduleAnimationPreviewRefresh();
   renderImages();
+}
+
+function closeInspectorPopup() {
+  timelineView.inspectorOpen = false;
+  const popup = $('#inspector-popup');
+  if (popup) popup.hidden = true;
 }
 
 function isPaletteCompatible(payload, laneKind) {
@@ -3162,7 +3230,7 @@ function attachTimelineBlock(block, selection, options = {}) {
         const handled = onArmedClick();
         if (handled) return;
       }
-      timelineCommit(selection);
+      timelineCommit(selection, { openInspector: !moved });
     };
     block.addEventListener('pointermove', move);
     block.addEventListener('pointerup', finish);
@@ -3271,7 +3339,7 @@ function placeTimelineEffect(payload, laneKind, clientX, target, lane, context) 
   }
   timelineView.armed = null;
   timelineView.dragPayload = null;
-  timelineCommit(selection);
+  timelineCommit(selection, { openInspector: true });
 }
 
 function timelineAvailableWidth() {
@@ -3343,7 +3411,7 @@ function renderTimeline(images) {
     ));
     clip.addEventListener('click', (event) => {
       event.stopPropagation();
-      timelineCommit(selection);
+      timelineCommit(selection, { openInspector: true });
     });
     imagesLane.append(clip);
   });
@@ -3403,7 +3471,7 @@ function renderTimeline(images) {
         const previewKey = `${timelineRecordKey()}:${index}:${key}`;
         if (target.type === 'node-graph') animationPreviewVisibility.set(previewKey, true);
         timelineView.armed = null;
-        timelineCommit(selection);
+        timelineCommit(selection, { openInspector: true });
         return true;
       }
     });
@@ -3453,7 +3521,7 @@ function renderTimeline(images) {
           const previewKey = `${timelineRecordKey()}:${index}:sub:${subIndex}`;
           if (sub.type === 'node-graph') animationPreviewVisibility.set(previewKey, true);
           timelineView.armed = null;
-          timelineCommit(selection);
+          timelineCommit(selection, { openInspector: true });
           return true;
         }
       });
@@ -3490,7 +3558,7 @@ function renderTimeline(images) {
             duration: roundTimelineTime(duration)
           };
           timelineView.armed = null;
-          timelineCommit(selection);
+          timelineCommit(selection, { openInspector: true });
           return true;
         }
       } : {
@@ -3517,7 +3585,7 @@ function renderTimeline(images) {
             duration: roundTimelineTime(duration)
           };
           timelineView.armed = null;
-          timelineCommit(selection);
+          timelineCommit(selection, { openInspector: true });
           return true;
         }
       });
@@ -3866,6 +3934,7 @@ function scheduleTimelineResize() {
 function renderImages() {
   const timelineContainer = $('#timeline');
   const inspectorContainer = $('#image-inspector');
+  const inspectorPopup = $('#inspector-popup');
   timelineView.lastWidth = timelineContainer.clientWidth;
   const previousScroller = timelineContainer.querySelector('.timeline-scroll');
   const previousScrollLeft = previousScroller ? previousScroller.scrollLeft : 0;
@@ -3877,6 +3946,8 @@ function renderImages() {
   const images = config.images || [];
   if (!images.length) {
     timelineView.selection = null;
+    timelineView.inspectorOpen = false;
+    if (inspectorPopup) inspectorPopup.hidden = true;
     timelineContainer.append(h('div', {
       class: 'empty',
       text: editingTemplate ? 'No transitions yet. Add one to build the template.' : 'No images yet. Add a few to build the sequence.'
@@ -3887,9 +3958,13 @@ function renderImages() {
   normalizeTimelineSelection(images);
   const palette = timelinePalette();
   const { scroller } = renderTimeline(images);
-  const inspector = renderTimelineInspector(images);
   timelineContainer.append(palette, scroller);
-  inspectorContainer.append(inspector);
+  if (timelineView.inspectorOpen) {
+    inspectorContainer.append(renderTimelineInspector(images));
+    if (inspectorPopup) inspectorPopup.hidden = false;
+  } else if (inspectorPopup) {
+    inspectorPopup.hidden = true;
+  }
   if (activeSliderKey) {
     const next = [
       ...timelineContainer.querySelectorAll('input[data-slider-key]'),
@@ -3911,6 +3986,7 @@ function moveImage(index, offset) {
 
 function removeTransition(index) {
   if (!confirm('Remove this transition from the template?')) return;
+  timelineView.inspectorOpen = false;
   config.images.splice(index, 1);
   renderImages();
   renderTemplateImage();
@@ -4117,6 +4193,15 @@ async function deleteSession() {
     setStatus($('#status'), error.message, 'error');
   }
 }
+
+$('#inspector-popup-close').addEventListener('click', closeInspectorPopup);
+$('#inspector-popup-backdrop').addEventListener('click', closeInspectorPopup);
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && timelineView.inspectorOpen) {
+    event.preventDefault();
+    closeInspectorPopup();
+  }
+});
 
 for (const tab of document.querySelectorAll('.global-settings-tab')) {
   tab.addEventListener('click', () => setGlobalSettingsTab(tab.dataset.settingsTab));

@@ -1888,6 +1888,34 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   confirmed the tablist markup, fixed-height scrollable tab panels, tab
   activation/keyboard code and watermark preview API are served.
 
+### CR-070 — Timeline node properties popup
+
+- **Status:** done on `feature/timeline-node-properties-popup`.
+- **Request:** when clicking a node on the timeline, display its properties as
+  a popup with a close button.
+- **Design:**
+  - Move the timeline inspector mount point out of the Images card into a
+    fixed modal-style popup dialog with a header, close button, backdrop and
+    internal scrolling.
+  - Open the popup when clicking timeline image clips or effect blocks, and
+    when placing effects through the palette; keep it open across property
+    edits and close it on the Close button, backdrop click or Escape.
+  - Reset popup state when leaving or reloading an editor and when removing a
+    transition.
+- **Tasks:**
+  - [x] Add the popup markup, styles and close controls.
+  - [x] Open the properties popup on timeline node clicks and preserve edits.
+  - [x] Update README and regression coverage.
+  - [x] Run fmt, Clippy, tests, rustdoc, JS checks, HTML validation and HTTP
+    smoke test; then merge to `main`.
+- **Verification:** 154 unit tests, 3 disable-crossfade tests, 1 node-graph
+  parity test, 41 render-pipeline tests, 4 schema tests and 1 doctest pass;
+  fmt, Clippy (`-D warnings`), rustdoc (`-D warnings`), JavaScript syntax,
+  slider, settings-tab and inspector-popup close harnesses, HTML structure
+  validation and `git diff --check` pass. A served-UI HTTP smoke test
+  confirmed the popup dialog markup, close/backdrop/Escape handlers and
+  open-on-timeline-node-click code are served.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

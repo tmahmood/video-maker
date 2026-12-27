@@ -2802,7 +2802,41 @@ mod tests {
         assert!(images_column < inspector);
         assert!(!INDEX_HTML.contains("id=\"images\""));
         assert!(INDEX_HTML.contains("timelineContainer.append(palette, scroller)"));
-        assert!(INDEX_HTML.contains("inspectorContainer.append(inspector)"));
+        assert!(INDEX_HTML.contains("inspectorContainer.append(renderTimelineInspector(images))"));
+    }
+
+    #[test]
+    fn web_ui_shows_timeline_node_properties_in_popup_with_close_button() {
+        let popup = INDEX_HTML
+            .find("id=\"inspector-popup\"")
+            .expect("inspector popup");
+        let inspector = INDEX_HTML
+            .find("id=\"image-inspector\"")
+            .expect("image inspector mount point");
+        let close = INDEX_HTML
+            .find("id=\"inspector-popup-close\"")
+            .expect("inspector close button");
+        assert!(popup < close && close < inspector);
+        for marker in [
+            "id=\"inspector-popup-backdrop\"",
+            "class=\"inspector-popup-dialog\" role=\"dialog\" aria-modal=\"true\"",
+            "aria-label=\"Close properties\"",
+            ">✕ Close</button>",
+        ] {
+            assert!(INDEX_HTML.contains(marker), "{marker}");
+        }
+        for marker in [
+            "function closeInspectorPopup",
+            "timelineView.inspectorOpen = true",
+            "timelineCommit(selection, { openInspector: !moved })",
+            "timelineCommit(selection, { openInspector: true })",
+            "inspectorPopup.hidden = false",
+            "$('#inspector-popup-close').addEventListener('click', closeInspectorPopup)",
+            "$('#inspector-popup-backdrop').addEventListener('click', closeInspectorPopup)",
+            "event.key === 'Escape' && timelineView.inspectorOpen",
+        ] {
+            assert!(INDEX_HTML.contains(marker), "{marker}");
+        }
     }
 
     #[test]
