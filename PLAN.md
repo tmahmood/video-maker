@@ -1707,6 +1707,35 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   sub-animation two-column markup and automatic preview are served, and session
   APIs plus an entry preview still return 200.
 
+### CR-064 — Full-width single-column timeline at the top
+
+- **Status:** done on `feature/top-full-width-timeline`.
+- **Request:** put the timeline at the top, as a single full-width column.
+- **Design:**
+  - Add a dedicated full-width Timeline card above the two-column editor
+    layout; render the palette and full-width timeline scroller there in one
+    column.
+  - Keep the image/animation inspector in the right column under the primary
+    actions and Images controls; preserve scroll position and slider focus
+    across the split mount points.
+  - Update the empty state and add-transition scrolling to target the new
+    timeline container.
+- **Tasks:**
+  - [x] Move timeline mounting to a full-width single-column card at the top.
+  - [x] Render the inspector in the second column and preserve timeline
+    scroll/focus behavior.
+  - [x] Update README and add regression coverage.
+  - [x] Run fmt, Clippy, tests, rustdoc, JS checks, HTML validation and HTTP
+    smoke test; then merge to `main`.
+- **Verification:** 149 unit tests, 3 disable-crossfade tests, 1 node-graph
+  parity test, 41 render-pipeline tests, 4 schema tests and 1 doctest pass;
+  fmt, Clippy (`-D warnings`), rustdoc (`-D warnings`), JavaScript syntax,
+  slider helper harness, HTML structure validation and `git diff --check`
+  pass. A served-UI HTTP smoke test confirmed the full-width Timeline card
+  precedes the two-column editor layout, the inspector mounts inside the
+  second column, actions/video stay above the Images card, and session APIs
+  plus an entry preview still return 200.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

@@ -2429,4 +2429,25 @@ mod tests {
         assert!(sub_section.contains("timeline-inspector-content sub-animation-inspector"));
         assert!(INDEX_HTML.contains(".sub-animation-inspector .animation-config-column > .grid"));
     }
+
+    #[test]
+    fn web_ui_places_full_width_single_column_timeline_above_two_column_editor() {
+        let timeline_card = INDEX_HTML
+            .find("class=\"card editor-timeline-card\"")
+            .expect("timeline card");
+        let timeline = INDEX_HTML
+            .find("id=\"timeline\"")
+            .expect("timeline mount point");
+        let layout = INDEX_HTML
+            .find("class=\"editor-layout\"")
+            .expect("editor layout");
+        let inspector = INDEX_HTML
+            .find("id=\"image-inspector\"")
+            .expect("image inspector mount point");
+        assert!(timeline_card < timeline && timeline < layout);
+        assert!(layout < inspector);
+        assert!(!INDEX_HTML.contains("id=\"images\""));
+        assert!(INDEX_HTML.contains("timelineContainer.append(palette, scroller)"));
+        assert!(INDEX_HTML.contains("inspectorContainer.append(inspector)"));
+    }
 }
