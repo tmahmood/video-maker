@@ -2394,4 +2394,39 @@ mod tests {
         assert!(INDEX_HTML.contains("animation-preview-column"));
         assert!(INDEX_HTML.contains("animation-config-column"));
     }
+
+    #[test]
+    fn web_ui_keeps_actions_top_of_second_column_and_sub_animation_two_column() {
+        let second_column = INDEX_HTML
+            .find("class=\"editor-column editor-images-column\"")
+            .expect("second editor column");
+        let images_heading = INDEX_HTML
+            .find("id=\"images-heading\"")
+            .expect("images heading");
+        assert!(second_column < images_heading);
+        for marker in [
+            "id=\"save\"",
+            "id=\"render\"",
+            "id=\"download-usrcfg\"",
+            "id=\"status\"",
+            "id=\"video-wrap\"",
+        ] {
+            let position = INDEX_HTML.find(marker).expect(marker);
+            assert!(
+                second_column < position && position < images_heading,
+                "{marker} should be at the top of the second column"
+            );
+        }
+
+        let sub_inspector = INDEX_HTML
+            .find("function subTimelineInspector")
+            .expect("sub animation inspector");
+        let sub_section = &INDEX_HTML[sub_inspector
+            ..INDEX_HTML
+                .find("function motionTimelineInspector")
+                .expect("motion inspector")];
+        assert!(sub_section.contains("initiallyOpen: true"));
+        assert!(sub_section.contains("timeline-inspector-content sub-animation-inspector"));
+        assert!(INDEX_HTML.contains(".sub-animation-inspector .animation-config-column > .grid"));
+    }
 }

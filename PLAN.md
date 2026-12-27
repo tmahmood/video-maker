@@ -1677,6 +1677,36 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   are served, sessions/templates APIs return 200, an uploaded image saves and
   exports usrcfg, and an entry preview returns a 200 `image/gif`.
 
+### CR-063 — Top-of-column actions and explicit two-column sub-animation config
+
+- **Status:** done on `feature/editor-actions-top-sub-config`.
+- **Request:** move the rendered video, Save, Render video and Download usrcfg
+  to the top of the second column, and make the sub-animation configuration
+  two columns (preview first, settings second).
+- **Design:**
+  - Move the primary action bar, status line and rendered-video card from the
+    bottom of the left column to the top of the wider right column, above the
+    Images card; keep Delete session in the left column.
+  - Keep the sub-animation inspector in a two-column preview/config split, open
+    its preview automatically on selection, and lay out the sub-animation
+    fields in two columns within the config side (collapsing on mobile).
+- **Tasks:**
+  - [x] Move rendered video and Save / Render video / Download usrcfg to the
+    top of the second column.
+  - [x] Open the sub-animation preview automatically and arrange its
+    configuration in two columns.
+  - [x] Update README and add regression coverage.
+  - [x] Run fmt, Clippy, tests, rustdoc, JS checks, HTML validation and HTTP
+    smoke test; then merge to `main`.
+- **Verification:** 148 unit tests, 3 disable-crossfade tests, 1 node-graph
+  parity test, 41 render-pipeline tests, 4 schema tests and 1 doctest pass;
+  fmt, Clippy (`-D warnings`), rustdoc (`-D warnings`), JavaScript syntax,
+  slider helper harness, HTML structure validation and `git diff --check`
+  pass. A served-UI HTTP smoke test confirmed the action bar, status and
+  rendered-video container precede the Images card in the second column, the
+  sub-animation two-column markup and automatic preview are served, and session
+  APIs plus an entry preview still return 200.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
