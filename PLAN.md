@@ -1860,6 +1860,34 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   grids, side-by-side Watermark panel and responsive fallbacks are served, and
   the watermark preview endpoint still returns a PNG.
 
+### CR-069 — Tab-based global settings container
+
+- **Status:** done on `feature/tabbed-global-settings`.
+- **Request:** put the global settings panels in a tab-based container.
+- **Design:**
+  - Replace the two-column card grid with an accessible tab bar and one
+    fixed-height scrollable tab panel at a time.
+  - Tabs cover Session, Transition, Grid showcase, Watermark, Global motion,
+    Global effects and (for templates) Template image.
+  - Keep two-column field layouts inside panels, preserve the side-by-side
+    Watermark preview layout, and support click, ArrowLeft/ArrowRight, Home
+    and End tab navigation.
+  - Hide the Template image tab in session editors and fall back to Session
+    if it was active when switching modes.
+- **Tasks:**
+  - [x] Convert global settings cards into tab buttons and tab panels.
+  - [x] Add tab activation, keyboard navigation and template-tab handling.
+  - [x] Update README and regression coverage.
+  - [x] Run fmt, Clippy, tests, rustdoc, JS checks, HTML validation and HTTP
+    smoke test; then merge to `main`.
+- **Verification:** 153 unit tests, 3 disable-crossfade tests, 1 node-graph
+  parity test, 41 render-pipeline tests, 4 schema tests and 1 doctest pass;
+  fmt, Clippy (`-D warnings`), rustdoc (`-D warnings`), JavaScript syntax,
+  slider, timeline-scale and settings-tab harnesses, HTML structure/tab
+  markup validation and `git diff --check` pass. A served-UI HTTP smoke test
+  confirmed the tablist markup, fixed-height scrollable tab panels, tab
+  activation/keyboard code and watermark preview API are served.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
