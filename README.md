@@ -112,13 +112,15 @@ session templates, and each session gets its own directory for uploaded images,
   sub-animation and motion blocks to move their windows and drag block edges to
   change durations; select any image or block to edit its settings in the
   inspector;
-- use the full-width editor: the single-column timeline spans the full page at
-  the top, with an image properties inspector below in the wider right column
-  beside session properties and global animation settings on the left; screen
-  actions and the rendered video sit at the top of the right column, and
-  animation inspectors show the preview in the first column and its
-  configuration beside it, with sub-animation configuration fields laid out
-  in two columns and its preview opened automatically;
+- use the full-width editor: session properties, global animation settings,
+  watermark, showcase and template image cards are arranged above the timeline
+  in a responsive multi-column grid; the timeline spans the page width and
+  scales its timeframe to fit the available width (reflowing when the window
+  resizes) rather than scrolling horizontally; screen actions, the rendered
+  video and the Images card sit below the timeline, and animation inspectors
+  show the preview in the first column and its configuration beside it, with
+  sub-animation configuration fields laid out in two columns and its preview
+  opened automatically;
 - edit per-image duration, fit, entry/exit animations, continuous motion,
   effects and sub-animations, including the circular-sweep options (random
   start/radius, sideways growth, vary pace, wedges and seed), the break-away

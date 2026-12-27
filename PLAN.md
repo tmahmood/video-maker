@@ -1797,6 +1797,40 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   render, missing images/templates return errors, and existing animation
   previews still return GIFs.
 
+### CR-067 — Multi-column global settings above timeline with width-fitted timeframe
+
+- **Status:** done on `feature/global-settings-timeline-fit`.
+- **Request:** move the global settings above the timeline, arrange them in
+  multiple columns, and scale the timeline timeframe to fit the page width.
+- **Design:**
+  - Move the session/global card group (session properties, transition,
+    showcase, watermark, global motion, global effects and template image) out
+    of the old left column into a responsive multi-column grid above the
+    full-width Timeline card.
+  - Place the remaining actions, rendered video and Images card at full width
+    below the timeline while preserving all existing editor behavior.
+  - Compute timeline pixels-per-second from the measured timeline container
+    width minus its fixed label column so the full duration fits the page
+    width; re-render on window/container width changes and extend ruler tick
+    steps for long sequences.
+- **Tasks:**
+  - [x] Move global settings into a responsive multi-column grid above the
+    timeline and update the remaining editor layout.
+  - [x] Scale timeline lanes and ruler/effect positions to the available page
+    width and react to resizes.
+  - [x] Update README and add regression coverage.
+  - [x] Run fmt, Clippy, tests, rustdoc, JS checks, HTML validation and HTTP
+    smoke test; then merge to `main`.
+- **Verification:** 153 unit tests, 3 disable-crossfade tests, 1 node-graph
+  parity test, 41 render-pipeline tests, 4 schema tests and 1 doctest pass;
+  fmt, Clippy (`-D warnings`), rustdoc (`-D warnings`), JavaScript syntax,
+  slider, timeline-scale and watermark-click harnesses, HTML structure
+  validation and `git diff --check` pass. A served-UI HTTP smoke test confirmed
+  the responsive multi-column global-settings grid precedes the full-width
+  timeline and Images section, the width-fitting/ResizeObserver code and CSS
+  are served, and session, watermark-preview and animation-preview APIs still
+  return 200.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
