@@ -452,6 +452,41 @@
   .timeline-inspector-hint { margin: 0; font-size: .8rem; }
   .timeline-inspector .subcard { margin-top: 0; }
   .timeline-inspector .node-graph-editor { margin-top: 0; }
+  .property-group-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+    margin: 0 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card-2);
+  }
+  .property-group-tab {
+    min-height: 28px;
+    padding: 3px 9px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    font-size: .78rem;
+  }
+  .property-group-tab:hover,
+  .property-group-tab:focus-visible { color: var(--text); border-color: var(--line); }
+  .property-group-tab[aria-selected="true"] {
+    background: #223c6b;
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .property-group-panels,
+  .property-group-panel { min-width: 0; }
+  .property-group-panel > .sweep-box,
+  .property-group-panel > .node-graph-editor {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .property-group-panel > .sweep-box > h4 { display: none; }
   .inspector-panel {
     position: fixed;
     left: 0;
@@ -933,6 +968,8 @@ const watermarkPreviewState = {
 const watermarkPositionControls = { x: null, y: null };
 let activeEditorTab = 'timeline';
 let activeGlobalSettingsTab = 'session';
+const propertyGroupState = { key: null, index: 0 };
+let propertyGroupSequence = 0;
 
 function scheduleAnimationPreviewRefresh() {
   clearTimeout(animationPreviewRefreshTimer);
@@ -2207,6 +2244,80 @@ function details(title, child) {
   return h('details', { class: 'subcard' }, h('summary', { text: title }), child);
 }
 
+function inspectorPropertyGroups(groups) {
+  const visible = groups.filter((group) => group && group.content);
+  if (!visible.length) return h('div');
+  if (visible.length === 1) {
+    visible[0].onShow?.();
+    return h('div', { class: 'property-group-single' }, visible[0].content);
+  }
+  const key = timelineView.selection
+    ? `${timelineView.selection.kind}:${timelineView.selection.imageIndex}:${timelineView.selection.subIndex ?? ''}`
+    : '';
+  if (propertyGroupState.key !== key) {
+    propertyGroupState.key = key;
+    propertyGroupState.index = 0;
+  }
+  let active = propertyGroupState.index;
+  if (!(active >= 0 && active < visible.length)) active = 0;
+  const prefix = `property-group-${++propertyGroupSequence}`;
+  const tablist = h('div', {
+    class: 'property-group-tabs',
+    role: 'tablist',
+    'aria-label': 'Property groups'
+  });
+  const panels = h('div', { class: 'property-group-panels' });
+  const entries = visible.map((group, index) => {
+    const tab = h('button', {
+      type: 'button',
+      class: 'property-group-tab',
+      role: 'tab',
+      id: `${prefix}-tab-${index}`,
+      'aria-controls': `${prefix}-panel-${index}`,
+      'aria-selected': index === active ? 'true' : 'false',
+      tabindex: index === active ? '0' : '-1',
+      text: group.label
+    });
+    const panel = h('div', {
+      class: 'property-group-panel',
+      role: 'tabpanel',
+      id: `${prefix}-panel-${index}`,
+      'aria-labelledby': `${prefix}-tab-${index}`
+    }, group.content);
+    panel.hidden = index !== active;
+    tab.addEventListener('click', () => select(index, false));
+    return { tab, panel, group };
+  });
+  function select(index, focus) {
+    active = index;
+    propertyGroupState.index = index;
+    entries.forEach((entry, i) => {
+      const selected = i === index;
+      entry.tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+      entry.tab.tabIndex = selected ? 0 : -1;
+      entry.panel.hidden = !selected;
+      if (selected) entry.group.onShow?.();
+    });
+    if (focus) entries[index].tab.focus();
+  }
+  tablist.addEventListener('keydown', (event) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    let next = active;
+    if (event.key === 'ArrowLeft') next = (active - 1 + visible.length) % visible.length;
+    else if (event.key === 'ArrowRight') next = (active + 1) % visible.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = visible.length - 1;
+    event.preventDefault();
+    select(next, true);
+  });
+  for (const entry of entries) {
+    tablist.append(entry.tab);
+    panels.append(entry.panel);
+  }
+  select(active, false);
+  return h('div', { class: 'property-groups' }, tablist, panels);
+}
+
 async function api(path, options = {}) {
   const headers = { ...(options.headers || {}) };
   if (options.body && typeof options.body === 'string') headers['content-type'] = 'application/json';
@@ -2947,7 +3058,7 @@ function renderGlobalMotion() {
 }
 
 function motionEditor(getMotion, setMotion, allowInherit, settings = {}) {
-  const { showTiming = false, onChange = null, timingMax = 30 } = settings;
+  const { showTiming = false, onChange = null, timingMax = 30, propertyGroups = false } = settings;
   const current = () => getMotion() || {};
   const ensure = () => {
     let motion = getMotion();
@@ -3072,7 +3183,10 @@ function motionEditor(getMotion, setMotion, allowInherit, settings = {}) {
       }))
     );
   }
-  const common = h('div', { class: 'grid', style: 'margin-top:8px' }, ...commonFields);
+  const common = h('div', {
+    class: 'grid',
+    style: propertyGroups ? undefined : 'margin-top:8px'
+  }, ...commonFields);
   const body = h('div', {}, common, ...kindBoxes);
   const options = [
     { value: '', label: allowInherit ? 'Inherit global' : 'Off' },
@@ -3108,6 +3222,19 @@ function motionEditor(getMotion, setMotion, allowInherit, settings = {}) {
     }
   };
   sync();
+  if (propertyGroups) {
+    const kind = current().type || '';
+    const visible = kind !== '' && kind !== 'none';
+    const general = h('div', { class: 'motion-property-general' },
+      field('Type', typeSelect),
+      visible ? common : null
+    );
+    const groups = [{ id: 'motion', label: 'Motion', content: general }];
+    if (visible && movementFields[kind]) {
+      groups.push({ id: 'kind', label: pretty(kind), content: movementFields[kind] });
+    }
+    return h('div', { class: 'motion-editor' }, inspectorPropertyGroups(groups));
+  }
   return h('div', {}, field('Type', typeSelect), body);
 }
 
@@ -3836,24 +3963,44 @@ function animationTimelineInspector(image, imageIndex, key) {
     class: 'muted timeline-inspector-hint',
     text: 'Drag another effect from the palette onto this block or lane to replace it.'
   });
+  optionEditors.sync();
+  const groups = [{
+    id: 'animation',
+    label: 'Animation',
+    content: h('div', { class: 'grid' },
+      field('Duration (s)', durationInput),
+      field('Easing', selectControl([{ value: '', label: 'Default' }, ...EASINGS], animation.easing ?? null, (value) => {
+        bindNullable(animation, 'easing', value);
+      })),
+      field('Direction', selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], animation.direction ?? null, (value) => {
+        bindNullable(animation, 'direction', value);
+      }))
+    )
+  }];
+  for (const box of optionEditors.boxes) {
+    if (box.hidden) continue;
+    groups.push({
+      id: 'options',
+      label: box.querySelector('h4')?.textContent?.trim() || pretty(animation.type || 'options'),
+      content: box
+    });
+  }
+  if (animation.type === 'node-graph') {
+    groups.push({
+      id: 'node-graph',
+      label: 'Node graph',
+      content: nodeGraph.box,
+      onShow: () => nodeGraph.sync()
+    });
+  }
   const body = h('div', { class: 'timeline-inspector-body' },
     h('div', { class: 'timeline-inspector-split' },
       h('div', { class: 'animation-preview-column' }, preview),
       h('div', { class: 'animation-config-column' },
         hint,
-        h('div', { class: 'grid' },
-          field('Duration (s)', durationInput),
-          field('Easing', selectControl([{ value: '', label: 'Default' }, ...EASINGS], animation.easing ?? null, (value) => {
-            bindNullable(animation, 'easing', value);
-          })),
-          field('Direction', selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], animation.direction ?? null, (value) => {
-            bindNullable(animation, 'direction', value);
-          }))
-        ),
-        ...optionEditors.boxes
+        inspectorPropertyGroups(groups)
       )
-    ),
-    nodeGraph.box
+    )
   );
   syncOptions();
   return h('div', { class: 'timeline-inspector-content' }, header, body);
@@ -3910,28 +4057,48 @@ function subTimelineInspector(image, imageIndex, subIndex) {
     class: 'muted timeline-inspector-hint',
     text: 'Drag the block to move its start time or its right edge to change duration; drag another effect onto it to replace its type.'
   });
+  optionEditors.sync();
+  const groups = [{
+    id: 'animation',
+    label: 'Animation',
+    content: h('div', { class: 'grid' },
+      field('Start (s)', startInput),
+      field('Duration (s)', durationInput),
+      field('Mode', selectControl([{ value: '', label: 'Default' }, ...MODES], sub.mode ?? null, (value) => {
+        bindNullable(sub, 'mode', value);
+      })),
+      field('Easing', selectControl([{ value: '', label: 'Default' }, ...EASINGS], sub.easing ?? null, (value) => {
+        bindNullable(sub, 'easing', value);
+      })),
+      field('Direction', selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], sub.direction ?? null, (value) => {
+        bindNullable(sub, 'direction', value);
+      }))
+    )
+  }];
+  for (const box of optionEditors.boxes) {
+    if (box.hidden) continue;
+    groups.push({
+      id: 'options',
+      label: box.querySelector('h4')?.textContent?.trim() || pretty(sub.type || 'options'),
+      content: box
+    });
+  }
+  if (sub.type === 'node-graph') {
+    groups.push({
+      id: 'node-graph',
+      label: 'Node graph',
+      content: nodeGraph.box,
+      onShow: () => nodeGraph.sync()
+    });
+  }
   const body = h('div', { class: 'timeline-inspector-body' },
     h('div', { class: 'timeline-inspector-split' },
       h('div', { class: 'animation-preview-column' }, preview),
       h('div', { class: 'animation-config-column' },
         hint,
-        h('div', { class: 'grid' },
-          field('Start (s)', startInput),
-          field('Duration (s)', durationInput),
-          field('Mode', selectControl([{ value: '', label: 'Default' }, ...MODES], sub.mode ?? null, (value) => {
-            bindNullable(sub, 'mode', value);
-          })),
-          field('Easing', selectControl([{ value: '', label: 'Default' }, ...EASINGS], sub.easing ?? null, (value) => {
-            bindNullable(sub, 'easing', value);
-          })),
-          field('Direction', selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], sub.direction ?? null, (value) => {
-            bindNullable(sub, 'direction', value);
-          }))
-        ),
-        ...optionEditors.boxes
+        inspectorPropertyGroups(groups)
       )
-    ),
-    nodeGraph.box
+    )
   );
   syncOptions();
   return h('div', { class: 'timeline-inspector-content sub-animation-inspector' }, header, body);
@@ -3955,6 +4122,7 @@ function motionTimelineInspector(image, imageIndex) {
     {
       showTiming: true,
       timingMax: Math.max(30, imageDurationForTimeline(image)),
+      propertyGroups: true,
       onChange: () => {
         scheduleAnimationPreviewRefresh();
         renderImages();
@@ -4052,14 +4220,24 @@ function imageTimelineInspector(image, imageIndex, images) {
   });
   const body = h('div', { class: 'timeline-inspector-body' },
     hint,
-    h('div', { class: 'grid' },
-      field('Duration (s)', durationInput),
-      field('Fit', selectControl(FITS, image.fit, (value) => bindNullable(image, 'fit', value))),
-      field('Disable crossfade to next image (not carousel)', checkboxControl(image.disable_crossfade, (checked) => {
-        image.disable_crossfade = checked;
-      }))
-    ),
-    details('Image effects', effectsEditor(() => image.effects, (effects) => { image.effects = effects; }))
+    inspectorPropertyGroups([
+      {
+        id: 'image',
+        label: 'Image',
+        content: h('div', { class: 'grid' },
+          field('Duration (s)', durationInput),
+          field('Fit', selectControl(FITS, image.fit, (value) => bindNullable(image, 'fit', value))),
+          field('Disable crossfade to next image (not carousel)', checkboxControl(image.disable_crossfade, (checked) => {
+            image.disable_crossfade = checked;
+          }))
+        )
+      },
+      {
+        id: 'effects',
+        label: 'Effects',
+        content: effectsEditor(() => image.effects, (effects) => { image.effects = effects; })
+      }
+    ])
   );
   return h('div', { class: 'timeline-inspector-content' }, header, body);
 }

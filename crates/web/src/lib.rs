@@ -3045,6 +3045,39 @@ mod tests {
     }
 
     #[test]
+    fn web_ui_groups_multiple_node_property_groups_in_tabs() {
+        assert!(INDEX_HTML.contains("function inspectorPropertyGroups"));
+        assert!(INDEX_HTML.contains("  .property-group-tabs {"));
+        assert!(INDEX_HTML.contains("  .property-group-tab[aria-selected=\"true\"] {"));
+        assert!(INDEX_HTML.contains("  .property-group-panel > .sweep-box > h4 { display: none; }"));
+        assert!(
+            INDEX_HTML.contains("'aria-label': 'Property groups'")
+                || INDEX_HTML.contains("aria-label: 'Property groups'")
+                || INDEX_HTML.contains("'aria-label': 'Property groups'")
+        );
+        assert!(INDEX_HTML.contains("if (!visible.length) return h('div');"));
+        assert!(INDEX_HTML.contains("if (visible.length === 1) {"));
+        assert!(INDEX_HTML.contains("const key = timelineView.selection"));
+        assert!(INDEX_HTML.contains("if (propertyGroupState.key !== key) {"));
+        assert!(
+            INDEX_HTML.contains("!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)")
+        );
+        assert!(INDEX_HTML.contains("if (selected) entry.group.onShow?.();"));
+        assert!(INDEX_HTML.contains("label: 'Animation'"));
+        assert!(INDEX_HTML.contains("label: 'Node graph'"));
+        assert!(INDEX_HTML.contains("onShow: () => nodeGraph.sync()"));
+        assert!(INDEX_HTML.contains("if (box.hidden) continue;"));
+        assert!(INDEX_HTML.contains("label: 'Image'"));
+        assert!(INDEX_HTML.contains("label: 'Effects'"));
+        assert!(INDEX_HTML.contains("propertyGroups: true"));
+        assert!(INDEX_HTML.contains("label: 'Motion'"));
+        assert!(INDEX_HTML.contains(
+            "groups.push({ id: 'kind', label: pretty(kind), content: movementFields[kind] });"
+        ));
+        assert!(!INDEX_HTML.contains("details('Image effects'"));
+    }
+
+    #[test]
     fn web_ui_scales_timeline_timeframe_to_available_width() {
         assert!(INDEX_HTML.contains("function timelineAvailableWidth"));
         assert!(INDEX_HTML.contains("function timelineScale"));

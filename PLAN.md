@@ -2241,6 +2241,30 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
   and `git diff --check` pass.
 
+### CR-085 — Group node property groups in tabs
+
+- **Status:** done on `feature/property-group-tabs`.
+- **Request:** if any node has multiple property group, group them in tab.
+- **Design:**
+  - Add a reusable accessible property-group tab strip (ARIA tabs, keyboard
+    arrow/Home/End navigation, preserved active tab across panel re-renders)
+    and use it only when a node exposes more than one visible group.
+  - Group image settings and image effects; animation/sub-animation timing,
+    type-specific options and node-graph editor; motion general settings and
+    type-specific options.
+- **Tasks:**
+  - [x] Add property-group tab helper and styles.
+  - [x] Group multiple property groups in image, animation, sub-animation and
+    motion node inspectors.
+  - [x] Update tests, README and PLAN.
+  - [x] Run fmt, Clippy, tests, rustdoc and HTML/JS checks; then merge to
+    `main`.
+- **Verification:** 157 unit tests (103 core + 30 render + 24 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
+  rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
+  and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

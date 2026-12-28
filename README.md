@@ -128,7 +128,11 @@ session templates, and each session gets its own directory for uploaded images,
   change durations; click any image clip or effect block to open its
   properties in a bottom popup panel that appears only while a node is
   selected, with a Close button (also closable by clicking empty timeline space
-  or pressing Escape);
+  or pressing Escape); when a node has more than one property group (for
+  example an image's settings and effects, an effect's timing and type-specific
+  options, node-graph animations, or per-image motion settings), the groups are
+  shown as keyboard-navigable tabs in the panel, while a single group renders
+  directly without tabs;
 - use the full-width editor with top-level Timeline and Global tabs; switch
   tabs by clicking or with the arrow keys; the Timeline tab holds the full
   timeline, which spans the page width and scales its timeframe to fit the
