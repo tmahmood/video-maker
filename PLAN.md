@@ -2062,6 +2062,33 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
   rustdoc (`-D warnings`), JavaScript syntax and `git diff --check` pass.
 
+### CR-077 — Global tab with vertical child tabs
+
+- **Status:** done on `feature/global-tab-subtabs`.
+- **Request:** move all tabs except Timeline into a single tab named `Global`,
+  with all child tabs shown as vertical tabs inside it.
+- **Design:**
+  - Keep top-level editor tabs `Timeline` and `Global`, with Timeline active by
+    default.
+  - Nest Session, Transition, Grid showcase, Watermark, Global motion, Global
+    effects and Template image as vertical child tabs inside the Global panel.
+  - Add separate top-level and child tab selection state/helpers, preserve
+    keyboard navigation (left/right for top-level, up/down for vertical child
+    tabs), and keep timeline resize scheduling when Timeline is shown.
+  - Update styles for the vertical child-tab sidebar and nested panels.
+- **Tasks:**
+  - [x] Restructure editor tab markup into Timeline and Global with vertical
+    child tabs.
+  - [x] Update tab state/helpers, keyboard handling and styles.
+  - [x] Update regression tests and README.
+  - [x] Run fmt, Clippy, tests, rustdoc and HTML/JS checks; then merge to
+    `main`.
+- **Verification:** 154 unit tests (103 core + 30 render + 21 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
+  rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
+  and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

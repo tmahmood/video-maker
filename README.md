@@ -129,19 +129,19 @@ session templates, and each session gets its own directory for uploaded images,
   properties in a compact single-column picture-in-picture style popup fixed
   at the bottom right of the window for every node type, with a Close button
   (also closable by clicking outside it or pressing Escape);
-- use the full-width editor: session properties, timeline, transition, grid
-  showcase, watermark, global motion, global effects and template image
-  settings live in a tabbed container; switch tabs by clicking or with the
-  arrow keys; each tab panel sizes naturally to its content and splits its
-  long field lists into two columns, while the watermark preview and its fields
-  sit side by side; the Timeline tab holds the full timeline, which
-  spans the page width and scales its timeframe to fit the available width
-  (reflowing when the window resizes or the tab is opened) rather than
-  scrolling horizontally; screen actions, the rendered video and the Images
-  card sit below the tabs, and animation inspectors show the preview in the
-  first column and its configuration beside it, with sub-animation
-  configuration fields laid out in two columns and its preview opened
-  automatically;
+- use the full-width editor with top-level Timeline and Global tabs; switch
+  tabs by clicking or with the arrow keys; the Timeline tab holds the full
+  timeline, which spans the page width and scales its timeframe to fit the
+  available width (reflowing when the window resizes or the tab is opened)
+  rather than scrolling horizontally; the Global tab groups session, transition,
+  grid showcase, watermark, global motion, global effects and template image
+  settings behind vertical child tabs (also keyboard navigable with the arrow
+  keys); each panel sizes naturally to its content and splits its long field
+  lists into two columns, while the watermark preview and its fields sit side
+  by side; screen actions, the rendered video and the Images card sit below the
+  tabs, and animation inspectors show the preview in the first column and its
+  configuration beside it, with sub-animation configuration fields laid out in
+  two columns and its preview opened automatically;
 - edit per-image duration, fit, entry/exit animations, continuous motion,
   effects and sub-animations, including the circular-sweep options (random
   start/radius, sideways growth, vary pace, wedges and seed), the break-away

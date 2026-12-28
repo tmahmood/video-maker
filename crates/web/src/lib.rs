@@ -2729,14 +2729,34 @@ mod tests {
         assert!(!panel_rule.contains("height:"));
         assert!(!panel_rule.contains("overflow-y"));
         assert!(INDEX_HTML.contains("class=\"watermark-panel\""));
-        assert!(INDEX_HTML.contains(".global-settings-panel .grid"));
+        assert!(INDEX_HTML.contains(".global-settings-subpanel .grid"));
+        assert!(INDEX_HTML.contains("function setEditorTab"));
+        assert!(INDEX_HTML.contains("activeEditorTab = 'timeline'"));
         assert!(INDEX_HTML.contains("function setGlobalSettingsTab"));
         assert!(INDEX_HTML.contains("activeGlobalSettingsTab = 'session'"));
         assert!(INDEX_HTML.contains(
-            "class=\"global-settings-tab\" role=\"tab\" id=\"settings-tab-timeline\" data-settings-tab=\"timeline\" aria-controls=\"settings-panel-timeline\""
+            "class=\"global-settings-tab\" role=\"tab\" id=\"settings-tab-timeline\" data-settings-tab=\"timeline\" aria-controls=\"settings-panel-timeline\" aria-selected=\"true\" tabindex=\"0\">Timeline</button>"
         ));
         assert!(INDEX_HTML.contains(
-            "class=\"card global-settings-panel editor-timeline-card\" role=\"tabpanel\" id=\"settings-panel-timeline\" aria-labelledby=\"settings-tab-timeline\" hidden"
+            "class=\"global-settings-tab\" role=\"tab\" id=\"settings-tab-global\" data-settings-tab=\"global\" aria-controls=\"settings-panel-global\""
+        ));
+        assert!(INDEX_HTML.contains(
+            "class=\"card global-settings-panel editor-timeline-card\" role=\"tabpanel\" id=\"settings-panel-timeline\" aria-labelledby=\"settings-tab-timeline\">"
+        ));
+        assert!(INDEX_HTML.contains(
+            "class=\"card global-settings-panel\" role=\"tabpanel\" id=\"settings-panel-global\" aria-labelledby=\"settings-tab-global\" hidden>"
+        ));
+        assert!(INDEX_HTML.contains(
+            "class=\"global-settings-subtabs\" role=\"tablist\" aria-label=\"Global settings\" aria-orientation=\"vertical\""
+        ));
+        assert!(INDEX_HTML.contains(
+            ".global-settings-subtabs {\n    display: flex;\n    flex-direction: column;"
+        ));
+        assert!(INDEX_HTML.contains(
+            "class=\"global-settings-subtab\" role=\"tab\" id=\"settings-tab-session\" data-settings-subtab=\"session\" aria-controls=\"settings-panel-session\""
+        ));
+        assert!(INDEX_HTML.contains(
+            "class=\"card global-settings-subpanel\" role=\"tabpanel\" id=\"settings-panel-transition\""
         ));
         assert!(INDEX_HTML
             .contains("if (active.dataset.settingsTab === 'timeline') scheduleTimelineResize();"));
@@ -2744,6 +2764,10 @@ mod tests {
             INDEX_HTML.contains("tab.setAttribute('aria-selected', selected ? 'true' : 'false')")
         );
         assert!(INDEX_HTML.contains("const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']"));
+        assert!(INDEX_HTML.contains("const keys = ['ArrowUp', 'ArrowDown', 'Home', 'End']"));
+        assert!(INDEX_HTML.contains(
+            "const active = tabs.find((tab) => tab.dataset.settingsSubtab === name) || tabs[0];"
+        ));
         assert!(INDEX_HTML.contains("$('#settings-tab-template').hidden = !editingTemplate"));
         assert!(!INDEX_HTML.contains("class=\"global-settings-grid\""));
         assert!(!INDEX_HTML.contains("minmax(min(100%, 320px), 1fr)"));
@@ -2807,12 +2831,18 @@ mod tests {
         let timeline_tab = INDEX_HTML
             .find("id=\"settings-tab-timeline\"")
             .expect("timeline tab");
+        let global_tab = INDEX_HTML
+            .find("id=\"settings-tab-global\"")
+            .expect("global tab");
         let settings_panels = INDEX_HTML
             .find("class=\"global-settings-panels\"")
             .expect("global settings panels");
         let timeline_panel = INDEX_HTML
             .find("id=\"settings-panel-timeline\"")
             .expect("timeline panel");
+        let global_panel = INDEX_HTML
+            .find("id=\"settings-panel-global\"")
+            .expect("global panel");
         let transition_panel = INDEX_HTML
             .find("id=\"settings-panel-transition\"")
             .expect("transition panel");
@@ -2825,9 +2855,10 @@ mod tests {
         let inspector = INDEX_HTML
             .find("id=\"image-inspector\"")
             .expect("image inspector mount point");
-        assert!(settings < timeline_tab && timeline_tab < settings_panels);
-        assert!(settings_panels < timeline_panel);
-        assert!(timeline_panel < timeline && timeline < transition_panel);
+        assert!(settings < timeline_tab && timeline_tab < global_tab);
+        assert!(global_tab < settings_panels);
+        assert!(settings_panels < timeline_panel && timeline_panel < timeline);
+        assert!(timeline < global_panel && global_panel < transition_panel);
         assert!(transition_panel < images_column);
         assert!(images_column < inspector);
         assert!(!INDEX_HTML.contains("class=\"card editor-timeline-card\""));
