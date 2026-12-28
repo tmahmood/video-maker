@@ -135,8 +135,8 @@ session templates, and each session gets its own directory for uploaded images,
   available width (reflowing when the window resizes or the tab is opened)
   rather than scrolling horizontally; the Global tab groups session, transition,
   grid showcase, watermark, global motion, global effects and template image
-  settings behind vertical child tabs (also keyboard navigable with the arrow
-  keys); each panel sizes naturally to its content and splits its long field
+  settings behind left-aligned vertical child tabs (also keyboard navigable
+  with the arrow keys); each panel sizes naturally to its content and splits its long field
   lists into two columns, while the watermark preview and its fields sit side
   by side; screen actions, the rendered video and the Images card sit below the
   tabs, and the Timeline panel/timeline rows have no fixed heights; animation

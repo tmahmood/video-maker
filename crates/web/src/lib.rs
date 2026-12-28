@@ -2767,6 +2767,9 @@ mod tests {
             ".global-settings-subtabs {\n    display: flex;\n    flex-direction: column;"
         ));
         assert!(INDEX_HTML.contains(
+            ".global-settings-subtab {\n    width: 100%;\n    justify-content: flex-start;\n    text-align: left;"
+        ));
+        assert!(INDEX_HTML.contains(
             "class=\"global-settings-subtab\" role=\"tab\" id=\"settings-tab-session\" data-settings-subtab=\"session\" aria-controls=\"settings-panel-session\""
         ));
         assert!(INDEX_HTML.contains(

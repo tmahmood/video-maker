@@ -2109,6 +2109,23 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
   and `git diff --check` pass.
 
+### CR-079 — Left-align vertical tab labels
+
+- **Status:** done on `feature/vertical-tab-label-align`.
+- **Request:** vertical tab labels should be left aligned.
+- **Design:**
+  - Override the shared button flex centering for child tabs with
+    `justify-content: flex-start` alongside `text-align: left`.
+- **Tasks:**
+  - [x] Left-align vertical child tab labels.
+  - [x] Add regression assertion and update README/PLAN.
+  - [x] Run fmt, Clippy, tests, rustdoc and HTML/JS checks; then merge to
+    `main`.
+- **Verification:** 154 unit tests (103 core + 30 render + 21 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
+  rustdoc (`-D warnings`) and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
