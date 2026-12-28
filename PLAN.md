@@ -2220,6 +2220,27 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
   and `git diff --check` pass.
 
+### CR-084 — Bottom properties popup panel
+
+- **Status:** done on `feature/bottom-properties-panel`.
+- **Request:** make the properties panel popup from the bottom.
+- **Design:**
+  - Anchor the selection-only properties panel at the bottom center as a
+    fixed popup sheet with an upward slide/fade animation, full width and
+    larger height on narrow screens, and reduced-motion support.
+  - Remove the docked sidebar grid layout so the timeline keeps its full width.
+- **Tasks:**
+  - [x] Convert the panel styles and markup to a bottom popup.
+  - [x] Remove sidebar layout/classes and update selection visibility helpers.
+  - [x] Update tests, README and PLAN.
+  - [x] Run fmt, Clippy, tests, rustdoc and HTML/JS checks; then merge to
+    `main`.
+- **Verification:** 156 unit tests (103 core + 30 render + 23 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
+  rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
+  and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
