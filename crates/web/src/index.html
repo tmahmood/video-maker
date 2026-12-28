@@ -538,7 +538,7 @@
   .inspector-popup .node-port-row {
     grid-template-columns: minmax(0, 1fr);
   }
-  .editor-timeline-card { margin-bottom: 16px; }
+  .editor-timeline-card { margin: 0; }
   #timeline, #image-inspector { min-width: 0; }
   #image-inspector > .timeline-inspector {
     margin-top: 0;
@@ -595,6 +595,7 @@
     <section class="global-settings">
       <nav class="global-settings-tabs" role="tablist" aria-label="Global settings">
         <button type="button" class="global-settings-tab" role="tab" id="settings-tab-session" data-settings-tab="session" aria-controls="settings-panel-session" aria-selected="true" tabindex="0">Session</button>
+        <button type="button" class="global-settings-tab" role="tab" id="settings-tab-timeline" data-settings-tab="timeline" aria-controls="settings-panel-timeline" aria-selected="false" tabindex="-1">Timeline</button>
         <button type="button" class="global-settings-tab" role="tab" id="settings-tab-transition" data-settings-tab="transition" aria-controls="settings-panel-transition" aria-selected="false" tabindex="-1">Transition</button>
         <button type="button" class="global-settings-tab" role="tab" id="settings-tab-showcase" data-settings-tab="showcase" aria-controls="settings-panel-showcase" aria-selected="false" tabindex="-1">Grid showcase</button>
         <button type="button" class="global-settings-tab" role="tab" id="settings-tab-watermark" data-settings-tab="watermark" aria-controls="settings-panel-watermark" aria-selected="false" tabindex="-1">Watermark</button>
@@ -619,6 +620,11 @@
               <input id="out-path" type="text" placeholder="animation.mp4">
             </label>
           </div>
+        </div>
+
+        <div class="card global-settings-panel editor-timeline-card" role="tabpanel" id="settings-panel-timeline" aria-labelledby="settings-tab-timeline" hidden>
+          <h2>Timeline</h2>
+          <div id="timeline"></div>
         </div>
 
         <div class="card global-settings-panel" role="tabpanel" id="settings-panel-transition" aria-labelledby="settings-tab-transition" hidden>
@@ -734,11 +740,6 @@
       </div>
       <button id="delete-session" class="ghost danger small">Delete this session</button>
     </section>
-
-    <div class="card editor-timeline-card">
-      <h2>Timeline</h2>
-      <div id="timeline"></div>
-    </div>
 
     <div class="editor-images-column">
       <div class="actions">
@@ -2319,6 +2320,7 @@ function setGlobalSettingsTab(name, focus = false) {
   for (const panel of document.querySelectorAll('.global-settings-panel')) {
     panel.hidden = panel.id !== panelId;
   }
+  if (active.dataset.settingsTab === 'timeline') scheduleTimelineResize();
   if (focus) active.focus();
 }
 

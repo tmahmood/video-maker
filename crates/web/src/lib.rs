@@ -2723,6 +2723,14 @@ mod tests {
         assert!(INDEX_HTML.contains(".global-settings-panel .grid"));
         assert!(INDEX_HTML.contains("function setGlobalSettingsTab"));
         assert!(INDEX_HTML.contains("activeGlobalSettingsTab = 'session'"));
+        assert!(INDEX_HTML.contains(
+            "class=\"global-settings-tab\" role=\"tab\" id=\"settings-tab-timeline\" data-settings-tab=\"timeline\" aria-controls=\"settings-panel-timeline\""
+        ));
+        assert!(INDEX_HTML.contains(
+            "class=\"card global-settings-panel editor-timeline-card\" role=\"tabpanel\" id=\"settings-panel-timeline\" aria-labelledby=\"settings-tab-timeline\" hidden"
+        ));
+        assert!(INDEX_HTML
+            .contains("if (active.dataset.settingsTab === 'timeline') scheduleTimelineResize();"));
         assert!(
             INDEX_HTML.contains("tab.setAttribute('aria-selected', selected ? 'true' : 'false')")
         );
@@ -2783,16 +2791,22 @@ mod tests {
     }
 
     #[test]
-    fn web_ui_places_global_settings_above_timeline_and_images_below() {
+    fn web_ui_puts_timeline_in_tab_and_images_below() {
         let settings = INDEX_HTML
             .find("class=\"global-settings\"")
             .expect("global settings section");
+        let timeline_tab = INDEX_HTML
+            .find("id=\"settings-tab-timeline\"")
+            .expect("timeline tab");
         let settings_panels = INDEX_HTML
             .find("class=\"global-settings-panels\"")
             .expect("global settings panels");
-        let timeline_card = INDEX_HTML
-            .find("class=\"card editor-timeline-card\"")
-            .expect("timeline card");
+        let timeline_panel = INDEX_HTML
+            .find("id=\"settings-panel-timeline\"")
+            .expect("timeline panel");
+        let transition_panel = INDEX_HTML
+            .find("id=\"settings-panel-transition\"")
+            .expect("transition panel");
         let timeline = INDEX_HTML
             .find("id=\"timeline\"")
             .expect("timeline mount point");
@@ -2802,10 +2816,12 @@ mod tests {
         let inspector = INDEX_HTML
             .find("id=\"image-inspector\"")
             .expect("image inspector mount point");
-        assert!(settings < settings_panels);
-        assert!(settings_panels < timeline_card);
-        assert!(timeline_card < timeline && timeline < images_column);
+        assert!(settings < timeline_tab && timeline_tab < settings_panels);
+        assert!(settings_panels < timeline_panel);
+        assert!(timeline_panel < timeline && timeline < transition_panel);
+        assert!(transition_panel < images_column);
         assert!(images_column < inspector);
+        assert!(!INDEX_HTML.contains("class=\"card editor-timeline-card\""));
         assert!(!INDEX_HTML.contains("id=\"images\""));
         assert!(INDEX_HTML.contains("timelineContainer.append(palette, scroller)"));
         assert!(INDEX_HTML.contains("inspectorContainer.append(renderTimelineInspector(images))"));

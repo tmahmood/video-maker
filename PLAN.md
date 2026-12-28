@@ -2021,6 +2021,29 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`) and
   rustdoc (`-D warnings`) pass.
 
+### CR-075 — Timeline tab in the web editor
+
+- **Status:** done on `feature/timeline-tab`.
+- **Request:** put the timeline in a tab too.
+- **Design:**
+  - Move the timeline card into the tabbed editor panel container as a
+    `Timeline` tab with `role="tab"`/`role="tabpanel"` markup, placed after
+    Session and before Transition.
+  - Remove the standalone timeline card below the tabs so screen actions and
+    the Images card follow the tab container directly.
+  - Reflow/rescale the timeline when its tab is opened so width calculations
+    use the visible panel width.
+- **Tasks:**
+  - [x] Add the Timeline tab button and panel, and remove the standalone card.
+  - [x] Trigger timeline resize scheduling when switching to the Timeline tab.
+  - [x] Update regression tests, README and PLAN.
+  - [x] Run fmt, Clippy, tests, rustdoc and HTML checks.
+- **Verification:** 154 unit tests (103 core + 30 render + 21 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
+  rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
+  and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
