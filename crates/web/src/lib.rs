@@ -2800,10 +2800,9 @@ mod tests {
         let second_column = INDEX_HTML
             .find("class=\"editor-images-column\"")
             .expect("images column");
-        let images_heading = INDEX_HTML
-            .find("id=\"images-heading\"")
-            .expect("images heading");
-        assert!(second_column < images_heading);
+        let inspector = INDEX_HTML
+            .find("id=\"image-inspector\"")
+            .expect("image inspector");
         for marker in [
             "id=\"save\"",
             "id=\"render\"",
@@ -2813,10 +2812,11 @@ mod tests {
         ] {
             let position = INDEX_HTML.find(marker).expect(marker);
             assert!(
-                second_column < position && position < images_heading,
+                second_column < position && position < inspector,
                 "{marker} should be at the top of the second column"
             );
         }
+        assert!(!INDEX_HTML.contains("id=\"images-heading\""));
 
         let sub_inspector = INDEX_HTML
             .find("function subTimelineInspector")
@@ -2828,6 +2828,62 @@ mod tests {
         assert!(sub_section.contains("initiallyOpen: true"));
         assert!(sub_section.contains("timeline-inspector-content sub-animation-inspector"));
         assert!(INDEX_HTML.contains(".sub-animation-inspector .animation-config-column > .grid"));
+    }
+
+    #[test]
+    fn web_ui_is_compact_and_places_add_images_in_timeline_panel() {
+        let header_start = INDEX_HTML.find("<header>").expect("header");
+        let header_end = INDEX_HTML[header_start..]
+            .find("</header>")
+            .expect("header end")
+            + header_start;
+        let header = &INDEX_HTML[header_start..=header_end];
+        assert!(header.contains("class=\"header-heading\""));
+        assert!(header.contains("id=\"back\""));
+        assert!(!INDEX_HTML.contains("<button id=\"back\" class=\"ghost\">"));
+        assert!(
+            INDEX_HTML.contains("#back { min-height: 26px; padding: 2px 8px; font-size: .76rem; }")
+        );
+        assert!(INDEX_HTML.contains("font: 14px/1.4 system-ui"));
+        assert!(INDEX_HTML.contains("button, .button {\n    display: inline-flex;"));
+        assert!(INDEX_HTML.contains("    min-height: 32px;\n    padding: 5px 10px;"));
+        assert!(INDEX_HTML
+            .contains("button.small { min-height: 26px; padding: 3px 7px; font-size: .75rem; }"));
+        assert!(INDEX_HTML.contains("  .card {\n    background: var(--card);\n    border: 1px solid var(--line);\n    border-radius: var(--radius);\n    padding: 10px;\n    margin: 0 0 10px;\n  }"));
+        assert!(!INDEX_HTML.contains("min-height: 44px"));
+        assert!(!INDEX_HTML.contains("min-height: 42px"));
+        assert!(!INDEX_HTML.contains("padding: 14px"));
+
+        let timeline_panel = INDEX_HTML
+            .find("id=\"settings-panel-timeline\"")
+            .expect("timeline panel");
+        let drop = INDEX_HTML
+            .find("id=\"drop\"")
+            .expect("add images drop target");
+        let file_input = INDEX_HTML
+            .find("id=\"file-input\"")
+            .expect("image file input");
+        let add_transition = INDEX_HTML
+            .find("id=\"add-transition\"")
+            .expect("add transition button");
+        let hint = INDEX_HTML
+            .find("id=\"session-template-hint\"")
+            .expect("template hint");
+        let timeline = INDEX_HTML.find("id=\"timeline\"").expect("timeline mount");
+        let global_panel = INDEX_HTML
+            .find("id=\"settings-panel-global\"")
+            .expect("global panel");
+        let images_column = INDEX_HTML
+            .find("class=\"editor-images-column\"")
+            .expect("images column");
+        assert!(
+            timeline_panel < drop
+                && drop < file_input
+                && file_input < add_transition
+                && add_transition < hint
+                && hint < timeline
+        );
+        assert!(timeline < global_panel && global_panel < images_column);
     }
 
     #[test]
@@ -2882,6 +2938,8 @@ mod tests {
         assert!(!INDEX_HTML.contains("id=\"images\""));
         assert!(INDEX_HTML.contains("timelineContainer.append(palette, scroller)"));
         assert!(INDEX_HTML.contains("inspectorContainer.append(renderTimelineInspector(images))"));
+        assert!(INDEX_HTML.contains("$('#back').hidden = true;"));
+        assert!(INDEX_HTML.contains("$('#back').hidden = false;"));
     }
 
     #[test]

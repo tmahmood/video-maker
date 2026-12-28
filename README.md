@@ -138,8 +138,10 @@ session templates, and each session gets its own directory for uploaded images,
   settings behind left-aligned vertical child tabs (also keyboard navigable
   with the arrow keys); each panel sizes naturally to its content and splits its long field
   lists into two columns, while the watermark preview and its fields sit side
-  by side; screen actions, the rendered video and the Images card sit below the
-  tabs, and the Timeline panel/timeline rows have no fixed heights; animation
+  by side; the compact interface uses reduced panel padding and smaller controls,
+  keeps the Sessions back button beside the heading, places Add images inside
+  the Timeline panel, and leaves the screen actions, status and rendered video
+  below the tabs with no fixed Timeline panel/timeline row heights; animation
   inspectors show the preview in the first column and its configuration beside
   it, with sub-animation configuration fields laid out in two columns and its
   preview opened automatically;

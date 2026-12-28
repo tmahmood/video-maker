@@ -2126,6 +2126,33 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
   rustdoc (`-D warnings`) and `git diff --check` pass.
 
+### CR-080 — Compact editor UI
+
+- **Status:** done on `feature/compact-ui`.
+- **Request:** make the UI more compact, merge the Sessions back button with
+  the heading, reduce panel padding, use smaller buttons, and move Add images
+  inside the Timeline panel.
+- **Design:**
+  - Move the Sessions back button into the sticky header beside the app
+    heading, showing it only while editing; reduce base typography, control,
+    button and card spacing sizes.
+  - Move the Add images drop target, Add transition button and template
+    hint into the Timeline panel header; remove the standalone Images card
+    while keeping screen actions, status and rendered video in the column
+    below the tabs.
+- **Tasks:**
+  - [x] Compact shared controls, buttons, cards and timeline/inspector bars.
+  - [x] Merge the Sessions back button into the header.
+  - [x] Move Add images into the Timeline panel and remove the old Images card.
+  - [x] Add regression tests and update README/PLAN.
+  - [x] Run fmt, Clippy, tests, rustdoc and HTML/JS checks; then merge to
+    `main`.
+- **Verification:** 155 unit tests (103 core + 30 render + 22 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
+  rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
+  and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
