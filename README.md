@@ -139,9 +139,10 @@ session templates, and each session gets its own directory for uploaded images,
   with the arrow keys); each panel sizes naturally to its content and splits its long field
   lists into two columns, while the watermark preview and its fields sit side
   by side; the compact interface uses reduced panel padding and smaller controls,
-  keeps the Sessions back button beside the heading, places Add images inside
-  the Timeline panel, and leaves the screen actions, status and rendered video
-  below the tabs with no fixed Timeline panel/timeline row heights; animation
+  keeps the Back button beside the heading, places Add images inside the
+  Timeline panel, puts Save, Render video, Download usrcfg and Delete above in
+  the top header panel, and leaves the status and rendered video below the tabs
+  with no fixed Timeline panel/timeline row heights; animation
   inspectors show the preview in the first column and its configuration beside
   it, with sub-animation configuration fields laid out in two columns and its
   preview opened automatically;

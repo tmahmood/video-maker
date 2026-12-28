@@ -2153,6 +2153,28 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
   and `git diff --check` pass.
 
+### CR-081 — Header action buttons and plain back button
+
+- **Status:** done on `feature/header-actions`.
+- **Request:** move Delete this session, Save, Render video and Download usrcfg
+  to the top panel, and remove "Sessions" from the back button.
+- **Design:**
+  - Host the editor action buttons in a compact wrapping group in the sticky
+    header, shown only in the editor; keep status and rendered video below the
+    tabs.
+  - Relabel the back button to `← Back`.
+- **Tasks:**
+  - [x] Move editor action buttons into the header and update visibility toggles.
+  - [x] Rename the back button and remove stale placement CSS.
+  - [x] Update regression tests and README/PLAN.
+  - [x] Run fmt, Clippy, tests, rustdoc and HTML/JS checks; then merge to
+    `main`.
+- **Verification:** 155 unit tests (103 core + 30 render + 22 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
+  rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
+  and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

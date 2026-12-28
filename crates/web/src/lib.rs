@@ -2796,27 +2796,42 @@ mod tests {
     }
 
     #[test]
-    fn web_ui_keeps_actions_top_of_images_column_and_sub_animation_two_column() {
+    fn web_ui_keeps_actions_in_header_and_sub_animation_two_column() {
+        let header_start = INDEX_HTML.find("<header>").expect("header");
+        let header_end = INDEX_HTML[header_start..]
+            .find("</header>")
+            .expect("header end")
+            + header_start;
+        let header = &INDEX_HTML[header_start..=header_end];
+        for marker in [
+            "id=\"editor-actions\"",
+            "id=\"save\"",
+            "id=\"render\"",
+            "id=\"download-usrcfg\"",
+            "id=\"delete-session\"",
+        ] {
+            assert!(header.contains(marker), "{marker} should be in the header");
+        }
+        assert!(header.contains(">← Back</button>"));
+        assert!(!INDEX_HTML.contains("← Sessions"));
         let second_column = INDEX_HTML
             .find("class=\"editor-images-column\"")
             .expect("images column");
         let inspector = INDEX_HTML
             .find("id=\"image-inspector\"")
             .expect("image inspector");
-        for marker in [
-            "id=\"save\"",
-            "id=\"render\"",
-            "id=\"download-usrcfg\"",
-            "id=\"status\"",
-            "id=\"video-wrap\"",
-        ] {
+        for marker in ["id=\"status\"", "id=\"video-wrap\""] {
             let position = INDEX_HTML.find(marker).expect(marker);
             assert!(
                 second_column < position && position < inspector,
-                "{marker} should be at the top of the second column"
+                "{marker} should be below the tabs"
             );
         }
+        assert!(!INDEX_HTML.contains("<button id=\"delete-session\" class=\"ghost danger small\">Delete this session</button>\n    </section>"));
+        assert!(!INDEX_HTML.contains("class=\"actions\">\n        <button id=\"save\">"));
         assert!(!INDEX_HTML.contains("id=\"images-heading\""));
+        assert!(INDEX_HTML.contains("$('#editor-actions').hidden = true;"));
+        assert!(INDEX_HTML.contains("$('#editor-actions').hidden = false;"));
 
         let sub_inspector = INDEX_HTML
             .find("function subTimelineInspector")
@@ -2840,6 +2855,8 @@ mod tests {
         let header = &INDEX_HTML[header_start..=header_end];
         assert!(header.contains("class=\"header-heading\""));
         assert!(header.contains("id=\"back\""));
+        assert!(header.contains(">← Back</button>"));
+        assert!(!header.contains("← Sessions"));
         assert!(!INDEX_HTML.contains("<button id=\"back\" class=\"ghost\">"));
         assert!(
             INDEX_HTML.contains("#back { min-height: 26px; padding: 2px 8px; font-size: .76rem; }")

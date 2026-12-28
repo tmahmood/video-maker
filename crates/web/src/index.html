@@ -40,9 +40,12 @@
     border-bottom: 1px solid var(--line);
     backdrop-filter: blur(8px);
   }
-  .header-heading { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .header-heading { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 0 0 auto; }
   header h1 { font-size: .95rem; margin: 0; letter-spacing: .01em; white-space: nowrap; }
   #back { min-height: 26px; padding: 2px 8px; font-size: .76rem; }
+  .header-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; flex: 1 1 auto; flex-wrap: wrap; }
+  .header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-wrap: wrap; }
+  .header-actions > * { min-height: 26px; padding: 3px 8px; font-size: .75rem; }
   main { width: 100%; max-width: none; margin: 0; padding: 10px; }
   h2 { font-size: .95rem; margin: 0 0 8px; }
   h3 { font-size: .88rem; margin: 0 0 6px; }
@@ -548,10 +551,8 @@
     align-items: start;
   }
   .watermark-panel .watermark-preview { margin: 0; }
-  .global-settings > button { margin-top: 12px; }
   .editor-images-column { min-width: 0; width: 100%; }
   .editor-images-column > .card:last-of-type { margin-bottom: 0; }
-  .editor-images-column .actions { margin-top: 0; }
   .timeline-inspector-split {
     display: grid;
     grid-template-columns: minmax(190px, 34%) minmax(0, 1fr);
@@ -619,10 +620,18 @@
 <body>
 <header>
   <div class="header-heading">
-    <button id="back" class="ghost small" hidden>← Sessions</button>
+    <button id="back" class="ghost small" hidden>← Back</button>
     <h1>Animation Builder</h1>
   </div>
-  <span id="header-note" class="muted"></span>
+  <div class="header-right">
+    <span id="header-note" class="muted"></span>
+    <div id="editor-actions" class="header-actions" hidden>
+      <button id="save">Save</button>
+      <button id="render" class="primary">Render video</button>
+      <a id="download-usrcfg" class="button" href="#" download>Download usrcfg</a>
+      <button id="delete-session" class="ghost danger small">Delete this session</button>
+    </div>
+  </div>
 </header>
 <main>
   <section id="home">
@@ -798,15 +807,9 @@
           </div>
         </div>
       </div>
-      <button id="delete-session" class="ghost danger small">Delete this session</button>
     </section>
 
     <div class="editor-images-column">
-      <div class="actions">
-        <button id="save">Save</button>
-        <button id="render" class="primary">Render video</button>
-        <a id="download-usrcfg" class="button" href="#" download>Download usrcfg</a>
-      </div>
       <p id="status" class="status"></p>
 
       <div id="video-wrap" hidden>
@@ -2209,6 +2212,7 @@ function showHome() {
   $('#home').hidden = false;
   $('#header-note').textContent = '';
   $('#back').hidden = true;
+  $('#editor-actions').hidden = true;
   loadTemplates();
   loadSessions();
 }
@@ -2217,6 +2221,7 @@ function showEditor() {
   $('#home').hidden = true;
   $('#editor').hidden = false;
   $('#back').hidden = false;
+  $('#editor-actions').hidden = false;
 }
 
 async function loadTemplates() {
