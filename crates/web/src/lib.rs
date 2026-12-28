@@ -2804,13 +2804,13 @@ mod tests {
             + header_start;
         let header = &INDEX_HTML[header_start..=header_end];
         for marker in [
-            "id=\"editor-actions\"",
-            "id=\"save\"",
-            "id=\"render\"",
-            "id=\"download-usrcfg\"",
-            "id=\"delete-session\"",
+            "id=\"editor-actions\" class=\"menubar\" role=\"menubar\" aria-label=\"Editor actions\" hidden",
+            "id=\"save\" role=\"menuitem\"",
+            "id=\"render\" class=\"primary\" role=\"menuitem\"",
+            "id=\"download-usrcfg\" class=\"button\" href=\"#\" download role=\"menuitem\"",
+            "id=\"delete-session\" class=\"ghost danger\" role=\"menuitem\"",
         ] {
-            assert!(header.contains(marker), "{marker} should be in the header");
+            assert!(header.contains(marker), "{marker} should be in the header menubar");
         }
         assert!(header.contains(">← Back</button>"));
         assert!(!INDEX_HTML.contains("← Sessions"));
@@ -2901,6 +2901,29 @@ mod tests {
                 && hint < timeline
         );
         assert!(timeline < global_panel && global_panel < images_column);
+    }
+
+    #[test]
+    fn web_ui_uses_a_responsive_accessible_menubar() {
+        assert!(INDEX_HTML.contains("  .menubar {\n    display: flex;"));
+        assert!(INDEX_HTML.contains(".menubar > [role=\"menuitem\"] {"));
+        assert!(
+            INDEX_HTML.contains("  @media (max-width: 900px) {\n    header { flex-wrap: wrap; }")
+        );
+        assert!(INDEX_HTML
+            .contains("    .menubar { width: 100%; justify-content: stretch; flex-wrap: wrap; }"));
+        assert!(INDEX_HTML.contains(
+            "    .menubar > [role=\"menuitem\"] { flex: 1 1 auto; justify-content: center; }"
+        ));
+        assert!(
+            INDEX_HTML.contains("$('#editor-actions').addEventListener('keydown', (event) => {")
+        );
+        assert!(INDEX_HTML.contains(
+            "const items = Array.from($('#editor-actions').querySelectorAll('[role=\"menuitem\"]'))"
+        ));
+        assert!(INDEX_HTML.contains("const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];"));
+        assert!(INDEX_HTML.contains("items[next].focus();"));
+        assert!(!INDEX_HTML.contains("class=\"header-actions\""));
     }
 
     #[test]

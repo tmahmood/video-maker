@@ -44,8 +44,29 @@
   header h1 { font-size: .95rem; margin: 0; letter-spacing: .01em; white-space: nowrap; }
   #back { min-height: 26px; padding: 2px 8px; font-size: .76rem; }
   .header-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; flex: 1 1 auto; flex-wrap: wrap; }
-  .header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-wrap: wrap; }
-  .header-actions > * { min-height: 26px; padding: 3px 8px; font-size: .75rem; }
+  #header-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
+  .menubar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card);
+  }
+  .menubar > [role="menuitem"] {
+    min-height: 26px;
+    padding: 3px 8px;
+    border-color: transparent;
+    background: transparent;
+    font-size: .75rem;
+    white-space: nowrap;
+  }
+  .menubar > [role="menuitem"]:hover,
+  .menubar > [role="menuitem"]:focus-visible { background: var(--card-2); border-color: var(--line); }
+  .menubar > [role="menuitem"].primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .menubar > [role="menuitem"].danger { color: var(--danger); }
   main { width: 100%; max-width: none; margin: 0; padding: 10px; }
   h2 { font-size: .95rem; margin: 0 0 8px; }
   h3 { font-size: .88rem; margin: 0 0 6px; }
@@ -613,6 +634,11 @@
     .timeline-inspector-split { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 900px) {
+    header { flex-wrap: wrap; }
+    .header-right { flex: 1 1 100%; flex-direction: column; align-items: stretch; gap: 4px; }
+    #header-note { max-width: none; align-self: flex-start; }
+    .menubar { width: 100%; justify-content: stretch; flex-wrap: wrap; }
+    .menubar > [role="menuitem"] { flex: 1 1 auto; justify-content: center; }
     #editor.sidebar-open { grid-template-columns: minmax(0, 1fr); }
     .inspector-sidebar {
       grid-column: 1;
@@ -654,12 +680,12 @@
   </div>
   <div class="header-right">
     <span id="header-note" class="muted"></span>
-    <div id="editor-actions" class="header-actions" hidden>
-      <button id="save">Save</button>
-      <button id="render" class="primary">Render video</button>
-      <a id="download-usrcfg" class="button" href="#" download>Download usrcfg</a>
-      <button id="delete-session" class="ghost danger small">Delete this session</button>
-    </div>
+    <nav id="editor-actions" class="menubar" role="menubar" aria-label="Editor actions" hidden>
+      <button type="button" id="save" role="menuitem">Save</button>
+      <button type="button" id="render" class="primary" role="menuitem">Render video</button>
+      <a id="download-usrcfg" class="button" href="#" download role="menuitem">Download usrcfg</a>
+      <button type="button" id="delete-session" class="ghost danger" role="menuitem">Delete this session</button>
+    </nav>
   </div>
 </header>
 <main>
@@ -2415,7 +2441,22 @@ function setGlobalSettingsTab(name, focus = false) {
   if (!tabs.length) return;
   const active = tabs.find((tab) => tab.dataset.settingsSubtab === name) || tabs[0];
   activeGlobalSettingsTab = active.dataset.settingsSubtab;
-  for (const tab of document.querySelectorAll('.global-settings-subtab')) {
+  $('#editor-actions').addEventListener('keydown', (event) => {
+  const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+  if (!keys.includes(event.key)) return;
+  const items = Array.from($('#editor-actions').querySelectorAll('[role="menuitem"]'))
+    .filter((item) => !item.hidden && !item.disabled);
+  const current = items.indexOf(document.activeElement);
+  if (current < 0) return;
+  let next = current;
+  if (event.key === 'ArrowLeft') next = (current - 1 + items.length) % items.length;
+  else if (event.key === 'ArrowRight') next = (current + 1) % items.length;
+  else if (event.key === 'Home') next = 0;
+  else if (event.key === 'End') next = items.length - 1;
+  event.preventDefault();
+  items[next].focus();
+});
+for (const tab of document.querySelectorAll('.global-settings-subtab')) {
     const selected = tab === active;
     tab.setAttribute('aria-selected', selected ? 'true' : 'false');
     tab.tabIndex = selected ? 0 : -1;

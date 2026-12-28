@@ -2199,6 +2199,27 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
   and `git diff --check` pass.
 
+### CR-083 — Responsive top menubar
+
+- **Status:** done on `feature/responsive-menubar`.
+- **Request:** convert the top buttons to a responsive menubar.
+- **Design:**
+  - Present Save, Render video, Download usrcfg and Delete as a semantic
+    `role="menubar"` of flat menu items with arrow/Home/End navigation.
+  - Keep the bar inline on wide screens and let the header wrap it onto a
+    full-width row with flexible items below 900px.
+- **Tasks:**
+  - [x] Convert header actions to an accessible responsive menubar.
+  - [x] Add keyboard navigation and responsive layout rules.
+  - [x] Update tests, README and PLAN.
+  - [x] Run fmt, Clippy, tests, rustdoc and HTML/JS checks; then merge to
+    `main`.
+- **Verification:** 156 unit tests (103 core + 30 render + 23 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
+  rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
+  and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
