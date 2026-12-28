@@ -132,9 +132,9 @@ session templates, and each session gets its own directory for uploaded images,
 - use the full-width editor: session properties, timeline, transition, grid
   showcase, watermark, global motion, global effects and template image
   settings live in a tabbed container; switch tabs by clicking or with the
-  arrow keys; each tab panel has a fixed height with internal scrolling and
-  splits its long field lists into two columns, while the watermark preview and
-  its fields sit side by side; the Timeline tab holds the full timeline, which
+  arrow keys; each tab panel sizes naturally to its content and splits its
+  long field lists into two columns, while the watermark preview and its fields
+  sit side by side; the Timeline tab holds the full timeline, which
   spans the page width and scales its timeframe to fit the available width
   (reflowing when the window resizes or the tab is opened) rather than
   scrolling horizontally; screen actions, the rendered video and the Images

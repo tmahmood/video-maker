@@ -2717,8 +2717,17 @@ mod tests {
         assert!(INDEX_HTML.contains("class=\"global-settings-panels\""));
         assert!(INDEX_HTML.contains("class=\"card global-settings-panel\" role=\"tabpanel\""));
         assert!(INDEX_HTML.contains("grid-template-columns: repeat(2, minmax(0, 1fr))"));
-        assert!(INDEX_HTML.contains("height: 460px;"));
-        assert!(INDEX_HTML.contains("overflow-y: auto;"));
+        assert!(!INDEX_HTML.contains("height: 460px;"));
+        let panel_rule_start = INDEX_HTML
+            .find(".global-settings-panel {")
+            .expect("global settings panel rule");
+        let panel_rule_end = INDEX_HTML[panel_rule_start..]
+            .find('}')
+            .expect("global settings panel rule end")
+            + panel_rule_start;
+        let panel_rule = &INDEX_HTML[panel_rule_start..=panel_rule_end];
+        assert!(!panel_rule.contains("height:"));
+        assert!(!panel_rule.contains("overflow-y"));
         assert!(INDEX_HTML.contains("class=\"watermark-panel\""));
         assert!(INDEX_HTML.contains(".global-settings-panel .grid"));
         assert!(INDEX_HTML.contains("function setGlobalSettingsTab"));

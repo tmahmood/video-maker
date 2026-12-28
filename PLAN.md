@@ -2044,6 +2044,24 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
   and `git diff --check` pass.
 
+### CR-076 — Auto-height tab panels
+
+- **Status:** done on `feature/tab-content-auto-height`.
+- **Request:** tab content need not have a fixed height.
+- **Design:**
+  - Remove the fixed `460px` height and internal vertical scrolling from
+    `.global-settings-panel` so each tab panel sizes to its content.
+  - Update tests, README and PLAN.
+- **Tasks:**
+  - [x] Remove fixed height and internal scroll styles from tab panels.
+  - [x] Update regression test and README.
+  - [x] Run fmt, Clippy, tests, rustdoc and HTML/JS checks; then merge to
+    `main`.
+- **Verification:** 154 unit tests (103 core + 30 render + 21 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
+  rustdoc (`-D warnings`), JavaScript syntax and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
