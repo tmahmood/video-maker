@@ -139,9 +139,10 @@ session templates, and each session gets its own directory for uploaded images,
   keys); each panel sizes naturally to its content and splits its long field
   lists into two columns, while the watermark preview and its fields sit side
   by side; screen actions, the rendered video and the Images card sit below the
-  tabs, and animation inspectors show the preview in the first column and its
-  configuration beside it, with sub-animation configuration fields laid out in
-  two columns and its preview opened automatically;
+  tabs, and the Timeline panel/timeline rows have no fixed heights; animation
+  inspectors show the preview in the first column and its configuration beside
+  it, with sub-animation configuration fields laid out in two columns and its
+  preview opened automatically;
 - edit per-image duration, fit, entry/exit animations, continuous motion,
   effects and sub-animations, including the circular-sweep options (random
   start/radius, sideways growth, vary pace, wedges and seed), the break-away

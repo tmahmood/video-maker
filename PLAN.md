@@ -2089,6 +2089,26 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
   and `git diff --check` pass.
 
+### CR-078 — Natural-height timeline panel
+
+- **Status:** done on `feature/timeline-panel-auto-height`.
+- **Request:** the timeline panel should not be fixed either.
+- **Design:**
+  - Keep the Timeline tab panel free of fixed/max heights and internal vertical
+    scrolling, matching the other editor tab panels.
+  - Replace fixed timeline ruler/image-lane heights with minimum heights so
+    rows can grow naturally.
+- **Tasks:**
+  - [x] Remove remaining fixed timeline row heights and guard the panel rule.
+  - [x] Update regression test and README.
+  - [x] Run fmt, Clippy, tests, rustdoc and HTML/JS checks; then merge to
+    `main`.
+- **Verification:** 154 unit tests (103 core + 30 render + 21 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
+  rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
+  and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

@@ -2728,6 +2728,20 @@ mod tests {
         let panel_rule = &INDEX_HTML[panel_rule_start..=panel_rule_end];
         assert!(!panel_rule.contains("height:"));
         assert!(!panel_rule.contains("overflow-y"));
+        let timeline_rule_start = INDEX_HTML
+            .find(".editor-timeline-card {")
+            .expect("timeline panel rule");
+        let timeline_rule_end = INDEX_HTML[timeline_rule_start..]
+            .find('}')
+            .expect("timeline panel rule end")
+            + timeline_rule_start;
+        let timeline_rule = &INDEX_HTML[timeline_rule_start..=timeline_rule_end];
+        assert!(!timeline_rule.contains("height:"));
+        assert!(!timeline_rule.contains("overflow-y"));
+        assert!(INDEX_HTML.contains(".timeline-ruler { min-height: 30px; }"));
+        assert!(INDEX_HTML.contains(".timeline-lane-images { min-height: 74px; }"));
+        assert!(!INDEX_HTML.contains(".timeline-ruler { height: 30px"));
+        assert!(!INDEX_HTML.contains(".timeline-lane-images { height: 74px"));
         assert!(INDEX_HTML.contains("class=\"watermark-panel\""));
         assert!(INDEX_HTML.contains(".global-settings-subpanel .grid"));
         assert!(INDEX_HTML.contains("function setEditorTab"));
