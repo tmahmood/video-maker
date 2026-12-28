@@ -5,6 +5,16 @@
 //! [`Engine`]. Everything can be driven from Rust code without going through
 //! the CLI.
 //!
+//! The implementation is split across workspace crates:
+//!
+//! * `animation_builder_core` — configuration, animation, effects, motion,
+//!   node graphs, watermarks and logging.
+//! * `animation_builder_render` — frame composition, previews, ffmpeg encoding
+//!   and the [`Engine`] facade.
+//! * `animation_builder_web` — the embedded web interface and session server.
+//!
+//! This crate is the user-facing facade that re-exports them.
+//!
 //! # Quick start
 //!
 //! ```no_run
@@ -29,24 +39,18 @@
 //!
 //! See the crate README for a complete example of both files.
 
-pub mod animation;
-pub mod app_config;
-pub mod config;
-pub mod effects;
-pub mod ffmpeg;
-pub mod logging;
-pub mod motion;
-pub mod node_graph;
-pub mod render;
-pub mod watermark;
-pub mod web;
+pub use animation_builder_core::{
+    animation, app_config, config, effects, logging, motion, node_graph, watermark,
+};
+pub use animation_builder_render::{ffmpeg, render, Engine};
+pub use animation_builder_web as web;
 
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
-pub use app_config::AppConfig;
-pub use config::{
+pub use animation_builder_core::app_config::AppConfig;
+pub use animation_builder_core::config::{
     AnimationConfig, AnimationKind, CarouselConfig, CrossfadeConfig, Direction, Easing,
     EffectsConfig, Fit, ImageConfig, InitOptions, InitReport, MotionConfig, MotionKind,
     OutputConfig, ResolvedAnimation, ResolvedConfig, ResolvedMotion, ResolvedShowcase,
@@ -54,105 +58,11 @@ pub use config::{
     ShowcaseFrameCounts, SubAnimationConfig, SubAnimationMode, TransitionConfig, UserConfig,
     WatermarkConfig, WatermarkPosition,
 };
-pub use node_graph::{builtin_preset, GraphNodeConfig, GraphNodeKind, MathOp, NodeGraphConfig};
-pub use render::{render_preview_frame, save_preview_png, RenderReport};
-pub use web::{serve as serve_web, WebOptions};
-
-use crate::render::RenderReport as Report;
-
-/// The main entry point of the library.
-///
-/// An engine owns an [`AppConfig`] and can render any number of usrcfg files
-/// with the same defaults.
-#[derive(Debug, Clone)]
-pub struct Engine {
-    app: AppConfig,
-}
-
-impl Default for Engine {
-    fn default() -> Self {
-        Self::new(AppConfig::default())
-    }
-}
-
-impl Engine {
-    /// Create an engine with the given application configuration.
-    pub fn new(app: AppConfig) -> Self {
-        Self { app }
-    }
-
-    /// Create an engine with built-in defaults.
-    pub fn with_defaults() -> Self {
-        Self::default()
-    }
-
-    /// Access the application configuration in use.
-    pub fn app_config(&self) -> &AppConfig {
-        &self.app
-    }
-
-    /// Load a usrcfg, validate it and render it.
-    pub fn render_file(&self, usrcfg_path: impl AsRef<Path>) -> Result<Report> {
-        let usrcfg_path = usrcfg_path.as_ref();
-        let usrcfg = UserConfig::load(usrcfg_path)?;
-        self.render_user_config(&usrcfg, usrcfg_path)
-    }
-
-    /// Validate and render an in-memory usrcfg. Relative paths are resolved
-    /// against `usrcfg_path`.
-    pub fn render_user_config(
-        &self,
-        usrcfg: &UserConfig,
-        usrcfg_path: impl AsRef<Path>,
-    ) -> Result<Report> {
-        let resolved = self.resolve(usrcfg, usrcfg_path)?;
-        render::render(&resolved, &self.app)
-    }
-
-    /// Validate a usrcfg and return the resolved render plan without rendering.
-    /// Useful for a GUI that wants to show the timeline before rendering.
-    pub fn resolve(
-        &self,
-        usrcfg: &UserConfig,
-        usrcfg_path: impl AsRef<Path>,
-    ) -> Result<ResolvedConfig> {
-        usrcfg.resolve(&self.app, usrcfg_path)
-    }
-
-    /// Generate a usrcfg for every supported image in `directory`.
-    pub fn init_from_directory(
-        &self,
-        directory: impl AsRef<Path>,
-        options: &InitOptions,
-    ) -> Result<InitReport> {
-        UserConfig::generate_from_directory(directory, &self.app, options)
-    }
-
-    /// Render a single preview frame to memory.
-    pub fn preview_frame(
-        &self,
-        usrcfg: &UserConfig,
-        usrcfg_path: impl AsRef<Path>,
-        image_index: usize,
-        t: f64,
-    ) -> Result<image::RgbaImage> {
-        let resolved = self.resolve(usrcfg, usrcfg_path)?;
-        render::render_preview_frame(&resolved, image_index, t)
-    }
-
-    /// Render a single preview frame and save it as a PNG.
-    pub fn save_preview_frame(
-        &self,
-        usrcfg: &UserConfig,
-        usrcfg_path: impl AsRef<Path>,
-        image_index: usize,
-        t: f64,
-        output: impl AsRef<Path>,
-    ) -> Result<()> {
-        let resolved = self.resolve(usrcfg, usrcfg_path)?;
-        render::save_preview_png(&resolved, image_index, t, output.as_ref())
-    }
-}
+pub use animation_builder_core::node_graph::{
+    builtin_preset, GraphNodeConfig, GraphNodeKind, MathOp, NodeGraphConfig,
+};
+pub use animation_builder_render::render::{render_preview_frame, save_preview_png, RenderReport};
+pub use animation_builder_web::{serve as serve_web, WebOptions};
 
 /// Convenience helper for one-off renders with the built-in application
 /// configuration.
@@ -173,16 +83,4 @@ pub fn init_from_directory(
 /// one.
 pub fn default_output_name() -> PathBuf {
     AppConfig::default().video.default_output
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn default_engine_matches_app_defaults() {
-        let engine = Engine::default();
-        assert_eq!(engine.app_config().video.width, 1920);
-        assert_eq!(default_output_name(), PathBuf::from("animation.mp4"));
-    }
 }

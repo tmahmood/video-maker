@@ -1995,6 +1995,32 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   and `git diff --check` pass. A served-UI HTTP smoke test confirmed the
   single-column popup grid/split overrides are served.
 
+### CR-074 — Convert to a multi-package Cargo workspace
+
+- **Status:** done on `feature/workspace-packages`.
+- **Request:** convert the project to a workspace and split it into multiple
+  packages.
+- **Design:**
+  - Root virtual/package workspace with shared package metadata and workspace
+    dependencies.
+  - `crates/core` (`animation_builder_core`): animation, app config, config,
+    effects, logging, motion, node graph and watermark modules.
+  - `crates/render` (`animation_builder_render`): render pipeline, ffmpeg
+    wrapper and the `Engine` facade.
+  - `crates/web` (`animation_builder_web`): web interface server and embedded
+    HTML.
+  - Root `animation_builder` package stays the CLI binary and public facade,
+    re-exporting the same module and type paths for API compatibility.
+- **Tasks:**
+  - [x] Move modules into core, render and web packages.
+  - [x] Wire workspace metadata, dependencies and cross-package imports.
+  - [x] Keep root library API compatibility through re-exports.
+  - [x] Update README and run fmt, Clippy, tests and rustdoc.
+- **Verification:** 154 unit tests (103 core + 30 render + 21 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`) and
+  rustdoc (`-D warnings`) pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

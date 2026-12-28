@@ -20,6 +20,21 @@ cargo build --release
 ./target/release/animation_builder --help
 ```
 
+The repository is a Cargo workspace split into packages:
+
+- `crates/core` (`animation_builder_core`) — configuration loading and
+  resolution, animation and motion evaluation, effects, node graphs,
+  watermarks and logging.
+- `crates/render` (`animation_builder_render`) — frame composition, preview
+  rendering, ffmpeg encoding and the `Engine` facade.
+- `crates/web` (`animation_builder_web`) — the embedded web interface and
+  SQLite-backed session server.
+- the root `animation_builder` package — the CLI binary and the public library
+  facade that re-exports the workspace crates.
+
+Use `cargo test --workspace` to run all tests and `cargo build -p <package>` to
+build one package.
+
 ## Quick start
 
 Create a `usrcfg` from a directory of images:

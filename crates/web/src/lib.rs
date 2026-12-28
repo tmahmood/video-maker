@@ -3,7 +3,7 @@
 //! The server is intentionally small: it serves one embedded HTML page and a
 //! JSON API, stores session metadata and configurations in SQLite, and copies
 //! uploaded images into a per-session directory. Rendering reuses the normal
-//! [`crate::Engine`] pipeline.
+//! [`animation_builder_render::Engine`] pipeline.
 
 use std::io::SeekFrom;
 use std::path::{Path, PathBuf};
@@ -26,14 +26,14 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::io::ReaderStream;
 
-use crate::app_config::AppConfig;
-use crate::config::{
+use animation_builder_core::app_config::AppConfig;
+use animation_builder_core::config::{
     AnimationConfig, AnimationKind, ImageConfig, OutputConfig, TransitionConfig, UserConfig,
     SUPPORTED_IMAGE_EXTENSIONS, SUPPORTED_OUTPUT_EXTENSIONS,
 };
-use crate::Engine;
+use animation_builder_render::Engine;
 
-const INDEX_HTML: &str = include_str!("web/index.html");
+const INDEX_HTML: &str = include_str!("index.html");
 const MAX_UPLOAD_BYTES: usize = 64 * 1024 * 1024;
 const DEFAULT_OUTPUT: &str = "animation.mp4";
 /// Size and sampling caps for inline animation previews.
@@ -746,7 +746,8 @@ async fn upload_font(
     let _session = load_session(&state, &id)?;
     let directory = state.session_dir(&id)?;
     let filename = sanitize_font_name(&query.name)?;
-    crate::watermark::validate_font(&body).map_err(|error| ApiError::bad(format!("{error:#}")))?;
+    animation_builder_core::watermark::validate_font(&body)
+        .map_err(|error| ApiError::bad(format!("{error:#}")))?;
     std::fs::create_dir_all(directory.join("fonts"))?;
     std::fs::write(directory.join("fonts").join(&filename), &body)?;
 
@@ -1033,7 +1034,8 @@ async fn upload_template_font(
     let _template = load_template(&state, &id)?;
     let directory = state.template_dir(&id)?;
     let filename = sanitize_font_name(&query.name)?;
-    crate::watermark::validate_font(&body).map_err(|error| ApiError::bad(format!("{error:#}")))?;
+    animation_builder_core::watermark::validate_font(&body)
+        .map_err(|error| ApiError::bad(format!("{error:#}")))?;
     std::fs::create_dir_all(directory.join("fonts"))?;
     std::fs::write(directory.join("fonts").join(&filename), &body)?;
 
@@ -1223,7 +1225,8 @@ fn render_watermark_preview_png(
     }
     let resolved = engine.resolve(&config, directory.join("usrcfg.toml"))?;
     let (width, height) = (resolved.output.width, resolved.output.height);
-    let frame = crate::render::render_static_preview_frame(&resolved, image_index)?;
+    let frame =
+        animation_builder_render::render::render_static_preview_frame(&resolved, image_index)?;
     let preview = shrink_preview_frame(frame, PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT);
     let bytes = encode_preview_png(&preview)?;
     Ok((bytes, width, height))
@@ -1358,7 +1361,7 @@ fn render_animation_preview_gif(
     };
 
     let times = preview_sample_times(start, duration);
-    let frames = crate::render::render_preview_frames(&resolved, 0, &times)?;
+    let frames = animation_builder_render::render::render_preview_frames(&resolved, 0, &times)?;
     let frames: Vec<RgbaImage> = frames
         .into_iter()
         .map(|frame| shrink_preview_frame(frame, PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT))
@@ -1939,7 +1942,7 @@ fn unix_timestamp() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{AnimationConfig, EffectsConfig, Fit};
+    use animation_builder_core::config::{AnimationConfig, EffectsConfig, Fit};
 
     fn test_state() -> (tempfile::TempDir, AppState) {
         let directory = tempfile::tempdir().unwrap();
@@ -1949,7 +1952,7 @@ mod tests {
 
     #[test]
     fn animation_previews_render_the_selected_animation_with_current_settings() {
-        use crate::config::{Easing, SubAnimationConfig, SubAnimationMode};
+        use animation_builder_core::config::{Easing, SubAnimationConfig, SubAnimationMode};
         use image::codecs::gif::GifDecoder;
         use image::AnimationDecoder;
         use std::io::Cursor;
@@ -2009,8 +2012,8 @@ mod tests {
         assert_ne!(entry, exit);
         assert_ne!(entry, sub);
 
-        config.images[0].motion = Some(crate::config::MotionConfig {
-            kind: Some(crate::config::MotionKind::KenBurns),
+        config.images[0].motion = Some(animation_builder_core::config::MotionConfig {
+            kind: Some(animation_builder_core::config::MotionKind::KenBurns),
             start: Some(0.2),
             duration: Some(0.8),
             ..Default::default()
@@ -2063,10 +2066,10 @@ mod tests {
 
     #[test]
     fn node_graph_animation_previews_render_and_report_invalid_graphs() {
-        use crate::config::{
+        use animation_builder_core::config::{
             AnimationConfig, AnimationKind, Easing, SubAnimationConfig, SubAnimationMode,
         };
-        use crate::node_graph::builtin_preset;
+        use animation_builder_core::node_graph::builtin_preset;
 
         let directory = tempfile::tempdir().unwrap();
         let session_dir = directory.path();
@@ -2259,15 +2262,18 @@ mod tests {
         ));
     }
 
-    fn watermark_config(x: Option<f32>, y: Option<f32>) -> crate::config::WatermarkConfig {
-        crate::config::WatermarkConfig {
+    fn watermark_config(
+        x: Option<f32>,
+        y: Option<f32>,
+    ) -> animation_builder_core::config::WatermarkConfig {
+        animation_builder_core::config::WatermarkConfig {
             text: "MARK".to_owned(),
             font: None,
             size: Some(16.0),
             letter_spacing: None,
             color: Some("#ff0000".to_owned()),
             opacity: None,
-            position: Some(crate::config::WatermarkPosition::TopLeft),
+            position: Some(animation_builder_core::config::WatermarkPosition::TopLeft),
             margin: Some(2.0),
             x,
             y,
@@ -2553,11 +2559,11 @@ mod tests {
         let mut config = template.config.clone();
         config.images.push(config.images[0].clone());
         config.images[0].entry = Some(AnimationConfig {
-            kind: Some(crate::config::AnimationKind::Slide),
+            kind: Some(animation_builder_core::config::AnimationKind::Slide),
             ..AnimationConfig::default()
         });
         config.images[1].exit = Some(AnimationConfig {
-            kind: Some(crate::config::AnimationKind::Fade),
+            kind: Some(animation_builder_core::config::AnimationKind::Fade),
             ..AnimationConfig::default()
         });
         let Json(template) = update_template(

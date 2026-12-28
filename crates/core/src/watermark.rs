@@ -11,7 +11,7 @@ use image::{Rgba, RgbaImage};
 use crate::config::{ResolvedWatermark, WatermarkPosition};
 
 /// Embedded default font (DejaVu Sans, see `assets/fonts/LICENSE-DejaVu.txt`).
-const DEFAULT_FONT: &[u8] = include_bytes!("../assets/fonts/DejaVuSans.ttf");
+const DEFAULT_FONT: &[u8] = include_bytes!("../../../assets/fonts/DejaVuSans.ttf");
 
 /// The font bytes used when a watermark does not configure a font file.
 pub fn default_font() -> &'static [u8] {

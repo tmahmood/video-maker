@@ -1,17 +1,17 @@
-[package]
-name = "animation_builder"
+[workspace]
+members = ["crates/core", "crates/render", "crates/web"]
+resolver = "2"
+
+[workspace.package]
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.89"
-description = "Turn a TOML description of images and animations into a video."
 license = "MIT OR Apache-2.0"
-readme = "README.md"
 
-[[bin]]
-name = "animation_builder"
-path = "src/main.rs"
-
-[dependencies]
+[workspace.dependencies]
+animation_builder_core = { path = "crates/core", version = "0.1.0" }
+animation_builder_render = { path = "crates/render", version = "0.1.0" }
+animation_builder_web = { path = "crates/web", version = "0.1.0" }
 ab_glyph = "0.2"
 anyhow = "1"
 axum = "0.8"
@@ -36,6 +36,7 @@ schemars = "1"
 serde_json = "1"
 serde_ignored = "0.1"
 simple-easing = "1.1"
+tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs", "signal", "io-util"] }
 tokio-util = { version = "0.7", features = ["io"] }
 toml = "1"
@@ -44,8 +45,33 @@ tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4"] }
 
+[package]
+name = "animation_builder"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Turn a TOML description of images and animations into a video."
+license.workspace = true
+readme = "README.md"
+
+[[bin]]
+name = "animation_builder"
+path = "src/main.rs"
+
+[dependencies]
+animation_builder_core.workspace = true
+animation_builder_render.workspace = true
+animation_builder_web.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+tracing.workspace = true
+
 [dev-dependencies]
-tempfile = "3"
+image.workspace = true
+schemars.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+toml.workspace = true
 
 [profile.release]
 lto = "thin"

@@ -877,7 +877,7 @@ macro_rules! easing_enum {
         }
 
         /// Resolve an easing to a function from the `simple-easing` crate.
-        pub(crate) fn easing_function(easing: Easing) -> simple_easing::EasingFn {
+        pub fn easing_function(easing: Easing) -> simple_easing::EasingFn {
             match easing {
                 Easing::EaseInOutCubic => simple_easing::cubic_in_out,
                 $(

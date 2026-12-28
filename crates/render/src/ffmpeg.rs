@@ -14,8 +14,8 @@ use std::thread::JoinHandle;
 use anyhow::{bail, Context, Result};
 use image::RgbaImage;
 
-use crate::app_config::FfmpegConfig;
-use crate::config::ResolvedOutput;
+use animation_builder_core::app_config::FfmpegConfig;
+use animation_builder_core::config::ResolvedOutput;
 
 /// Check that the configured ffmpeg binary can be executed and return its
 /// version line.

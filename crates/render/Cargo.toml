@@ -1,0 +1,15 @@
+[package]
+name = "animation_builder_render"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Frame composition, preview rendering and ffmpeg encoding for animation_builder."
+license.workspace = true
+
+[dependencies]
+animation_builder_core.workspace = true
+anyhow.workspace = true
+image.workspace = true
+imageproc.workspace = true
+rayon.workspace = true
+tracing.workspace = true

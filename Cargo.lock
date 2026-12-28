@@ -55,30 +55,73 @@ dependencies = [
 name = "animation_builder"
 version = "0.1.0"
 dependencies = [
+ "animation_builder_core",
+ "animation_builder_render",
+ "animation_builder_web",
+ "anyhow",
+ "clap",
+ "image",
+ "schemars",
+ "serde_json",
+ "tempfile",
+ "toml",
+ "tracing",
+]
+
+[[package]]
+name = "animation_builder_core"
+version = "0.1.0"
+dependencies = [
  "ab_glyph",
  "anyhow",
- "axum",
- "clap",
  "csscolorparser",
  "image",
  "imageproc",
- "mime_guess",
  "natord",
  "pathdiff",
  "rayon",
- "rusqlite",
  "schemars",
  "serde",
  "serde_ignored",
  "serde_json",
  "simple-easing",
  "tempfile",
- "tokio",
- "tokio-util",
  "toml",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "animation_builder_render"
+version = "0.1.0"
+dependencies = [
+ "animation_builder_core",
+ "anyhow",
+ "image",
+ "imageproc",
+ "rayon",
+ "tracing",
+]
+
+[[package]]
+name = "animation_builder_web"
+version = "0.1.0"
+dependencies = [
+ "animation_builder_core",
+ "animation_builder_render",
+ "anyhow",
+ "axum",
+ "image",
+ "mime_guess",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tracing",
  "uuid",
 ]
 

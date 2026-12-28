@@ -11,16 +11,15 @@ use imageproc::geometric_transformations::{
 };
 use rayon::prelude::*;
 
-use crate::animation::AnimationState;
-use crate::app_config::AppConfig;
-use crate::config::{
+use crate::ffmpeg::{self, VideoEncoder};
+use animation_builder_core::animation::AnimationState;
+use animation_builder_core::app_config::AppConfig;
+use animation_builder_core::config::{
     easing_function, Direction, Fit, ResolvedConfig, ResolvedEffects, ResolvedImage,
     ResolvedMotion, ResolvedOutput, ResolvedShowcase, ShowcaseFrameCounts,
 };
-use crate::effects;
-use crate::ffmpeg::{self, VideoEncoder};
-use crate::motion;
-use crate::watermark::Watermark;
+use animation_builder_core::watermark::Watermark;
+use animation_builder_core::{effects, motion};
 
 /// Summary of a completed render.
 #[derive(Debug, Clone)]
@@ -2630,7 +2629,7 @@ pub fn render_preview_frame(
 ///
 /// The web interface uses this for the clickable watermark preview so
 /// placements on the preview map directly to output-canvas coordinates.
-pub(crate) fn render_static_preview_frame(
+pub fn render_static_preview_frame(
     config: &ResolvedConfig,
     image_index: usize,
 ) -> Result<RgbaImage> {
@@ -2661,7 +2660,7 @@ pub(crate) fn render_static_preview_frame(
 
 /// Render several preview frames of one image, reusing its decoded and prepared
 /// image across the sequence.
-pub(crate) fn render_preview_frames(
+pub fn render_preview_frames(
     config: &ResolvedConfig,
     image_index: usize,
     times: &[f64],
