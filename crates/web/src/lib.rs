@@ -2960,54 +2960,57 @@ mod tests {
     }
 
     #[test]
-    fn web_ui_shows_timeline_node_properties_in_popup_with_close_button() {
-        let popup = INDEX_HTML
-            .find("id=\"inspector-popup\"")
-            .expect("inspector popup");
+    fn web_ui_shows_timeline_properties_in_selection_sidebar_with_close_button() {
+        let sidebar = INDEX_HTML
+            .find("id=\"inspector-sidebar\"")
+            .expect("inspector sidebar");
         let inspector = INDEX_HTML
             .find("id=\"image-inspector\"")
             .expect("image inspector mount point");
         let close = INDEX_HTML
-            .find("id=\"inspector-popup-close\"")
+            .find("id=\"inspector-sidebar-close\"")
             .expect("inspector close button");
-        assert!(popup < close && close < inspector);
+        assert!(sidebar < close && close < inspector);
         assert!(INDEX_HTML.contains(
-            "id=\"inspector-popup\" class=\"inspector-popup\" role=\"dialog\" aria-labelledby=\"inspector-popup-title\" hidden"
+            "id=\"inspector-sidebar\" class=\"inspector-sidebar\" aria-labelledby=\"inspector-sidebar-title\" hidden"
         ));
-        assert!(!INDEX_HTML.contains("id=\"inspector-popup-backdrop\""));
+        assert!(!INDEX_HTML.contains("inspector-popup"));
         assert!(!INDEX_HTML.contains("aria-modal=\"true\""));
         for marker in [
             "aria-label=\"Close properties\"",
             ">✕</button>",
-            "position: fixed;",
-            "right: 16px;",
-            "bottom: 16px;",
-            "width: min(440px, calc(100vw - 24px));",
-            "max-height: min(64vh, 560px);",
-            ".inspector-popup .timeline-inspector-split { grid-template-columns: minmax(0, 1fr); gap: 10px; }",
-            ".inspector-popup .grid,",
-            ".inspector-popup .sub-animation-inspector .animation-config-column > .grid,",
-            ".inspector-popup .sub-row,",
-            ".inspector-popup .node-card .grid {",
-            ".inspector-popup .node-graph-toolbar {",
-            ".inspector-popup .node-port-row {",
+            "#editor {\n    display: grid;\n    grid-template-columns: minmax(0, 1fr);",
+            "  #editor.sidebar-open {\n    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);\n    column-gap: 10px;\n  }",
+            "  .inspector-sidebar {\n    grid-column: 2;\n    grid-row: 1 / span 2;\n    position: sticky;",
+            "    max-height: calc(100vh - 58px);",
+            ".inspector-sidebar .timeline-inspector-split { grid-template-columns: minmax(0, 1fr); gap: 10px; }",
+            ".inspector-sidebar .grid,",
+            ".inspector-sidebar .sub-animation-inspector .animation-config-column > .grid,",
+            ".inspector-sidebar .sub-row,",
+            ".inspector-sidebar .node-card .grid {",
+            ".inspector-sidebar .node-graph-toolbar {",
+            ".inspector-sidebar .node-port-row {",
         ] {
             assert!(INDEX_HTML.contains(marker), "{marker}");
         }
         assert!(!INDEX_HTML.contains(
-            ".inspector-popup .timeline-inspector-split { grid-template-columns: minmax(150px, 32%) minmax(0, 1fr);"
+            ".inspector-sidebar .timeline-inspector-split { grid-template-columns: minmax(150px, 32%) minmax(0, 1fr);"
         ));
         assert!(!INDEX_HTML.contains("function positionInspectorPopup"));
+        assert!(!INDEX_HTML.contains("timelineView.inspectorOpen"));
+        assert!(!INDEX_HTML.contains("timelineCommit(selection, { openInspector"));
         for marker in [
-            "function closeInspectorPopup",
-            "timelineView.inspectorOpen = true",
-            "timelineCommit(selection, { openInspector: !moved })",
-            "timelineCommit(selection, { openInspector: true })",
-            "inspectorPopup.hidden = false",
-            "$('#inspector-popup-close').addEventListener('click', closeInspectorPopup)",
-            "document.addEventListener('pointerdown', (event) => {",
-            "if (!popup || popup.contains(event.target)) return;",
-            "event.key === 'Escape' && timelineView.inspectorOpen",
+            "function setInspectorSidebarVisible",
+            "function closeInspectorSidebar",
+            "editor.classList.toggle('sidebar-open', visible)",
+            "if (sidebar) sidebar.hidden = !visible;",
+            "const selection = normalizeTimelineSelection(images);\n  setInspectorSidebarVisible(Boolean(selection));",
+            "if (!selection || !images[selection.imageIndex]) {\n    selection = null;",
+            "if (selection) inspectorContainer.append(renderTimelineInspector(images));",
+            "$('#inspector-sidebar-close').addEventListener('click', closeInspectorSidebar)",
+            "$('#timeline').addEventListener('click', (event) => {",
+            "if (timelineView.armed) return;",
+            "event.key === 'Escape' && timelineView.selection",
         ] {
             assert!(INDEX_HTML.contains(marker), "{marker}");
         }

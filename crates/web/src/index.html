@@ -431,22 +431,35 @@
   .timeline-inspector-hint { margin: 0; font-size: .8rem; }
   .timeline-inspector .subcard { margin-top: 0; }
   .timeline-inspector .node-graph-editor { margin-top: 0; }
-  .inspector-popup {
-    position: fixed;
-    right: 16px;
-    bottom: 16px;
-    z-index: 60;
+  #editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+  #editor.sidebar-open {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+    column-gap: 10px;
+  }
+  #editor > .global-settings,
+  #editor > .editor-images-column {
+    grid-column: 1;
+    min-width: 0;
+  }
+  .inspector-sidebar {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    position: sticky;
+    top: 48px;
     display: flex;
     flex-direction: column;
-    width: min(440px, calc(100vw - 24px));
-    max-height: min(64vh, 560px);
+    width: 100%;
+    max-height: calc(100vh - 58px);
     background: var(--card);
     border: 1px solid #4a5a76;
-    border-radius: 14px;
-    box-shadow: 0 18px 48px rgba(0, 0, 0, .6);
+    border-radius: 12px;
     overflow: hidden;
   }
-  .inspector-popup-bar {
+  .inspector-sidebar-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -455,30 +468,31 @@
     border-bottom: 1px solid var(--line);
     background: #12161e;
   }
-  .inspector-popup-bar h2 { margin: 0; font-size: .82rem; letter-spacing: .02em; }
-  .inspector-popup-close { min-width: 30px; min-height: 28px; padding: 2px 8px; font-size: .78rem; }
-  .inspector-popup-body {
+  .inspector-sidebar-bar h2 { margin: 0; font-size: .82rem; letter-spacing: .02em; }
+  .inspector-sidebar-close { min-width: 30px; min-height: 28px; padding: 2px 8px; font-size: .78rem; }
+  .inspector-sidebar-body {
+    flex: 1 1 auto;
     min-height: 0;
     padding: 10px 12px;
     overflow-y: auto;
   }
-  .inspector-popup-body .timeline-inspector { margin-top: 0; padding-top: 0; border-top: 0; }
-  .inspector-popup .animation-preview-column .anim-preview-frame { max-height: 190px; width: auto; max-width: 100%; margin: 0 auto; }
-  .inspector-popup .timeline-inspector-head { margin-bottom: 8px; }
-  .inspector-popup .timeline-inspector-title strong { font-size: .88rem; }
-  .inspector-popup .timeline-inspector-title .muted { font-size: .76rem; }
-  .inspector-popup .timeline-inspector-actions button { min-height: 30px; padding: 2px 8px; font-size: .75rem; }
-  .inspector-popup .timeline-inspector-body { gap: 8px; }
-  .inspector-popup .timeline-inspector-hint { font-size: .76rem; }
-  .inspector-popup .timeline-inspector-split { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .inspector-popup .field { gap: 3px; font-size: .78rem; }
-  .inspector-popup select,
-  .inspector-popup input:not([type="checkbox"]):not([type="range"]),
-  .inspector-popup textarea { min-height: 34px; padding: 5px 7px; font-size: 14px; }
-  .inspector-popup .slider-control { min-height: 34px; gap: 6px; }
-  .inspector-popup .slider-value { font-size: .74rem; min-width: 28px; }
-  .inspector-popup .slider-control .slider-reset { min-width: 24px; min-height: 24px; padding: 0 5px; font-size: .72rem; }
-  .inspector-popup .actions { margin: 6px 0 0; }
+  .inspector-sidebar-body .timeline-inspector { margin-top: 0; padding-top: 0; border-top: 0; }
+  .inspector-sidebar .animation-preview-column .anim-preview-frame { max-height: 190px; width: auto; max-width: 100%; margin: 0 auto; }
+  .inspector-sidebar .timeline-inspector-head { margin-bottom: 8px; }
+  .inspector-sidebar .timeline-inspector-title strong { font-size: .88rem; }
+  .inspector-sidebar .timeline-inspector-title .muted { font-size: .76rem; }
+  .inspector-sidebar .timeline-inspector-actions button { min-height: 30px; padding: 2px 8px; font-size: .75rem; }
+  .inspector-sidebar .timeline-inspector-body { gap: 8px; }
+  .inspector-sidebar .timeline-inspector-hint { font-size: .76rem; }
+  .inspector-sidebar .timeline-inspector-split { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .inspector-sidebar .field { gap: 3px; font-size: .78rem; }
+  .inspector-sidebar select,
+  .inspector-sidebar input:not([type="checkbox"]):not([type="range"]),
+  .inspector-sidebar textarea { min-height: 34px; padding: 5px 7px; font-size: 14px; }
+  .inspector-sidebar .slider-control { min-height: 34px; gap: 6px; }
+  .inspector-sidebar .slider-value { font-size: .74rem; min-width: 28px; }
+  .inspector-sidebar .slider-control .slider-reset { min-width: 24px; min-height: 24px; padding: 0 5px; font-size: .72rem; }
+  .inspector-sidebar .actions { margin: 6px 0 0; }
   .global-settings { width: 100%; margin: 0 0 10px; }
   .global-settings-tabs {
     display: flex;
@@ -566,22 +580,22 @@
   .sub-animation-inspector .animation-config-column > .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .inspector-popup .timeline-inspector-split,
-  .inspector-popup .grid,
-  .inspector-popup .sub-animation-inspector .animation-config-column > .grid,
-  .inspector-popup .sub-row,
-  .inspector-popup .node-card .grid {
+  .inspector-sidebar .timeline-inspector-split,
+  .inspector-sidebar .grid,
+  .inspector-sidebar .sub-animation-inspector .animation-config-column > .grid,
+  .inspector-sidebar .sub-row,
+  .inspector-sidebar .node-card .grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .inspector-popup .node-graph-toolbar {
+  .inspector-sidebar .node-graph-toolbar {
     flex-direction: column;
     align-items: stretch;
   }
-  .inspector-popup .node-graph-toolbar .field {
+  .inspector-sidebar .node-graph-toolbar .field {
     min-width: 0;
     flex: 0 0 auto;
   }
-  .inspector-popup .node-port-row {
+  .inspector-sidebar .node-port-row {
     grid-template-columns: minmax(0, 1fr);
   }
   .editor-timeline-card { margin: 0; }
@@ -598,6 +612,22 @@
   @media (max-width: 720px) {
     .timeline-inspector-split { grid-template-columns: minmax(0, 1fr); }
   }
+  @media (max-width: 900px) {
+    #editor.sidebar-open { grid-template-columns: minmax(0, 1fr); }
+    .inspector-sidebar {
+      grid-column: 1;
+      grid-row: auto;
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(380px, 100vw);
+      max-height: none;
+      border-radius: 0;
+      z-index: 60;
+      box-shadow: -12px 0 32px rgba(0, 0, 0, .5);
+    }
+  }
   @media (max-width: 560px) {
     .global-settings-global-layout {
       grid-template-columns: minmax(100px, 130px) minmax(0, 1fr);
@@ -607,7 +637,6 @@
   }
   @media (max-width: 520px) {
     main { padding: 8px; }
-    .inspector-popup { width: calc(100vw - 16px); max-height: calc(100vh - 16px); }
     .actions button, .actions .button { flex-basis: 100%; }
     .image-head { align-items: flex-start; }
     .icon-actions { flex-wrap: wrap; justify-content: flex-end; }
@@ -822,13 +851,13 @@
 
     </div>
 
-    <div id="inspector-popup" class="inspector-popup" role="dialog" aria-labelledby="inspector-popup-title" hidden>
-      <div class="inspector-popup-bar">
-        <h2 id="inspector-popup-title">Timeline node properties</h2>
-        <button type="button" id="inspector-popup-close" class="ghost small inspector-popup-close" aria-label="Close properties" title="Close properties">✕</button>
+    <aside id="inspector-sidebar" class="inspector-sidebar" aria-labelledby="inspector-sidebar-title" hidden>
+      <div class="inspector-sidebar-bar">
+        <h2 id="inspector-sidebar-title">Timeline node properties</h2>
+        <button type="button" id="inspector-sidebar-close" class="ghost small inspector-sidebar-close" aria-label="Close properties" title="Close properties">✕</button>
       </div>
-      <div id="image-inspector" class="inspector-popup-body"></div>
-    </div>
+      <div id="image-inspector" class="inspector-sidebar-body"></div>
+    </aside>
   </section>
 </main>
 
@@ -2206,7 +2235,7 @@ function showHome() {
   template = null;
   editorMode = 'session';
   config = null;
-  timelineView.inspectorOpen = false;
+  timelineView.selection = null;
   resetWatermarkPreview();
   $('#editor').hidden = true;
   $('#home').hidden = false;
@@ -2271,7 +2300,6 @@ async function openTemplate(id) {
     config = structuredClone(template.config);
     timelineView.selection = null;
     timelineView.armed = null;
-    timelineView.inspectorOpen = false;
     resetWatermarkPreview();
     showEditor();
     renderEditor();
@@ -2348,7 +2376,6 @@ async function openSession(id) {
     config = structuredClone(session.config);
     timelineView.selection = null;
     timelineView.armed = null;
-    timelineView.inspectorOpen = false;
     resetWatermarkPreview();
     showEditor();
     renderEditor();
@@ -2403,7 +2430,6 @@ function setGlobalSettingsTab(name, focus = false) {
 function renderEditor() {
   const editingTemplate = isTemplateEditor();
   const record = currentRecord();
-  timelineView.inspectorOpen = false;
   $('#session-name').value = record.name;
   renderOutput();
   $('#header-note').textContent = record.name;
@@ -3084,7 +3110,7 @@ const DEFAULT_SUB_DURATION = 0.5;
 const DEFAULT_MOTION_DURATION = 1.5;
 const MIN_TIMELINE_DURATION = 0.05;
 const TIMELINE_LABEL_WIDTH = 132;
-const timelineView = { selection: null, armed: null, dragPayload: null, lastWidth: 0, resizeTimer: null, inspectorOpen: false };
+const timelineView = { selection: null, armed: null, dragPayload: null, lastWidth: 0, resizeTimer: null };
 
 function roundTimelineTime(value) {
   return Math.round(value * 100) / 100;
@@ -3132,26 +3158,32 @@ function sameTimelineSelection(left, right) {
 function normalizeTimelineSelection(images) {
   let selection = timelineView.selection;
   if (!selection || !images[selection.imageIndex]) {
-    selection = { kind: 'image', imageIndex: 0 };
-  }
-  if (selection.kind === 'sub' && !(images[selection.imageIndex].sub_animations || [])[selection.subIndex]) {
+    selection = null;
+  } else if (selection.kind === 'sub' && !(images[selection.imageIndex].sub_animations || [])[selection.subIndex]) {
     selection = { kind: 'image', imageIndex: selection.imageIndex };
   }
   timelineView.selection = selection;
   return selection;
 }
 
-function timelineCommit(selection, options = {}) {
+function timelineCommit(selection) {
   if (selection) timelineView.selection = selection;
-  if (options.openInspector) timelineView.inspectorOpen = true;
   scheduleAnimationPreviewRefresh();
   renderImages();
 }
 
-function closeInspectorPopup() {
-  timelineView.inspectorOpen = false;
-  const popup = $('#inspector-popup');
-  if (popup) popup.hidden = true;
+function setInspectorSidebarVisible(visible) {
+  const sidebar = $('#inspector-sidebar');
+  const editor = $('#editor');
+  if (sidebar) sidebar.hidden = !visible;
+  if (editor) editor.classList.toggle('sidebar-open', visible);
+  if (!visible) $('#image-inspector')?.replaceChildren();
+}
+
+function closeInspectorSidebar() {
+  timelineView.selection = null;
+  if (config) renderImages();
+  else setInspectorSidebarVisible(false);
 }
 
 
@@ -3326,7 +3358,7 @@ function attachTimelineBlock(block, selection, options = {}) {
         const handled = onArmedClick();
         if (handled) return;
       }
-      timelineCommit(selection, { openInspector: !moved });
+      timelineCommit(selection);
     };
     block.addEventListener('pointermove', move);
     block.addEventListener('pointerup', finish);
@@ -3435,7 +3467,7 @@ function placeTimelineEffect(payload, laneKind, clientX, target, lane, context) 
   }
   timelineView.armed = null;
   timelineView.dragPayload = null;
-  timelineCommit(selection, { openInspector: true });
+  timelineCommit(selection);
 }
 
 function timelineAvailableWidth() {
@@ -3507,7 +3539,7 @@ function renderTimeline(images) {
     ));
     clip.addEventListener('click', (event) => {
       event.stopPropagation();
-      timelineCommit(selection, { openInspector: true });
+      timelineCommit(selection);
     });
     imagesLane.append(clip);
   });
@@ -3567,7 +3599,7 @@ function renderTimeline(images) {
         const previewKey = `${timelineRecordKey()}:${index}:${key}`;
         if (target.type === 'node-graph') animationPreviewVisibility.set(previewKey, true);
         timelineView.armed = null;
-        timelineCommit(selection, { openInspector: true });
+        timelineCommit(selection);
         return true;
       }
     });
@@ -3617,7 +3649,7 @@ function renderTimeline(images) {
           const previewKey = `${timelineRecordKey()}:${index}:sub:${subIndex}`;
           if (sub.type === 'node-graph') animationPreviewVisibility.set(previewKey, true);
           timelineView.armed = null;
-          timelineCommit(selection, { openInspector: true });
+          timelineCommit(selection);
           return true;
         }
       });
@@ -3654,7 +3686,7 @@ function renderTimeline(images) {
             duration: roundTimelineTime(duration)
           };
           timelineView.armed = null;
-          timelineCommit(selection, { openInspector: true });
+          timelineCommit(selection);
           return true;
         }
       } : {
@@ -3681,7 +3713,7 @@ function renderTimeline(images) {
             duration: roundTimelineTime(duration)
           };
           timelineView.armed = null;
-          timelineCommit(selection, { openInspector: true });
+          timelineCommit(selection);
           return true;
         }
       });
@@ -4001,6 +4033,7 @@ function imageTimelineInspector(image, imageIndex, images) {
 
 function renderTimelineInspector(images) {
   const selection = normalizeTimelineSelection(images);
+  if (!selection) return h('div');
   const image = images[selection.imageIndex];
   let content;
   if (selection.kind === 'entry' || selection.kind === 'exit') {
@@ -4030,8 +4063,6 @@ function scheduleTimelineResize() {
 function renderImages() {
   const timelineContainer = $('#timeline');
   const inspectorContainer = $('#image-inspector');
-  const inspectorPopup = $('#inspector-popup');
-  timelineView.lastWidth = timelineContainer.clientWidth;
   const previousScroller = timelineContainer.querySelector('.timeline-scroll');
   const previousScrollLeft = previousScroller ? previousScroller.scrollLeft : 0;
   const activeSliderKey = document.activeElement?.closest?.('.slider-control')
@@ -4042,8 +4073,8 @@ function renderImages() {
   const images = config.images || [];
   if (!images.length) {
     timelineView.selection = null;
-    timelineView.inspectorOpen = false;
-    if (inspectorPopup) inspectorPopup.hidden = true;
+    setInspectorSidebarVisible(false);
+    timelineView.lastWidth = timelineContainer.clientWidth;
     timelineContainer.append(h('div', {
       class: 'empty',
       text: editingTemplate ? 'No transitions yet. Add one to build the template.' : 'No images yet. Add a few to build the sequence.'
@@ -4051,16 +4082,13 @@ function renderImages() {
     scheduleWatermarkPreviewRefresh(0);
     return;
   }
-  normalizeTimelineSelection(images);
+  const selection = normalizeTimelineSelection(images);
+  setInspectorSidebarVisible(Boolean(selection));
+  timelineView.lastWidth = timelineContainer.clientWidth;
   const palette = timelinePalette();
   const { scroller } = renderTimeline(images);
   timelineContainer.append(palette, scroller);
-  if (timelineView.inspectorOpen) {
-    inspectorContainer.append(renderTimelineInspector(images));
-    if (inspectorPopup) inspectorPopup.hidden = false;
-  } else if (inspectorPopup) {
-    inspectorPopup.hidden = true;
-  }
+  if (selection) inspectorContainer.append(renderTimelineInspector(images));
   if (activeSliderKey) {
     const next = [
       ...timelineContainer.querySelectorAll('input[data-slider-key]'),
@@ -4082,7 +4110,6 @@ function moveImage(index, offset) {
 
 function removeTransition(index) {
   if (!confirm('Remove this transition from the template?')) return;
-  timelineView.inspectorOpen = false;
   config.images.splice(index, 1);
   renderImages();
   renderTemplateImage();
@@ -4290,18 +4317,19 @@ async function deleteSession() {
   }
 }
 
-$('#inspector-popup-close').addEventListener('click', closeInspectorPopup);
-document.addEventListener('pointerdown', (event) => {
-  if (!timelineView.inspectorOpen) return;
-  const popup = $('#inspector-popup');
-  if (!popup || popup.contains(event.target)) return;
+$('#inspector-sidebar-close').addEventListener('click', closeInspectorSidebar);
+$('#timeline').addEventListener('click', (event) => {
+  if (timelineView.armed) return;
+  if (!event.target.closest?.('.timeline-scroll')) return;
   if (event.target.closest?.('.timeline-block, .timeline-image-clip')) return;
-  closeInspectorPopup();
+  if (!timelineView.selection) return;
+  timelineView.selection = null;
+  renderImages();
 });
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && timelineView.inspectorOpen) {
+  if (event.key === 'Escape' && timelineView.selection) {
     event.preventDefault();
-    closeInspectorPopup();
+    closeInspectorSidebar();
   }
 });
 

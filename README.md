@@ -126,9 +126,9 @@ session templates, and each session gets its own directory for uploaded images,
   palette and drop it onto the Entry/Exit, Sub-effects or Motion lane; drag
   sub-animation and motion blocks to move their windows and drag block edges to
   change durations; click any image clip or effect block to open its
-  properties in a compact single-column picture-in-picture style popup fixed
-  at the bottom right of the window for every node type, with a Close button
-  (also closable by clicking outside it or pressing Escape);
+  properties in a compact right-hand sidebar that appears only while a node is
+  selected, with a Close button (also closable by clicking empty timeline space
+  or pressing Escape);
 - use the full-width editor with top-level Timeline and Global tabs; switch
   tabs by clicking or with the arrow keys; the Timeline tab holds the full
   timeline, which spans the page width and scales its timeframe to fit the

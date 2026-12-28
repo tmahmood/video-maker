@@ -2175,6 +2175,30 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
   and `git diff --check` pass.
 
+### CR-082 — Properties sidebar shown only on node selection
+
+- **Status:** done on `feature/properties-sidebar`.
+- **Request:** make the properties popup panel a sidebar that is only visible
+  when any node is selected.
+- **Design:**
+  - Dock the properties panel as a right-hand grid sidebar beside the editor
+    content, with a single-column inspector layout and a compact mobile drawer.
+  - Stop defaulting the timeline selection to image 0; show the sidebar only
+    while a timeline node is selected, and clear the selection via Close,
+    Escape, or clicking empty timeline space.
+- **Tasks:**
+  - [x] Convert the popup markup and styles to a docked selection sidebar.
+  - [x] Tie sidebar visibility to selection and remove default selection.
+  - [x] Update timeline selection/deselection events and tests.
+  - [x] Update README.
+  - [x] Run fmt, Clippy, tests, rustdoc and HTML/JS checks; then merge to
+    `main`.
+- **Verification:** 155 unit tests (103 core + 30 render + 22 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
+  rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
+  and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
