@@ -2793,7 +2793,14 @@
       "type": "object",
       "properties": {
         "color": {
-          "description": "Text colour in any CSS colour format. Defaults to `#ffffff`.",
+          "description": "Text colour in any CSS colour format. Defaults to `#ffffff`. For\n`color-transition`, this is the starting colour.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "color_to": {
+          "description": "Second colour for `color-transition`; the text fades smoothly from\n`color` to `color_to` and back. Defaults to `#ff0000`.",
           "type": [
             "string",
             "null"
@@ -2870,7 +2877,7 @@
           "type": "string"
         },
         "type": {
-          "description": "Animation applied while the text stays visible: `none`, `pulse`, `wave`,\n`bounce`, `shake`, `glow` or `rainbow`. Defaults to `none`.",
+          "description": "Animation applied while the text stays visible: `none`, `pulse`, `wave`,\n`bounce`, `shake`, `glow`, `rainbow` or `color-transition`. Defaults to\n`none`.",
           "anyOf": [
             {
               "$ref": "#/$defs/TextAnimationKind"
@@ -2938,6 +2945,11 @@
           "description": "Cycle the text colour smoothly through the rainbow.",
           "type": "string",
           "const": "rainbow"
+        },
+        {
+          "description": "Gradually change the text colour from `color` to `color_to` and back.",
+          "type": "string",
+          "const": "color-transition"
         }
       ]
     },

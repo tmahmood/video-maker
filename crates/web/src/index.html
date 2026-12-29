@@ -234,6 +234,10 @@
                           <span class="text-xs text-base-content/60">Colour</span>
                           <input id="text-animation-color" class="input input-sm w-full" type="text" placeholder="#ffffff">
                         </label>
+                        <label class="field flex min-w-0 flex-col gap-1">
+                          <span class="text-xs text-base-content/60">Second colour</span>
+                          <input id="text-animation-color-to" class="input input-sm w-full" type="text" placeholder="#ff0000">
+                        </label>
                         <div id="text-animation-opacity-field"></div>
                         <label class="field flex min-w-0 flex-col gap-1">
                           <span class="text-xs text-base-content/60">Position</span>
@@ -332,7 +336,7 @@ const FITS = ['contain', 'cover', 'stretch'];
 const DIRECTIONS = ['left', 'right', 'up', 'down'];
 const MOTION_KINDS = ['ken-burns', 'float', 'wave', 'ripple', 'lens', 'shimmer'];
 const MODES = ['pulse', 'in', 'out'];
-const TEXT_ANIMATION_KINDS = ['none', 'pulse', 'wave', 'bounce', 'shake', 'glow', 'rainbow'];
+const TEXT_ANIMATION_KINDS = ['none', 'pulse', 'wave', 'bounce', 'shake', 'glow', 'rainbow', 'color-transition'];
 const WATERMARK_POSITIONS = [
   'top-left', 'top-center', 'top-right',
   'center-left', 'center', 'center-right',
@@ -2605,6 +2609,7 @@ function renderTextAnimation() {
   const textAnimation = config.text_animation || {};
   $('#text-animation-text').value = textAnimation.text ?? '';
   $('#text-animation-color').value = textAnimation.color ?? '';
+  $('#text-animation-color-to').value = textAnimation.color_to ?? '';
   const update = (key, value) => {
     bindNullable(ensureTextAnimation(), key, value);
   };
@@ -4295,6 +4300,9 @@ for (const [id, key] of [
 }
 $('#text-animation-color').addEventListener('input', (event) => {
   bindNullable(ensureTextAnimation(), 'color', event.target.value || null);
+});
+$('#text-animation-color-to').addEventListener('input', (event) => {
+  bindNullable(ensureTextAnimation(), 'color_to', event.target.value || null);
 });
 
 for (const [id, key] of [['out-background', 'background'], ['out-path', 'path']]) {

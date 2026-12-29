@@ -2357,6 +2357,33 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
   and `git diff --check` pass.
 
+### CR-089 — Two-colour text transition animation
+
+- **Status:** done on `feature/text-color-transition`.
+- **Request:** add a text animation where the colour changes gradually from one
+  colour to another.
+- **Design:**
+  - Add `TextAnimationKind::ColorTransition` (`type = "color-transition"`) and a
+    `color_to` config field (default `#ff0000`); `color` is the starting
+    colour and `color_to` the destination.
+  - Interpolate the two RGBA colours smoothly with a cosine ping-pong over the
+    existing `speed`, so the text fades from one colour to the other and back
+    while remaining visible.
+  - Expose the new animation kind and a "Second colour" input in the web Text
+    animation panel, and update schema, README and tests.
+- **Tasks:**
+  - [x] Config field/kind, resolution, validation and schema.
+  - [x] Renderer colour interpolation.
+  - [x] Web UI controls and tests.
+  - [x] Update README and PLAN.
+  - [x] Run fmt, Clippy, tests, rustdoc and HTML/JS checks; then merge to
+    `main`.
+- **Verification:** 166 unit tests (109 core + 30 render + 27 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
+  rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
+  and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

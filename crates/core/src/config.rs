@@ -274,7 +274,8 @@ pub struct TextAnimationConfig {
     /// The text to draw.
     pub text: String,
     /// Animation applied while the text stays visible: `none`, `pulse`, `wave`,
-    /// `bounce`, `shake`, `glow` or `rainbow`. Defaults to `none`.
+    /// `bounce`, `shake`, `glow`, `rainbow` or `color-transition`. Defaults to
+    /// `none`.
     #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<TextAnimationKind>,
     /// Animation speed in cycles per second (`0.05`–`10.0`). Defaults to `0.5`.
@@ -294,9 +295,14 @@ pub struct TextAnimationConfig {
     /// Defaults to `0`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub letter_spacing: Option<f32>,
-    /// Text colour in any CSS colour format. Defaults to `#ffffff`.
+    /// Text colour in any CSS colour format. Defaults to `#ffffff`. For
+    /// `color-transition`, this is the starting colour.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// Second colour for `color-transition`; the text fades smoothly from
+    /// `color` to `color_to` and back. Defaults to `#ff0000`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_to: Option<String>,
     /// Text opacity from `0.0` to `1.0`. Defaults to `1.0`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opacity: Option<f32>,
@@ -335,6 +341,8 @@ pub enum TextAnimationKind {
     Glow,
     /// Cycle the text colour smoothly through the rainbow.
     Rainbow,
+    /// Gradually change the text colour from `color` to `color_to` and back.
+    ColorTransition,
 }
 
 /// How a usrcfg enables the crossfade. Accepts both `true`/`false` and a
@@ -1108,6 +1116,8 @@ pub struct ResolvedTextAnimation {
     pub size: f32,
     pub letter_spacing: f32,
     pub color: Rgba<u8>,
+    /// Second colour used by `color-transition`.
+    pub color_to: Rgba<u8>,
     pub opacity: f32,
     pub position: WatermarkPosition,
     pub margin: f32,
@@ -2113,12 +2123,13 @@ impl UserConfig {
 # Optional animated text drawn above every frame, independent of the images:
 #   [text_animation]
 #   text = \"Animated title\"
-#   type = \"wave\"           # none | pulse | wave | bounce | shake | glow | rainbow
+#   type = \"wave\"           # none | pulse | wave | bounce | shake | glow | rainbow | color-transition
 #   speed = 0.5              # animation cycles per second
 #   strength = 1.0           # effect strength multiplier
 #   size = 48
 #   letter_spacing = 0
 #   color = \"#ffffff\"
+#   color_to = \"#ff0000\"     # second colour for color-transition
 #   opacity = 1.0
 #   position = \"center\"      # top-left | top-center | ... | bottom-right
 #   margin = 24
@@ -2700,6 +2711,9 @@ fn resolve_text_animation(
     let color_value = config.color.as_deref().unwrap_or("#ffffff");
     let color = parse_color(color_value)
         .with_context(|| format!("invalid text_animation colour {color_value:?}"))?;
+    let color_to_value = config.color_to.as_deref().unwrap_or("#ff0000");
+    let color_to = parse_color(color_to_value)
+        .with_context(|| format!("invalid text_animation.color_to colour {color_to_value:?}"))?;
     let opacity = config.opacity.unwrap_or(1.0);
     if !opacity.is_finite() || !(0.0..=1.0).contains(&opacity) {
         bail!("text_animation.opacity must be between 0 and 1");
@@ -2731,6 +2745,7 @@ fn resolve_text_animation(
         size,
         letter_spacing,
         color,
+        color_to,
         opacity,
         position: config.position.unwrap_or(WatermarkPosition::Center),
         margin,
@@ -4634,6 +4649,7 @@ mod tests {
         assert_eq!(text.size, 48.0);
         assert_eq!(text.letter_spacing, 0.0);
         assert_eq!(text.color, Rgba([255, 255, 255, 255]));
+        assert_eq!(text.color_to, Rgba([255, 0, 0, 255]));
         assert_eq!(text.opacity, 1.0);
         assert_eq!(text.position, WatermarkPosition::Center);
         assert_eq!(text.margin, 24.0);
@@ -4654,6 +4670,7 @@ mod tests {
                 size = 64
                 letter_spacing = 2.0
                 color = "#00ff00"
+                color_to = "#0000ff"
                 opacity = 0.75
                 position = "top-left"
                 margin = 12
@@ -4673,6 +4690,7 @@ mod tests {
         assert_eq!(text.size, 64.0);
         assert_eq!(text.letter_spacing, 2.0);
         assert_eq!(text.color, Rgba([0, 255, 0, 255]));
+        assert_eq!(text.color_to, Rgba([0, 0, 255, 255]));
         assert_eq!(text.opacity, 0.75);
         assert_eq!(text.position, WatermarkPosition::TopLeft);
         assert_eq!(text.margin, 12.0);
@@ -4693,6 +4711,7 @@ mod tests {
         assert!(resolve("opacity = 2").is_err());
         assert!(resolve("margin = -1").is_err());
         assert!(resolve("color = \"not a colour\"").is_err());
+        assert!(resolve("color_to = \"not a colour\"").is_err());
         assert!(resolve("font = \"missing.ttf\"").is_err());
         assert!(resolve("letter_spacing = 2000").is_err());
         std::fs::write(dir.path().join("bad.ttf"), b"not a font").unwrap();

@@ -18,6 +18,7 @@ pub struct TextAnimation {
     size: f32,
     letter_spacing: f32,
     color: Rgba<u8>,
+    color_to: Rgba<u8>,
     opacity: f32,
     position: WatermarkPosition,
     margin: f32,
@@ -39,6 +40,7 @@ impl TextAnimation {
             size: config.size,
             letter_spacing: config.letter_spacing,
             color: config.color,
+            color_to: config.color_to,
             opacity: config.opacity,
             position: config.position,
             margin: config.margin,
@@ -55,7 +57,11 @@ impl TextAnimation {
         if self.text.is_empty() || self.opacity <= 0.0 {
             return;
         }
-        if self.kind != TextAnimationKind::Rainbow && self.color.0[3] == 0 {
+        let animated_color = matches!(
+            self.kind,
+            TextAnimationKind::Rainbow | TextAnimationKind::ColorTransition
+        );
+        if !animated_color && self.color.0[3] == 0 {
             return;
         }
 
@@ -140,6 +146,10 @@ impl TextAnimation {
                     (blue * 255.0).round().clamp(0.0, 255.0) as u8,
                     self.color.0[3],
                 ])
+            }
+            TextAnimationKind::ColorTransition => {
+                let cycle = 0.5 - 0.5 * (std::f64::consts::TAU * self.speed * time).cos();
+                lerp_color(self.color, self.color_to, cycle)
             }
             _ => self.color,
         }
@@ -280,6 +290,17 @@ impl TextAnimation {
     }
 }
 
+/// Linearly interpolate two RGBA colours; `progress` is clamped to `0..=1`.
+fn lerp_color(from: Rgba<u8>, to: Rgba<u8>, progress: f64) -> Rgba<u8> {
+    let progress = progress.clamp(0.0, 1.0) as f32;
+    let channel = |index: usize| {
+        (f32::from(from.0[index]) + (f32::from(to.0[index]) - f32::from(from.0[index])) * progress)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    };
+    Rgba([channel(0), channel(1), channel(2), channel(3)])
+}
+
 /// Convert an HSV colour (`hue` in `0..1`, saturation and value in `0..1`) to
 /// linear RGB fractions in `0..1`.
 fn hsv_to_rgb(hue: f64, saturation: f64, value: f64) -> (f64, f64, f64) {
@@ -338,6 +359,7 @@ mod tests {
             size: 32.0,
             letter_spacing: 0.0,
             color: Rgba([255, 255, 255, 255]),
+            color_to: Rgba([255, 0, 0, 255]),
             opacity: 1.0,
             position: WatermarkPosition::Center,
             margin: 24.0,
@@ -379,6 +401,7 @@ mod tests {
             TextAnimationKind::Shake,
             TextAnimationKind::Glow,
             TextAnimationKind::Rainbow,
+            TextAnimationKind::ColorTransition,
         ] {
             let mut first = canvas();
             let mut second = canvas();
@@ -393,6 +416,35 @@ mod tests {
         animation(|config| config.kind = TextAnimationKind::None).draw(&mut first, 0.0);
         animation(|config| config.kind = TextAnimationKind::None).draw(&mut second, 0.31);
         assert_eq!(first, second);
+    }
+
+    #[test]
+    fn color_transition_changes_gradually_between_two_colours() {
+        let mut start = canvas();
+        let mut middle = canvas();
+        let mut end = canvas();
+        let animation = animation(|config| {
+            config.kind = TextAnimationKind::ColorTransition;
+            config.color = Rgba([255, 255, 255, 255]);
+            config.color_to = Rgba([255, 0, 0, 255]);
+            config.speed = 1.0;
+        });
+        animation.draw(&mut start, 0.0);
+        animation.draw(&mut middle, 0.25);
+        animation.draw(&mut end, 0.5);
+        let brightest = |image: &RgbaImage| {
+            image
+                .pixels()
+                .filter(|pixel| pixel.0[0] > 0)
+                .max_by_key(|pixel| pixel.0[0])
+                .map(|pixel| pixel.0)
+        };
+        let start_pixel = brightest(&start).unwrap();
+        let middle_pixel = brightest(&middle).unwrap();
+        let end_pixel = brightest(&end).unwrap();
+        assert_eq!(start_pixel, [255, 255, 255, 255]);
+        assert!(middle_pixel[1] > 0 && middle_pixel[1] < 255);
+        assert_eq!(end_pixel, [255, 0, 0, 255]);
     }
 
     #[test]

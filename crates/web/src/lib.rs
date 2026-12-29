@@ -2450,6 +2450,7 @@ mod tests {
             size: Some(20.0),
             letter_spacing: None,
             color: Some("#ff0000".to_owned()),
+            color_to: None,
             opacity: None,
             position: Some(animation_builder_core::config::WatermarkPosition::Center),
             margin: None,
@@ -3022,6 +3023,8 @@ mod tests {
         assert!(INDEX_HTML.contains("Y position (%)"));
         assert!(INDEX_HTML.contains("valueSuffix: '%'"));
         assert!(INDEX_HTML.contains("function percentPositionControl"));
+        assert!(INDEX_HTML.contains("id=\"text-animation-color-to\""));
+        assert!(INDEX_HTML.contains("'rainbow', 'color-transition'"));
     }
 
     #[test]
