@@ -2411,6 +2411,34 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
   and `git diff --check` pass.
 
+### CR-091 — Seamless text-animation preview loops at configured speed
+
+- **Status:** done on `feature/text-animation-preview-frames`.
+- **Request:** some text animations had frame drops in the web preview; calculate
+  the preview frames so the animation completes a full cycle while respecting
+  the configured speed.
+- **Design:**
+  - Build animated text previews from exactly one animation cycle (`1 / speed`
+    seconds) instead of a fixed clamped duration, sampling at up to
+    `PREVIEW_MAX_FPS` within the `PREVIEW_MAX_INTERVALS` cap.
+  - Start at phase 0 and sample each frame at the previous frame's display time
+    without duplicating the endpoint, so GIF looping never jumps or pauses.
+  - Distribute per-frame delays in GIF centisecond steps (minimum 20 ms) whose
+    total matches the configured cycle duration, and encode each frame with its
+    individual delay. Keep the preview image duration covering the full cycle
+    so late frames are not clamped to the image's duration.
+- **Tasks:**
+  - [x] Cycle-aligned preview frame timing and per-frame GIF delays.
+  - [x] Unit tests for timing and GIF delay round-trip.
+  - [x] Update README and PLAN.
+  - [x] Run fmt, Clippy, tests, rustdoc and HTML/JS checks; then merge to
+    `main`.
+- **Verification:** 169 unit tests (110 core + 30 render + 29 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
+  rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
+  and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

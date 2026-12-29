@@ -1113,8 +1113,10 @@ margin = 24
 
 The Text animation card in the web interface shows a live animated preview
 over the selected image, rendered with the image animations and motion
-disabled so only the text effect is visible. The overlay is also included in
-animation preview frames and the static preview frame.
+disabled so only the text effect is visible. Animated previews loop one full
+animation cycle at the configured `speed`, distributing frame delays so the
+loop completes the cycle at the right duration without a seam. The overlay is
+also included in animation preview frames and the static preview frame.
 
 ### `[effects]` (global)
 

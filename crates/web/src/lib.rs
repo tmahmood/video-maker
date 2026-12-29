@@ -44,6 +44,10 @@ const PREVIEW_MAX_WIDTH: u32 = 400;
 const PREVIEW_MAX_HEIGHT: u32 = 300;
 const PREVIEW_MAX_FPS: f64 = 24.0;
 const PREVIEW_MAX_INTERVALS: usize = 40;
+/// GIF frame delays are stored in centiseconds and browsers clamp delays
+/// below 20 ms, so text-animation previews use 10 ms steps with a 20 ms floor.
+const PREVIEW_GIF_DELAY_STEP_MS: u32 = 10;
+const PREVIEW_GIF_MIN_DELAY_MS: u32 = 20;
 
 /// Options for the built-in web server.
 #[derive(Debug, Clone)]
@@ -1319,16 +1323,85 @@ fn render_text_animation_preview_gif(
     image.motion = None;
     config.images = vec![image.clone()];
 
-    let resolved = engine.resolve(&config, directory.join("usrcfg.toml"))?;
-    let duration = resolved.images[0].duration.clamp(0.5, 2.5);
-    let times = preview_sample_times(0.0, duration);
-    let frames = animation_builder_render::render::render_preview_frames(&resolved, 0, &times)?;
-    let frames: Vec<RgbaImage> = frames
-        .into_iter()
-        .map(|frame| shrink_preview_frame(frame, PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT))
+    let mut resolved = engine.resolve(&config, directory.join("usrcfg.toml"))?;
+    let animated = resolved.text_animation.as_ref().is_some_and(|text| {
+        text.kind != animation_builder_core::config::TextAnimationKind::None
+            || text.secondary_effect
+                == animation_builder_core::config::TextAnimationSecondary::ColorTransition
+    });
+    let frames = if animated {
+        let speed = resolved
+            .text_animation
+            .as_ref()
+            .map(|text| text.speed)
+            .unwrap_or(0.5);
+        let (times, delays) = text_animation_preview_timing(speed);
+        let loop_ms: u32 = delays.iter().sum();
+        // Keep the still image valid for the whole animation cycle so late
+        // preview frames are not clamped back to the image's own duration.
+        resolved.images[0].duration = f64::from(loop_ms) / 1000.0;
+        let rendered =
+            animation_builder_render::render::render_preview_frames(&resolved, 0, &times)?;
+        let rendered: Vec<RgbaImage> = rendered
+            .into_iter()
+            .map(|frame| shrink_preview_frame(frame, PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT))
+            .collect();
+        encode_preview_gif_with_delays(&rendered, &delays)?
+    } else {
+        let duration = resolved.images[0].duration.clamp(0.5, 2.5);
+        let times = preview_sample_times(0.0, duration);
+        let rendered =
+            animation_builder_render::render::render_preview_frames(&resolved, 0, &times)?;
+        let rendered: Vec<RgbaImage> = rendered
+            .into_iter()
+            .map(|frame| shrink_preview_frame(frame, PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT))
+            .collect();
+        let delay_ms = preview_delay_ms(duration, rendered.len());
+        encode_preview_gif(&rendered, delay_ms)?
+    };
+    Ok(frames)
+}
+
+/// Build one seamless loop of a periodic text animation.
+///
+/// The loop covers exactly one animation cycle (`1 / speed` seconds) with no
+/// duplicated endpoint frame. Frame delays are integer milliseconds whose sum
+/// matches the cycle duration as closely as GIF timing allows, so playback
+/// keeps the configured speed while the animation completes a full cycle on
+/// every loop instead of jumping or dropping frames at the seam.
+fn text_animation_preview_timing(speed: f64) -> (Vec<f64>, Vec<u32>) {
+    let speed = if speed.is_finite() && speed > 0.0 {
+        speed
+    } else {
+        0.5
+    };
+    let period_ms = 1000.0 / speed;
+    let desired = (period_ms * PREVIEW_MAX_FPS / 1000.0).round().max(1.0) as usize;
+    let max_by_delay = (period_ms / f64::from(PREVIEW_GIF_MIN_DELAY_MS))
+        .floor()
+        .max(1.0) as usize;
+    let frame_count = desired.min(PREVIEW_MAX_INTERVALS).min(max_by_delay).max(1);
+    // Distribute the cycle across frames in the GIF's centisecond resolution.
+    // The delay sum matches the configured speed's cycle duration as closely as
+    // a GIF can, and sample times advance by each frame's actual display delay.
+    let min_delay_cs = u64::from(PREVIEW_GIF_MIN_DELAY_MS / PREVIEW_GIF_DELAY_STEP_MS);
+    let total_cs = ((period_ms / f64::from(PREVIEW_GIF_DELAY_STEP_MS)).round() as u64)
+        .max(frame_count as u64 * min_delay_cs);
+    let base_cs = total_cs / frame_count as u64;
+    let remainder = total_cs % frame_count as u64;
+    let delays: Vec<u32> = (0..frame_count)
+        .map(|index| {
+            ((base_cs + u64::from((index as u64) < remainder))
+                * u64::from(PREVIEW_GIF_DELAY_STEP_MS)) as u32
+        })
         .collect();
-    let delay_ms = preview_delay_ms(duration, frames.len());
-    encode_preview_gif(&frames, delay_ms)
+    let mut times = Vec::with_capacity(frame_count);
+    let mut elapsed_ms = 0u64;
+    for delay in &delays {
+        times.push(elapsed_ms as f64 / 1000.0);
+        elapsed_ms += u64::from(*delay);
+    }
+    (times, delays)
 }
 
 fn render_watermark_preview_png(
@@ -1536,14 +1609,22 @@ fn shrink_preview_frame(frame: RgbaImage, max_width: u32, max_height: u32) -> Rg
 }
 
 fn encode_preview_gif(frames: &[RgbaImage], delay_ms: u32) -> Result<Vec<u8>> {
+    let delays = vec![delay_ms; frames.len()];
+    encode_preview_gif_with_delays(frames, &delays)
+}
+
+fn encode_preview_gif_with_delays(frames: &[RgbaImage], delays: &[u32]) -> Result<Vec<u8>> {
+    if frames.len() != delays.len() {
+        bail!("preview frame and delay counts differ");
+    }
     let mut bytes = Vec::new();
     {
         let mut encoder = GifEncoder::new_with_speed(&mut bytes, 10);
         encoder
             .set_repeat(Repeat::Infinite)
             .context("failed to configure preview GIF")?;
-        let delay = Delay::from_numer_denom_ms(delay_ms, 1);
-        for frame in frames {
+        for (frame, delay_ms) in frames.iter().zip(delays) {
+            let delay = Delay::from_numer_denom_ms(*delay_ms, 1);
             encoder
                 .encode_frame(Frame::from_parts(frame.clone(), 0, 0, delay))
                 .context("failed to encode preview GIF frame")?;
@@ -2729,6 +2810,66 @@ mod tests {
         let frame = RgbaImage::from_pixel(1600, 900, image::Rgba([1, 2, 3, 255]));
         let shrunk = shrink_preview_frame(frame, PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT);
         assert_eq!(shrunk.dimensions(), (400, 225));
+    }
+
+    #[test]
+    fn text_animation_preview_timing_completes_a_full_cycle_at_configured_speed() {
+        for speed in [0.05, 0.5, 1.0, 2.5, 10.0] {
+            let (times, delays) = text_animation_preview_timing(speed);
+            assert_eq!(times.len(), delays.len());
+            assert!(!times.is_empty() && times.len() <= PREVIEW_MAX_INTERVALS);
+            assert!(delays
+                .iter()
+                .all(|delay| *delay >= PREVIEW_GIF_MIN_DELAY_MS));
+            assert!(delays
+                .iter()
+                .all(|delay| delay % PREVIEW_GIF_DELAY_STEP_MS == 0));
+            let total_ms: f64 = delays.iter().map(|delay| f64::from(*delay)).sum();
+            let period_ms = 1000.0 / speed;
+            assert!(
+                (total_ms - period_ms).abs() <= f64::from(PREVIEW_GIF_DELAY_STEP_MS) / 2.0 + 1e-9,
+                "speed {speed}: {total_ms}ms vs {period_ms}ms"
+            );
+            // Samples cover one full cycle without duplicating the endpoint.
+            assert_eq!(times[0], 0.0);
+            let period = total_ms / 1000.0;
+            assert!(times
+                .iter()
+                .all(|time| *time < period - 1e-9 || times.len() == 1));
+            // Consecutive frames advance by exactly their display delay.
+            for index in 1..times.len() {
+                let delta = times[index] - times[index - 1];
+                assert!((delta - f64::from(delays[index - 1]) / 1000.0).abs() < 1e-9);
+            }
+        }
+    }
+
+    #[test]
+    fn encoded_preview_gif_preserves_per_frame_delays() {
+        use image::codecs::gif::GifDecoder;
+        use image::AnimationDecoder;
+        use std::io::Cursor;
+
+        let colors = [
+            image::Rgba([255, 0, 0, 255]),
+            image::Rgba([0, 255, 0, 255]),
+            image::Rgba([0, 0, 255, 255]),
+        ];
+        let frames: Vec<RgbaImage> = colors
+            .iter()
+            .map(|&color| RgbaImage::from_pixel(4, 4, color))
+            .collect();
+        let delays = [50, 40, 40];
+        let bytes = encode_preview_gif_with_delays(&frames, &delays).unwrap();
+        let decoder = GifDecoder::new(Cursor::new(bytes)).unwrap();
+        let decoded: Vec<u32> = decoder
+            .into_frames()
+            .map(|frame| {
+                let (numer, denom) = frame.unwrap().delay().numer_denom_ms();
+                numer / denom
+            })
+            .collect();
+        assert_eq!(decoded, delays);
     }
 
     #[test]
