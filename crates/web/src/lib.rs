@@ -213,6 +213,10 @@ fn router(state: AppState) -> Router {
             "/api/sessions/{id}/watermark-preview",
             post(preview_watermark_session),
         )
+        .route(
+            "/api/sessions/{id}/text-animation-preview",
+            post(preview_text_animation_session),
+        )
         .route("/api/templates", get(list_templates).post(create_template))
         .route(
             "/api/templates/{id}",
@@ -227,6 +231,10 @@ fn router(state: AppState) -> Router {
         .route(
             "/api/templates/{id}/watermark-preview",
             post(preview_watermark_template),
+        )
+        .route(
+            "/api/templates/{id}/text-animation-preview",
+            post(preview_text_animation_template),
         )
         .layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES))
         .with_state(state)
@@ -1224,6 +1232,105 @@ async fn preview_watermark_template(
     watermark_preview_response(bytes, width, height)
 }
 
+async fn preview_text_animation_session(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Json(payload): Json<WatermarkPreviewRequest>,
+) -> Result<Response, ApiError> {
+    let _session = load_session(&state, &id)?;
+    let directory = state.session_dir(&id)?;
+    let engine = state.engine.clone();
+    let bytes = tokio::task::spawn_blocking(move || {
+        render_text_animation_preview_gif(
+            &engine,
+            payload.config,
+            &directory,
+            None,
+            payload.image_index,
+        )
+    })
+    .await
+    .map_err(|error| ApiError::internal(format!("text animation preview task failed: {error}")))?
+    .map_err(bad_config)?;
+    gif_response(bytes)
+}
+
+async fn preview_text_animation_template(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Json(payload): Json<WatermarkPreviewRequest>,
+) -> Result<Response, ApiError> {
+    let template = load_template(&state, &id)?;
+    let Some(image_file) = template.image_file else {
+        return Err(ApiError::bad(
+            "upload a template image before previewing text animations",
+        ));
+    };
+    let directory = state.template_dir(&id)?;
+    let engine = state.engine.clone();
+    let bytes = tokio::task::spawn_blocking(move || {
+        render_text_animation_preview_gif(
+            &engine,
+            payload.config,
+            &directory,
+            Some(&image_file),
+            payload.image_index,
+        )
+    })
+    .await
+    .map_err(|error| ApiError::internal(format!("text animation preview task failed: {error}")))?
+    .map_err(bad_config)?;
+    gif_response(bytes)
+}
+
+/// Render a short animation loop of the text overlay above one still image.
+/// Image animations and the showcase timeline are disabled so only the text
+/// animation is shown.
+fn render_text_animation_preview_gif(
+    engine: &Engine,
+    mut config: UserConfig,
+    directory: &Path,
+    template_image: Option<&str>,
+    image_index: usize,
+) -> Result<Vec<u8>> {
+    config.showcase = None;
+    config.motion = None;
+    if let Some(image_file) = template_image {
+        if config.images.is_empty() {
+            let relative = PathBuf::from("images").join(image_file);
+            config
+                .images
+                .push(new_image_config(relative, engine.app_config()));
+        }
+        sanitize_template_config(&mut config, directory, Some(image_file))?;
+    } else {
+        sanitize_config(&mut config, directory)?;
+        if config.images.is_empty() {
+            bail!("add an image to preview the text animation");
+        }
+    }
+    let image = config
+        .images
+        .get_mut(image_index)
+        .context("image index is out of range")?;
+    image.entry = Some(disabled_animation());
+    image.exit = Some(disabled_animation());
+    image.sub_animations.clear();
+    image.motion = None;
+    config.images = vec![image.clone()];
+
+    let resolved = engine.resolve(&config, directory.join("usrcfg.toml"))?;
+    let duration = resolved.images[0].duration.clamp(0.5, 2.5);
+    let times = preview_sample_times(0.0, duration);
+    let frames = animation_builder_render::render::render_preview_frames(&resolved, 0, &times)?;
+    let frames: Vec<RgbaImage> = frames
+        .into_iter()
+        .map(|frame| shrink_preview_frame(frame, PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT))
+        .collect();
+    let delay_ms = preview_delay_ms(duration, frames.len());
+    encode_preview_gif(&frames, delay_ms)
+}
+
 fn render_watermark_preview_png(
     engine: &Engine,
     mut config: UserConfig,
@@ -1620,6 +1727,7 @@ fn default_config() -> UserConfig {
         transition: TransitionConfig::default(),
         motion: None,
         watermark: None,
+        text_animation: None,
         showcase: None,
         images: Vec::new(),
     }
@@ -1683,7 +1791,8 @@ fn sanitize_config(config: &mut UserConfig, directory: &Path) -> Result<()> {
         image.path = relative;
     }
 
-    sanitize_watermark(config, directory)
+    sanitize_watermark(config, directory)?;
+    sanitize_text_animation(config, directory)
 }
 
 /// Template transitions all share one image stored in the template directory.
@@ -1705,7 +1814,8 @@ fn sanitize_template_config(
             image.path = PathBuf::new();
         }
     }
-    sanitize_watermark(config, directory)
+    sanitize_watermark(config, directory)?;
+    sanitize_text_animation(config, directory)
 }
 
 fn sanitize_output_path(config: &mut UserConfig) -> Result<()> {
@@ -1753,6 +1863,32 @@ fn sanitize_watermark(config: &mut UserConfig, directory: &Path) -> Result<()> {
                 bail!("watermark font {name} is missing; upload it again");
             }
             watermark.font = Some(relative);
+        }
+    }
+    Ok(())
+}
+
+fn sanitize_text_animation(config: &mut UserConfig, directory: &Path) -> Result<()> {
+    if config
+        .text_animation
+        .as_ref()
+        .is_some_and(|text| text.text.trim().is_empty())
+    {
+        config.text_animation = None;
+    }
+    if let Some(text) = config.text_animation.as_mut() {
+        if let Some(font) = &text.font {
+            let name = font
+                .file_name()
+                .and_then(|name| name.to_str())
+                .filter(|name| !name.is_empty())
+                .ok_or_else(|| anyhow::anyhow!("text animation font has no file name"))?
+                .to_owned();
+            let relative = PathBuf::from("fonts").join(&name);
+            if !directory.join(&relative).is_file() {
+                bail!("text animation font {name} is missing; upload it again");
+            }
+            text.font = Some(relative);
         }
     }
     Ok(())
@@ -2304,6 +2440,139 @@ mod tests {
         }
     }
 
+    fn text_animation_config() -> animation_builder_core::config::TextAnimationConfig {
+        animation_builder_core::config::TextAnimationConfig {
+            text: "MOVE".to_owned(),
+            kind: Some(animation_builder_core::config::TextAnimationKind::Wave),
+            speed: Some(1.0),
+            strength: None,
+            font: None,
+            size: Some(20.0),
+            letter_spacing: None,
+            color: Some("#ff0000".to_owned()),
+            opacity: None,
+            position: Some(animation_builder_core::config::WatermarkPosition::Center),
+            margin: None,
+            x: None,
+            y: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn text_animation_preview_endpoints_render_gifs_for_sessions_and_templates() {
+        let (_directory, state) = test_state();
+        let Json(session) = create_session(
+            State(state.clone()),
+            Json(CreateSession {
+                name: None,
+                template_id: None,
+            }),
+        )
+        .await
+        .unwrap();
+        let no_image = preview_text_animation_session(
+            State(state.clone()),
+            AxumPath(session.id.clone()),
+            Json(WatermarkPreviewRequest {
+                config: session.config.clone(),
+                image_index: 0,
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(no_image.status, StatusCode::BAD_REQUEST);
+
+        let Json(session) = upload_image(
+            State(state.clone()),
+            AxumPath(session.id.clone()),
+            Query(UploadQuery {
+                name: "a.png".to_owned(),
+            }),
+            Bytes::from(png(80, 60)),
+        )
+        .await
+        .unwrap();
+        let mut config = session.config.clone();
+        config.text_animation = Some(text_animation_config());
+        let response = preview_text_animation_session(
+            State(state.clone()),
+            AxumPath(session.id.clone()),
+            Json(WatermarkPreviewRequest {
+                config: config.clone(),
+                image_index: 0,
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "image/gif");
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert!(body.starts_with(b"GIF"));
+
+        let mut empty = config.clone();
+        empty.text_animation.as_mut().unwrap().text = "   ".to_owned();
+        assert!(
+            preview_text_animation_session(
+                State(state.clone()),
+                AxumPath(session.id.clone()),
+                Json(WatermarkPreviewRequest {
+                    config: empty,
+                    image_index: 0,
+                }),
+            )
+            .await
+            .unwrap()
+            .headers()[header::CONTENT_TYPE]
+                == "image/gif"
+        );
+
+        let Json(template) = create_template(
+            State(state.clone()),
+            Json(CreateTemplate {
+                name: Some("Animated".to_owned()),
+            }),
+        )
+        .await
+        .unwrap();
+        let missing = preview_text_animation_template(
+            State(state.clone()),
+            AxumPath(template.id.clone()),
+            Json(WatermarkPreviewRequest {
+                config: template.config.clone(),
+                image_index: 0,
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(missing.status, StatusCode::BAD_REQUEST);
+
+        let Json(template) = upload_template_image(
+            State(state.clone()),
+            AxumPath(template.id.clone()),
+            Query(UploadQuery {
+                name: "template.png".to_owned(),
+            }),
+            Bytes::from(png(80, 60)),
+        )
+        .await
+        .unwrap();
+        let mut template_config = template.config;
+        template_config.text_animation = Some(text_animation_config());
+        let response = preview_text_animation_template(
+            State(state.clone()),
+            AxumPath(template.id),
+            Json(WatermarkPreviewRequest {
+                config: template_config,
+                image_index: 0,
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "image/gif");
+    }
+
     #[tokio::test]
     async fn watermark_preview_endpoints_render_static_png_for_sessions_and_templates() {
         let (_directory, state) = test_state();
@@ -2732,6 +3001,23 @@ mod tests {
         assert!(INDEX_HTML.contains("watermarkPositionControls.y?.setValue(position.y)"));
         assert!(INDEX_HTML.contains("scheduleWatermarkPreviewRefresh(0)"));
         assert!(INDEX_HTML.contains("Click the image to place the watermark at that X/Y position."));
+    }
+
+    #[test]
+    fn web_ui_configures_text_animations_with_animated_preview() {
+        assert!(INDEX_HTML.contains("id=\"settings-tab-text-animation\""));
+        assert!(INDEX_HTML.contains("id=\"settings-panel-text-animation\""));
+        assert!(INDEX_HTML.contains("id=\"text-animation-preview\""));
+        assert!(INDEX_HTML.contains("id=\"text-animation-preview-image\""));
+        assert!(INDEX_HTML.contains("id=\"text-animation-text\""));
+        assert!(INDEX_HTML.contains("id=\"text-animation-type\""));
+        assert!(INDEX_HTML.contains("/text-animation-preview"));
+        assert!(INDEX_HTML.contains("function refreshTextAnimationPreview"));
+        assert!(INDEX_HTML.contains("function renderTextAnimation"));
+        assert!(INDEX_HTML.contains("function ensureTextAnimation"));
+        assert!(INDEX_HTML.contains("TEXT_ANIMATION_KINDS"));
+        assert!(INDEX_HTML.contains("'pulse', 'wave', 'bounce', 'shake', 'glow', 'rainbow'"));
+        assert!(INDEX_HTML.contains("scheduleTextAnimationPreviewRefresh(0)"));
     }
 
     #[test]

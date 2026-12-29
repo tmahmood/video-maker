@@ -72,6 +72,7 @@
                 <button type="button" class="global-settings-subtab tab justify-start text-left" role="tab" id="settings-tab-transition" data-settings-subtab="transition" aria-controls="settings-panel-transition" aria-selected="false" tabindex="-1">Transition</button>
                 <button type="button" class="global-settings-subtab tab justify-start text-left" role="tab" id="settings-tab-showcase" data-settings-subtab="showcase" aria-controls="settings-panel-showcase" aria-selected="false" tabindex="-1">Grid showcase</button>
                 <button type="button" class="global-settings-subtab tab justify-start text-left" role="tab" id="settings-tab-watermark" data-settings-subtab="watermark" aria-controls="settings-panel-watermark" aria-selected="false" tabindex="-1">Watermark</button>
+                <button type="button" class="global-settings-subtab tab justify-start text-left" role="tab" id="settings-tab-text-animation" data-settings-subtab="text-animation" aria-controls="settings-panel-text-animation" aria-selected="false" tabindex="-1">Text animation</button>
                 <button type="button" class="global-settings-subtab tab justify-start text-left" role="tab" id="settings-tab-motion" data-settings-subtab="motion" aria-controls="settings-panel-motion" aria-selected="false" tabindex="-1">Global motion</button>
                 <button type="button" class="global-settings-subtab tab justify-start text-left" role="tab" id="settings-tab-effects" data-settings-subtab="effects" aria-controls="settings-panel-effects" aria-selected="false" tabindex="-1">Global effects</button>
                 <button type="button" class="global-settings-subtab tab justify-start text-left" role="tab" id="settings-tab-template" data-settings-subtab="template" aria-controls="template-image-card" aria-selected="false" tabindex="-1" hidden>Template image</button>
@@ -204,6 +205,51 @@
                     </div>
                   </div>
                 </div>
+                <div class="card global-settings-subpanel card-border mb-0 border-base-300 bg-base-100" role="tabpanel" id="settings-panel-text-animation" aria-labelledby="settings-tab-text-animation" hidden>
+                  <div class="card-body p-2.5">
+                    <h2 class="card-title text-base">Text animation</h2>
+                    <p class="muted m-0 mb-3 text-xs text-base-content/60">Animated text drawn above every image. The text stays visible while the selected effect runs on its own timeline, independent of the image animations.</p>
+                    <div class="watermark-panel grid grid-cols-2 items-start gap-3 max-[1100px]:grid-cols-1">
+                      <div id="text-animation-preview" class="watermark-preview m-0">
+                        <div id="text-animation-preview-stage" class="watermark-preview-stage relative overflow-hidden rounded-box border border-base-300 bg-neutral leading-none" hidden>
+                          <img id="text-animation-preview-image" class="block h-auto w-full select-none" alt="Text animation preview." draggable="false">
+                        </div>
+                        <p id="text-animation-preview-empty" class="muted watermark-preview-empty m-0 text-sm text-base-content/60">Add an image to preview the text animation.</p>
+                        <span id="text-animation-preview-status" class="status watermark-preview-status block min-h-0 text-xs text-base-content/60"></span>
+                      </div>
+                      <div class="grid grid-cols-2 gap-2 max-[560px]:grid-cols-1">
+                        <label class="field flex min-w-0 flex-col gap-1">
+                          <span class="text-xs text-base-content/60">Text</span>
+                          <input id="text-animation-text" class="input input-sm w-full" type="text" placeholder="No animated text" autocomplete="off">
+                        </label>
+                        <label class="field flex min-w-0 flex-col gap-1">
+                          <span class="text-xs text-base-content/60">Animation</span>
+                          <select id="text-animation-type" class="select select-sm w-full"></select>
+                        </label>
+                        <div id="text-animation-speed-field"></div>
+                        <div id="text-animation-strength-field"></div>
+                        <div id="text-animation-size-field"></div>
+                        <div id="text-animation-letter-spacing-field"></div>
+                        <label class="field flex min-w-0 flex-col gap-1">
+                          <span class="text-xs text-base-content/60">Colour</span>
+                          <input id="text-animation-color" class="input input-sm w-full" type="text" placeholder="#ffffff">
+                        </label>
+                        <div id="text-animation-opacity-field"></div>
+                        <label class="field flex min-w-0 flex-col gap-1">
+                          <span class="text-xs text-base-content/60">Position</span>
+                          <select id="text-animation-position" class="select select-sm w-full"></select>
+                        </label>
+                        <div id="text-animation-margin-field"></div>
+                        <div id="text-animation-x-field"></div>
+                        <div id="text-animation-y-field"></div>
+                        <label class="field flex min-w-0 flex-col gap-1">
+                          <span class="text-xs text-base-content/60">Font</span>
+                          <select id="text-animation-font" class="select select-sm w-full"></select>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                </div>
                 <div class="card global-settings-subpanel card-border mb-0 border-base-300 bg-base-100" role="tabpanel" id="settings-panel-motion" aria-labelledby="settings-tab-motion" hidden>
                   <div class="card-body p-2.5">
                     <h2 class="card-title text-base">Global motion</h2>
@@ -286,6 +332,7 @@ const FITS = ['contain', 'cover', 'stretch'];
 const DIRECTIONS = ['left', 'right', 'up', 'down'];
 const MOTION_KINDS = ['ken-burns', 'float', 'wave', 'ripple', 'lens', 'shimmer'];
 const MODES = ['pulse', 'in', 'out'];
+const TEXT_ANIMATION_KINDS = ['none', 'pulse', 'wave', 'bounce', 'shake', 'glow', 'rainbow'];
 const WATERMARK_POSITIONS = [
   'top-left', 'top-center', 'top-right',
   'center-left', 'center', 'center-right',
@@ -310,6 +357,13 @@ const watermarkPreviewState = {
   canvasHeight: 0
 };
 const watermarkPositionControls = { x: null, y: null };
+const textAnimationPreviewState = {
+  objectUrl: null,
+  renderedKey: null,
+  pendingKey: null,
+  requestId: 0,
+  refreshTimer: null
+};
 let activeEditorTab = 'timeline';
 let activeGlobalSettingsTab = 'session';
 const propertyGroupState = { key: null, index: 0 };
@@ -327,6 +381,7 @@ function scheduleAnimationPreviewRefresh() {
       preview.scheduleRefresh();
     }
     scheduleWatermarkPreviewRefresh(0);
+    scheduleTextAnimationPreviewRefresh(0);
   }, 250);
 }
 
@@ -371,6 +426,12 @@ function ensureWatermark() {
   config.watermark ||= { text: '' };
   if (typeof config.watermark.text !== 'string') config.watermark.text = '';
   return config.watermark;
+}
+
+function ensureTextAnimation() {
+  config.text_animation ||= { text: '' };
+  if (typeof config.text_animation.text !== 'string') config.text_animation.text = '';
+  return config.text_animation;
 }
 
 function sliderStepDecimals(step) {
@@ -1934,6 +1995,7 @@ function renderEditor() {
   renderTransition();
   renderShowcase();
   renderWatermark();
+  renderTextAnimation();
   renderGlobalEffects();
   renderGlobalMotion();
   renderImages();
@@ -2201,6 +2263,7 @@ function resetWatermarkPreview() {
   if (hint) hint.hidden = true;
   const status = $('#watermark-preview-status');
   if (status) setStatus(status, '');
+  resetTextAnimationPreview();
 }
 
 function scheduleWatermarkPreviewRefresh(delay = 250) {
@@ -2372,6 +2435,186 @@ function renderWatermark() {
     item.value = option.value;
     item.textContent = option.label;
     if ((watermark.font ?? '') === option.value) item.selected = true;
+    font.append(item);
+  }
+}
+
+function textAnimationPreviewSource() {
+  if (!config) return null;
+  const images = config.images || [];
+  if (isTemplateEditor()) {
+    if (!template?.image_url) return null;
+    return {
+      endpoint: `/api/templates/${encodeURIComponent(template.id)}/text-animation-preview`,
+      imageIndex: images.length ? selectedImageIndex() : 0
+    };
+  }
+  if (!session || !images.length) return null;
+  const imageIndex = selectedImageIndex();
+  const fileName = String(images[imageIndex]?.path || '').split('/').pop();
+  if (!fileName) return null;
+  return {
+    endpoint: `/api/sessions/${encodeURIComponent(session.id)}/text-animation-preview`,
+    imageIndex
+  };
+}
+
+function resetTextAnimationPreview() {
+  const state = textAnimationPreviewState;
+  clearTimeout(state.refreshTimer);
+  state.refreshTimer = null;
+  state.requestId++;
+  state.pendingKey = null;
+  state.renderedKey = null;
+  if (state.objectUrl) {
+    URL.revokeObjectURL(state.objectUrl);
+    state.objectUrl = null;
+  }
+  const image = $('#text-animation-preview-image');
+  if (image) image.removeAttribute('src');
+  const stage = $('#text-animation-preview-stage');
+  if (stage) stage.hidden = true;
+  const status = $('#text-animation-preview-status');
+  if (status) setStatus(status, '');
+}
+
+function scheduleTextAnimationPreviewRefresh(delay = 250) {
+  clearTimeout(textAnimationPreviewState.refreshTimer);
+  textAnimationPreviewState.refreshTimer = setTimeout(() => {
+    textAnimationPreviewState.refreshTimer = null;
+    refreshTextAnimationPreview();
+  }, delay);
+}
+
+async function refreshTextAnimationPreview() {
+  const state = textAnimationPreviewState;
+  const stage = $('#text-animation-preview-stage');
+  const image = $('#text-animation-preview-image');
+  const empty = $('#text-animation-preview-empty');
+  const status = $('#text-animation-preview-status');
+  if (!stage || !image || !empty || !status) return;
+  const source = textAnimationPreviewSource();
+  if (!source) {
+    resetTextAnimationPreview();
+    empty.textContent = isTemplateEditor()
+      ? 'Add a template image to preview the text animation.'
+      : 'Add an image to preview the text animation.';
+    empty.hidden = false;
+    return;
+  }
+  const payload = { config: structuredClone(config), image_index: source.imageIndex };
+  const key = `${source.endpoint}\n${JSON.stringify(payload)}`;
+  if (state.objectUrl && key === state.renderedKey) {
+    stage.hidden = false;
+    empty.hidden = true;
+    setStatus(status, '');
+    return;
+  }
+  if (state.pendingKey === key) return;
+
+  const request = ++state.requestId;
+  state.pendingKey = key;
+  empty.hidden = true;
+  setStatus(status, state.objectUrl ? 'Updating preview…' : 'Rendering preview…');
+  try {
+    const response = await fetch(source.endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!response.ok) {
+      let message = `${response.status} ${response.statusText}`;
+      try {
+        const data = await response.json();
+        if (data.error) message = data.error;
+      } catch (_) { /* not JSON */ }
+      throw new Error(message);
+    }
+    const blob = await response.blob();
+    if (request !== state.requestId || !$('#editor') || $('#editor').hidden) return;
+    if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+    state.objectUrl = URL.createObjectURL(blob);
+    state.renderedKey = key;
+    state.pendingKey = null;
+    image.src = state.objectUrl;
+    stage.hidden = false;
+    empty.hidden = true;
+    setStatus(status, '');
+  } catch (error) {
+    if (request !== state.requestId) return;
+    state.pendingKey = null;
+    stage.hidden = !state.objectUrl;
+    empty.hidden = true;
+    setStatus(status, error.message, 'error');
+  }
+}
+
+function renderTextAnimation() {
+  const textAnimation = config.text_animation || {};
+  $('#text-animation-text').value = textAnimation.text ?? '';
+  $('#text-animation-color').value = textAnimation.color ?? '';
+  const update = (key, value) => {
+    bindNullable(ensureTextAnimation(), key, value);
+  };
+  mountSliderField('text-animation-speed-field', 'Speed (cycles/s)', textAnimation.speed ?? null, (value) => update('speed', value), {
+    min: 0.05, max: 10, step: 0.05, placeholder: '0.5', defaultValue: 0.5, id: 'text-animation-speed'
+  });
+  mountSliderField('text-animation-strength-field', 'Strength', textAnimation.strength ?? null, (value) => update('strength', value), {
+    min: 0, max: 3, step: 0.05, placeholder: '1', defaultValue: 1, id: 'text-animation-strength'
+  });
+  mountSliderField('text-animation-size-field', 'Size (px)', textAnimation.size ?? null, (value) => update('size', value), {
+    min: 1, max: 1000, step: 1, placeholder: '48', defaultValue: 48, id: 'text-animation-size'
+  });
+  mountSliderField('text-animation-letter-spacing-field', 'Letter spacing', textAnimation.letter_spacing ?? null, (value) => update('letter_spacing', value), {
+    min: -1000, max: 1000, step: 0.5, placeholder: '0', defaultValue: 0, id: 'text-animation-letter-spacing'
+  });
+  mountSliderField('text-animation-opacity-field', 'Opacity', textAnimation.opacity ?? null, (value) => update('opacity', value), {
+    min: 0, max: 1, step: 0.05, placeholder: '1', defaultValue: 1, id: 'text-animation-opacity'
+  });
+  mountSliderField('text-animation-margin-field', 'Margin (px)', textAnimation.margin ?? null, (value) => update('margin', value), {
+    min: 0, max: 10000, step: 1, placeholder: '24', defaultValue: 24, id: 'text-animation-margin'
+  });
+  mountSliderField('text-animation-x-field', 'X coordinate (px)', textAnimation.x ?? null, (value) => update('x', value), {
+    min: 0, max: 10000, step: 1, placeholder: 'Auto', id: 'text-animation-x'
+  });
+  mountSliderField('text-animation-y-field', 'Y coordinate (px)', textAnimation.y ?? null, (value) => update('y', value), {
+    min: 0, max: 10000, step: 1, placeholder: 'Auto', id: 'text-animation-y'
+  });
+
+  const type = $('#text-animation-type');
+  type.replaceChildren();
+  for (const option of [{ value: '', label: 'Default (none)' }, ...TEXT_ANIMATION_KINDS]) {
+    const item = document.createElement('option');
+    item.value = typeof option === 'string' ? option : option.value;
+    item.textContent = typeof option === 'string' ? pretty(option) : option.label;
+    if ((textAnimation.type ?? '') === item.value) item.selected = true;
+    type.append(item);
+  }
+
+  const position = $('#text-animation-position');
+  position.replaceChildren();
+  for (const option of [{ value: '', label: 'Default (center)' }, ...WATERMARK_POSITIONS]) {
+    const item = document.createElement('option');
+    item.value = typeof option === 'string' ? option : option.value;
+    item.textContent = typeof option === 'string' ? pretty(option) : option.label;
+    if ((textAnimation.position ?? '') === item.value) item.selected = true;
+    position.append(item);
+  }
+
+  const font = $('#text-animation-font');
+  font.replaceChildren();
+  const fonts = [
+    { value: '', label: 'Default (DejaVu Sans)' },
+    ...((isTemplateEditor() ? template.fonts : session.fonts) || []).map((path) => ({ value: path, label: path.split('/').pop() }))
+  ];
+  if (textAnimation.font && !fonts.some((option) => option.value === textAnimation.font)) {
+    fonts.push({ value: textAnimation.font, label: textAnimation.font });
+  }
+  for (const option of fonts) {
+    const item = document.createElement('option');
+    item.value = option.value;
+    item.textContent = option.label;
+    if ((textAnimation.font ?? '') === option.value) item.selected = true;
     font.append(item);
   }
 }
@@ -3631,6 +3874,7 @@ function renderImages() {
       text: editingTemplate ? 'No transitions yet. Add one to build the template.' : 'No images yet. Add a few to build the sequence.'
     }));
     scheduleWatermarkPreviewRefresh(0);
+    scheduleTextAnimationPreviewRefresh(0);
     return;
   }
   const selection = normalizeTimelineSelection(images);
@@ -3648,6 +3892,7 @@ function renderImages() {
     next?.focus();
   }
   scheduleWatermarkPreviewRefresh(0);
+  scheduleTextAnimationPreviewRefresh(0);
   requestAnimationFrame(() => { scroller.scrollLeft = previousScrollLeft; });
 }
 
@@ -3778,6 +4023,7 @@ async function uploadFont(file) {
     }
     ensureWatermark().font = result.path;
     renderWatermark();
+    renderTextAnimation();
     scheduleAnimationPreviewRefresh();
     setStatus($('#status'), `Font ${file.name} uploaded. Save to keep it.`, 'ok');
   } catch (error) {
@@ -3981,6 +4227,22 @@ for (const [id, key] of [
 }
 $('#watermark-color').addEventListener('input', (event) => {
   bindNullable(ensureWatermark(), 'color', event.target.value || null);
+});
+
+$('#text-animation-text').addEventListener('input', (event) => {
+  ensureTextAnimation().text = event.target.value;
+});
+for (const [id, key] of [
+  ['text-animation-type', 'type'],
+  ['text-animation-position', 'position'],
+  ['text-animation-font', 'font']
+]) {
+  $(`#${id}`).addEventListener('change', (event) => {
+    bindNullable(ensureTextAnimation(), key, event.target.value || null);
+  });
+}
+$('#text-animation-color').addEventListener('input', (event) => {
+  bindNullable(ensureTextAnimation(), 'color', event.target.value || null);
 });
 
 for (const [id, key] of [['out-background', 'background'], ['out-path', 'path']]) {

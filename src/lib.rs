@@ -40,7 +40,7 @@
 //! See the crate README for a complete example of both files.
 
 pub use animation_builder_core::{
-    animation, app_config, config, effects, logging, motion, node_graph, watermark,
+    animation, app_config, config, effects, logging, motion, node_graph, text_animation, watermark,
 };
 pub use animation_builder_render::{ffmpeg, render, Engine};
 pub use animation_builder_web as web;
@@ -54,9 +54,10 @@ pub use animation_builder_core::config::{
     AnimationConfig, AnimationKind, CarouselConfig, CrossfadeConfig, Direction, Easing,
     EffectsConfig, Fit, ImageConfig, InitOptions, InitReport, MotionConfig, MotionKind,
     OutputConfig, ResolvedAnimation, ResolvedConfig, ResolvedMotion, ResolvedShowcase,
-    ResolvedSubAnimation, ResolvedTransition, ResolvedWatermark, RippleCount, ShowcaseConfig,
-    ShowcaseFrameCounts, SubAnimationConfig, SubAnimationMode, TransitionConfig, UserConfig,
-    WatermarkConfig, WatermarkPosition,
+    ResolvedSubAnimation, ResolvedTextAnimation, ResolvedTransition, ResolvedWatermark,
+    RippleCount, ShowcaseConfig, ShowcaseFrameCounts, SubAnimationConfig, SubAnimationMode,
+    TextAnimationConfig, TextAnimationKind, TransitionConfig, UserConfig, WatermarkConfig,
+    WatermarkPosition,
 };
 pub use animation_builder_core::node_graph::{
     builtin_preset, GraphNodeConfig, GraphNodeKind, MathOp, NodeGraphConfig,

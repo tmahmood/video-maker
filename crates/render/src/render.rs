@@ -18,6 +18,7 @@ use animation_builder_core::config::{
     easing_function, Direction, Fit, ResolvedConfig, ResolvedEffects, ResolvedImage,
     ResolvedMotion, ResolvedOutput, ResolvedShowcase, ShowcaseFrameCounts,
 };
+use animation_builder_core::text_animation::TextAnimation;
 use animation_builder_core::watermark::Watermark;
 use animation_builder_core::{effects, motion};
 
@@ -88,6 +89,11 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
 
     let mut encoder = VideoEncoder::start(&config.output, &app.ffmpeg)?;
     let watermark = config.watermark.as_ref().map(Watermark::load).transpose()?;
+    let text_animation = config
+        .text_animation
+        .as_ref()
+        .map(TextAnimation::load)
+        .transpose()?;
     let mut canvas = RgbaImage::from_pixel(
         config.output.width,
         config.output.height,
@@ -195,6 +201,9 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
 
         if let Some(watermark) = &watermark {
             watermark.draw(&mut canvas);
+        }
+        if let Some(text_animation) = &text_animation {
+            text_animation.draw(&mut canvas, frame_index as f64 / config.output.fps as f64);
         }
 
         encoder
@@ -375,6 +384,11 @@ fn render_showcase(
     let total_frames = counts.total;
     let mut encoder = VideoEncoder::start(&config.output, &app.ffmpeg)?;
     let watermark = config.watermark.as_ref().map(Watermark::load).transpose()?;
+    let text_animation = config
+        .text_animation
+        .as_ref()
+        .map(TextAnimation::load)
+        .transpose()?;
 
     let grid = ShowcaseGrid::new(
         config.output.width,
@@ -518,6 +532,9 @@ fn render_showcase(
 
         if let Some(watermark) = &watermark {
             watermark.draw(&mut canvas);
+        }
+        if let Some(text_animation) = &text_animation {
+            text_animation.draw(&mut canvas, frame_index as f64 / config.output.fps as f64);
         }
 
         encoder
@@ -2621,7 +2638,19 @@ pub fn render_preview_frame(
 ) -> Result<RgbaImage> {
     let mut cache = Vec::new();
     let watermark = config.watermark.as_ref().map(Watermark::load).transpose()?;
-    render_preview_frame_cached(config, image_index, t, &mut cache, watermark.as_ref())
+    let text_animation = config
+        .text_animation
+        .as_ref()
+        .map(TextAnimation::load)
+        .transpose()?;
+    render_preview_frame_cached(
+        config,
+        image_index,
+        t,
+        &mut cache,
+        watermark.as_ref(),
+        text_animation.as_ref(),
+    )
 }
 
 /// Render a static frame of one image with its configured fit, effects,
@@ -2638,6 +2667,11 @@ pub fn render_static_preview_frame(
         .get(image_index)
         .with_context(|| format!("image index {image_index} is out of range"))?;
     let watermark = config.watermark.as_ref().map(Watermark::load).transpose()?;
+    let text_animation = config
+        .text_animation
+        .as_ref()
+        .map(TextAnimation::load)
+        .transpose()?;
     let prepared = prepare_image(image, &config.output, &config.global_effects)?;
     let mut canvas = RgbaImage::from_pixel(
         config.output.width,
@@ -2655,6 +2689,9 @@ pub fn render_static_preview_frame(
     if let Some(watermark) = watermark {
         watermark.draw(&mut canvas);
     }
+    if let Some(text_animation) = text_animation {
+        text_animation.draw(&mut canvas, 0.0);
+    }
     Ok(canvas)
 }
 
@@ -2666,6 +2703,11 @@ pub fn render_preview_frames(
     times: &[f64],
 ) -> Result<Vec<RgbaImage>> {
     let watermark = config.watermark.as_ref().map(Watermark::load).transpose()?;
+    let text_animation = config
+        .text_animation
+        .as_ref()
+        .map(TextAnimation::load)
+        .transpose()?;
     let mut cache = Vec::new();
     let mut frames = Vec::with_capacity(times.len());
     for &t in times {
@@ -2675,6 +2717,7 @@ pub fn render_preview_frames(
             t,
             &mut cache,
             watermark.as_ref(),
+            text_animation.as_ref(),
         )?);
     }
     Ok(frames)
@@ -2686,6 +2729,7 @@ fn render_preview_frame_cached(
     t: f64,
     cache: &mut Vec<(usize, PreparedImage)>,
     watermark: Option<&Watermark>,
+    text_animation: Option<&TextAnimation>,
 ) -> Result<RgbaImage> {
     let image = config
         .images
@@ -2712,6 +2756,9 @@ fn render_preview_frame_cached(
     );
     if let Some(watermark) = watermark {
         watermark.draw(&mut canvas);
+    }
+    if let Some(text_animation) = text_animation {
+        text_animation.draw(&mut canvas, t);
     }
     Ok(canvas)
 }

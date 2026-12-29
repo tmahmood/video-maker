@@ -2297,6 +2297,41 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
   and `git diff --check` pass; server routes checked with curl.
 
+### CR-087 — Animated text overlay independent of the image timeline
+
+- **Status:** done on `feature/text-animation`.
+- **Request:** add a text-based animation section where an effect is applied
+  to text while it stays visible; let the user select an animation; render the
+  text above the image and run its animations independently of the image
+  timeline.
+- **Design:**
+  - Add top-level `[text_animation]` (`TextAnimationConfig` /
+    `ResolvedTextAnimation`) with `text`, `type` (`TextAnimationKind`: `none`,
+    `pulse`, `wave`, `bounce`, `shake`, `glow`, `rainbow`), `speed`,
+    `strength`, shared text styling (`font`, `size`, `letter_spacing`,
+    `color`, `opacity`, `position`, `margin`, `x`, `y`) and validation.
+  - Add `text_animation::TextAnimation` to draw the text glyph-by-glyph over
+    composed frames at global video time, after image compositing and the
+    optional watermark; include it in normal render, grid showcase, static
+    preview and preview frames so it is independent of image animations.
+  - Add session/template `/text-animation-preview` GIF endpoints that render
+    the text animation over a still image with image animations disabled, plus
+    sanitization of uploaded font paths and empty text.
+  - Add a Text animation subtab under Global settings with controls for all
+    text options and a live animated preview.
+- **Tasks:**
+  - [x] Config model, resolution, validation and schema update.
+  - [x] Animated text renderer and render/preview integration.
+  - [x] Web preview endpoints, sanitization and Text animation UI.
+  - [x] Tests, README and final verification.
+  - [x] Run fmt, Clippy, tests, rustdoc and HTML/JS checks; then merge to
+    `main`.
+- **Verification:** 165 unit tests (108 core + 30 render + 27 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
+  rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
+  and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

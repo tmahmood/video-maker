@@ -102,6 +102,9 @@ pub struct UserConfig {
     /// Optional text watermark drawn on every frame.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watermark: Option<WatermarkConfig>,
+    /// Optional animated text drawn above every frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_animation: Option<TextAnimationConfig>,
     /// Optional global grid showcase effect. When present and enabled, it
     /// replaces the normal image timeline with a grid overview followed by a
     /// slow zoom-and-stay sequence on a black background.
@@ -259,6 +262,79 @@ pub enum WatermarkPosition {
     BottomCenter,
     #[default]
     BottomRight,
+}
+
+/// Animated text drawn over every video frame, independent of the images.
+///
+/// The text stays visible for the whole video while the selected effect is
+/// applied continuously. It is drawn after the images and after the optional
+/// `[watermark]`, so it always appears above the image.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct TextAnimationConfig {
+    /// The text to draw.
+    pub text: String,
+    /// Animation applied while the text stays visible: `none`, `pulse`, `wave`,
+    /// `bounce`, `shake`, `glow` or `rainbow`. Defaults to `none`.
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<TextAnimationKind>,
+    /// Animation speed in cycles per second (`0.05`–`10.0`). Defaults to `0.5`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed: Option<f64>,
+    /// Overall effect strength multiplier (`0.0`–`3.0`). Defaults to `1.0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strength: Option<f32>,
+    /// Font file (`.ttf` or `.otf`). Relative paths are resolved against the
+    /// usrcfg directory. Omit to use the embedded DejaVu Sans font.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font: Option<PathBuf>,
+    /// Font size in pixels. Defaults to `48`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<f32>,
+    /// Extra space between letters in pixels. Negative values tighten the text.
+    /// Defaults to `0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letter_spacing: Option<f32>,
+    /// Text colour in any CSS colour format. Defaults to `#ffffff`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// Text opacity from `0.0` to `1.0`. Defaults to `1.0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<f32>,
+    /// Where the text sits on the canvas. Defaults to `center`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<WatermarkPosition>,
+    /// Distance from the canvas edges in pixels. Defaults to `24`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub margin: Option<f32>,
+    /// Absolute horizontal position of the text's left edge in pixels from
+    /// the canvas's left edge. Overrides the horizontal anchor and margin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<f32>,
+    /// Absolute vertical position of the text's top edge in pixels from the
+    /// canvas's top edge. Overrides the vertical anchor and margin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<f32>,
+}
+
+/// Continuous text animation applied while the text remains visible.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum TextAnimationKind {
+    /// Draw the text without an extra animation.
+    #[default]
+    None,
+    /// Gently scale the whole text up and down.
+    Pulse,
+    /// Move letters up and down in a travelling wave.
+    Wave,
+    /// Make letters bounce one after another.
+    Bounce,
+    /// Jitter the letters rapidly.
+    Shake,
+    /// Draw a pulsing halo around the text.
+    Glow,
+    /// Cycle the text colour smoothly through the rainbow.
+    Rainbow,
 }
 
 /// How a usrcfg enables the crossfade. Accepts both `true`/`false` and a
@@ -1021,6 +1097,27 @@ pub struct ResolvedWatermark {
     pub y: Option<f32>,
 }
 
+/// Fully resolved animated text overlay.
+#[derive(Debug, Clone)]
+pub struct ResolvedTextAnimation {
+    pub text: String,
+    /// Parsed font bytes (the embedded default or a configured file).
+    pub font: std::sync::Arc<Vec<u8>>,
+    /// Font source used in error messages.
+    pub font_name: String,
+    pub size: f32,
+    pub letter_spacing: f32,
+    pub color: Rgba<u8>,
+    pub opacity: f32,
+    pub position: WatermarkPosition,
+    pub margin: f32,
+    pub x: Option<f32>,
+    pub y: Option<f32>,
+    pub kind: TextAnimationKind,
+    pub speed: f64,
+    pub strength: f32,
+}
+
 /// Fully resolved animation settings.
 #[derive(Debug, Clone)]
 pub struct ResolvedAnimation {
@@ -1250,6 +1347,8 @@ pub struct ResolvedConfig {
     pub global_motion: ResolvedMotion,
     /// Optional text watermark drawn on every frame.
     pub watermark: Option<ResolvedWatermark>,
+    /// Optional animated text drawn above every frame.
+    pub text_animation: Option<ResolvedTextAnimation>,
     /// Optional global grid showcase effect. When set it replaces the normal
     /// image timeline.
     pub showcase: Option<ResolvedShowcase>,
@@ -1678,6 +1777,7 @@ impl UserConfig {
         }
 
         let watermark = resolve_watermark(self.watermark.as_ref(), &base_dir)?;
+        let text_animation = resolve_text_animation(self.text_animation.as_ref(), &base_dir)?;
 
         Ok(ResolvedConfig {
             usrcfg_path,
@@ -1702,6 +1802,7 @@ impl UserConfig {
             global_effects,
             global_motion,
             watermark,
+            text_animation,
             showcase,
             images,
         })
@@ -1821,6 +1922,7 @@ impl UserConfig {
             transition: TransitionConfig::default(),
             motion: None,
             watermark: None,
+            text_animation: None,
             showcase: None,
             images,
         };
@@ -2007,6 +2109,20 @@ impl UserConfig {
 #   margin = 24
 #   x = 100                  # optional absolute X coordinate (overrides anchor/margin)
 #   y = 40                   # optional absolute Y coordinate (overrides anchor/margin)
+#
+# Optional animated text drawn above every frame, independent of the images:
+#   [text_animation]
+#   text = \"Animated title\"
+#   type = \"wave\"           # none | pulse | wave | bounce | shake | glow | rainbow
+#   speed = 0.5              # animation cycles per second
+#   strength = 1.0           # effect strength multiplier
+#   size = 48
+#   letter_spacing = 0
+#   color = \"#ffffff\"
+#   opacity = 1.0
+#   position = \"center\"      # top-left | top-center | ... | bottom-right
+#   margin = 24
+#   font = \"fonts/MyFont.ttf\"   # optional; embedded DejaVu Sans by default
 #
 # Between images the next image is used as a sharp, cover-fit backdrop, so
 # entry/exit reveals and crossfades show the next image instead of the output
@@ -2541,6 +2657,88 @@ fn resolve_watermark(
         margin,
         x: config.x,
         y: config.y,
+    }))
+}
+
+/// Resolve the optional animated text overlay, loading and validating its font.
+fn resolve_text_animation(
+    config: Option<&TextAnimationConfig>,
+    base_dir: &Path,
+) -> Result<Option<ResolvedTextAnimation>> {
+    let Some(config) = config else {
+        return Ok(None);
+    };
+    if config.text.trim().is_empty() {
+        return Ok(None);
+    }
+
+    let (font, font_name) = match &config.font {
+        Some(path) => {
+            let path = resolve_path(base_dir, path);
+            let bytes = std::fs::read(&path).with_context(|| {
+                format!("text_animation: failed to read font {}", path.display())
+            })?;
+            crate::watermark::validate_font(&bytes).with_context(|| {
+                format!("text_animation: failed to parse font {}", path.display())
+            })?;
+            (std::sync::Arc::new(bytes), path.display().to_string())
+        }
+        None => (
+            std::sync::Arc::new(crate::watermark::default_font().to_vec()),
+            "embedded DejaVu Sans".to_owned(),
+        ),
+    };
+
+    let size = config.size.unwrap_or(48.0);
+    if !size.is_finite() || !(1.0..=1000.0).contains(&size) {
+        bail!("text_animation.size must be between 1 and 1000 pixels");
+    }
+    let letter_spacing = config.letter_spacing.unwrap_or(0.0);
+    if !letter_spacing.is_finite() || letter_spacing.abs() > 1000.0 {
+        bail!("text_animation.letter_spacing must be between -1000 and 1000 pixels");
+    }
+    let color_value = config.color.as_deref().unwrap_or("#ffffff");
+    let color = parse_color(color_value)
+        .with_context(|| format!("invalid text_animation colour {color_value:?}"))?;
+    let opacity = config.opacity.unwrap_or(1.0);
+    if !opacity.is_finite() || !(0.0..=1.0).contains(&opacity) {
+        bail!("text_animation.opacity must be between 0 and 1");
+    }
+    let margin = config.margin.unwrap_or(24.0);
+    if !margin.is_finite() || !(0.0..=10000.0).contains(&margin) {
+        bail!("text_animation.margin must be between 0 and 10000 pixels");
+    }
+    for (name, value) in [("x", config.x), ("y", config.y)] {
+        if let Some(value) = value {
+            if !value.is_finite() || !(0.0..=10000.0).contains(&value) {
+                bail!("text_animation.{name} must be between 0 and 10000 pixels");
+            }
+        }
+    }
+    let speed = config.speed.unwrap_or(0.5);
+    if !speed.is_finite() || !(0.05..=10.0).contains(&speed) {
+        bail!("text_animation.speed must be between 0.05 and 10 cycles per second");
+    }
+    let strength = config.strength.unwrap_or(1.0);
+    if !strength.is_finite() || !(0.0..=3.0).contains(&strength) {
+        bail!("text_animation.strength must be between 0 and 3");
+    }
+
+    Ok(Some(ResolvedTextAnimation {
+        text: config.text.clone(),
+        font,
+        font_name,
+        size,
+        letter_spacing,
+        color,
+        opacity,
+        position: config.position.unwrap_or(WatermarkPosition::Center),
+        margin,
+        x: config.x,
+        y: config.y,
+        kind: config.kind.unwrap_or_default(),
+        speed,
+        strength,
     }))
 }
 
@@ -4408,6 +4606,112 @@ mod tests {
             .resolve(&app(), &usrcfg_path)
             .unwrap()
             .watermark
+            .is_none());
+    }
+
+    #[test]
+    fn text_animation_defaults_overrides_and_validation_are_resolved() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.png"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+
+        let config: UserConfig = parse_toml(
+            r##"
+                [[images]]
+                path = "a.png"
+
+                [text_animation]
+                text = "hello"
+            "##,
+        )
+        .unwrap();
+        let resolved = config.resolve(&app(), &usrcfg_path).unwrap();
+        let text = resolved.text_animation.unwrap();
+        assert_eq!(text.text, "hello");
+        assert_eq!(text.kind, TextAnimationKind::None);
+        assert_eq!(text.speed, 0.5);
+        assert_eq!(text.strength, 1.0);
+        assert_eq!(text.size, 48.0);
+        assert_eq!(text.letter_spacing, 0.0);
+        assert_eq!(text.color, Rgba([255, 255, 255, 255]));
+        assert_eq!(text.opacity, 1.0);
+        assert_eq!(text.position, WatermarkPosition::Center);
+        assert_eq!(text.margin, 24.0);
+        assert_eq!(text.x, None);
+        assert_eq!(text.y, None);
+        assert_eq!(text.font_name, "embedded DejaVu Sans");
+
+        let config: UserConfig = parse_toml(
+            r##"
+                [[images]]
+                path = "a.png"
+
+                [text_animation]
+                text = "custom"
+                type = "wave"
+                speed = 1.5
+                strength = 2.0
+                size = 64
+                letter_spacing = 2.0
+                color = "#00ff00"
+                opacity = 0.75
+                position = "top-left"
+                margin = 12
+                x = 30
+                y = 40
+            "##,
+        )
+        .unwrap();
+        let text = config
+            .resolve(&app(), &usrcfg_path)
+            .unwrap()
+            .text_animation
+            .unwrap();
+        assert_eq!(text.kind, TextAnimationKind::Wave);
+        assert_eq!(text.speed, 1.5);
+        assert_eq!(text.strength, 2.0);
+        assert_eq!(text.size, 64.0);
+        assert_eq!(text.letter_spacing, 2.0);
+        assert_eq!(text.color, Rgba([0, 255, 0, 255]));
+        assert_eq!(text.opacity, 0.75);
+        assert_eq!(text.position, WatermarkPosition::TopLeft);
+        assert_eq!(text.margin, 12.0);
+        assert_eq!(text.x, Some(30.0));
+        assert_eq!(text.y, Some(40.0));
+
+        let resolve = |extra: &str| {
+            let config: UserConfig = parse_toml(&format!(
+                "[[images]]\npath = \"a.png\"\n[text_animation]\ntext = \"x\"\n{extra}\n"
+            ))
+            .unwrap();
+            config.resolve(&app(), &usrcfg_path)
+        };
+        assert!(resolve("size = 0").is_err());
+        assert!(resolve("speed = 0").is_err());
+        assert!(resolve("speed = 20").is_err());
+        assert!(resolve("strength = 4").is_err());
+        assert!(resolve("opacity = 2").is_err());
+        assert!(resolve("margin = -1").is_err());
+        assert!(resolve("color = \"not a colour\"").is_err());
+        assert!(resolve("font = \"missing.ttf\"").is_err());
+        assert!(resolve("letter_spacing = 2000").is_err());
+        std::fs::write(dir.path().join("bad.ttf"), b"not a font").unwrap();
+        assert!(resolve("font = \"bad.ttf\"").is_err());
+
+        let config: UserConfig = parse_toml(
+            r#"
+                [[images]]
+                path = "a.png"
+
+                [text_animation]
+                text = "   "
+            "#,
+        )
+        .unwrap();
+        assert!(config
+            .resolve(&app(), &usrcfg_path)
+            .unwrap()
+            .text_animation
             .is_none());
     }
 

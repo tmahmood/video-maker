@@ -150,6 +150,13 @@ fn schema_covers_nested_config_and_animation_types() {
             "ShowcaseConfig missing {property}"
         );
     }
+    assert!(schema["properties"]["text_animation"].is_object());
+    assert!(schema["$defs"]["TextAnimationConfig"]["properties"]["text"].is_object());
+    assert!(schema["$defs"]["TextAnimationConfig"]["properties"]["speed"].is_object());
+    assert!(schema["$defs"]["TextAnimationConfig"]["properties"]["type"].is_object());
+    assert!(schema["$defs"]["TextAnimationKind"]
+        .to_string()
+        .contains("rainbow"));
     assert!(schema["$defs"]["WatermarkConfig"]["properties"]["letter_spacing"].is_object());
     assert!(schema["$defs"]["WatermarkConfig"]["properties"]["x"].is_object());
     assert!(schema["$defs"]["WatermarkConfig"]["properties"]["y"].is_object());

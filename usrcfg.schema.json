@@ -59,6 +59,17 @@
         }
       ]
     },
+    "text_animation": {
+      "description": "Optional animated text drawn above every frame.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TextAnimationConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "transition": {
       "description": "Transitions between image slots. See [`TransitionConfig`].",
       "$ref": "#/$defs/TransitionConfig"
@@ -2774,6 +2785,159 @@
           "description": "Animate from the normal state to the animation's end state and hold it\nfor the rest of the image.",
           "type": "string",
           "const": "out"
+        }
+      ]
+    },
+    "TextAnimationConfig": {
+      "description": "Animated text drawn over every video frame, independent of the images.\n\nThe text stays visible for the whole video while the selected effect is\napplied continuously. It is drawn after the images and after the optional\n`[watermark]`, so it always appears above the image.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "Text colour in any CSS colour format. Defaults to `#ffffff`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "font": {
+          "description": "Font file (`.ttf` or `.otf`). Relative paths are resolved against the\nusrcfg directory. Omit to use the embedded DejaVu Sans font.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "letter_spacing": {
+          "description": "Extra space between letters in pixels. Negative values tighten the text.\nDefaults to `0`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "margin": {
+          "description": "Distance from the canvas edges in pixels. Defaults to `24`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "opacity": {
+          "description": "Text opacity from `0.0` to `1.0`. Defaults to `1.0`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "position": {
+          "description": "Where the text sits on the canvas. Defaults to `center`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WatermarkPosition"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "description": "Font size in pixels. Defaults to `48`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "speed": {
+          "description": "Animation speed in cycles per second (`0.05`–`10.0`). Defaults to `0.5`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "strength": {
+          "description": "Overall effect strength multiplier (`0.0`–`3.0`). Defaults to `1.0`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "text": {
+          "description": "The text to draw.",
+          "type": "string"
+        },
+        "type": {
+          "description": "Animation applied while the text stays visible: `none`, `pulse`, `wave`,\n`bounce`, `shake`, `glow` or `rainbow`. Defaults to `none`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextAnimationKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "x": {
+          "description": "Absolute horizontal position of the text's left edge in pixels from\nthe canvas's left edge. Overrides the horizontal anchor and margin.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "y": {
+          "description": "Absolute vertical position of the text's top edge in pixels from the\ncanvas's top edge. Overrides the vertical anchor and margin.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "TextAnimationKind": {
+      "description": "Continuous text animation applied while the text remains visible.",
+      "oneOf": [
+        {
+          "description": "Draw the text without an extra animation.",
+          "type": "string",
+          "const": "none"
+        },
+        {
+          "description": "Gently scale the whole text up and down.",
+          "type": "string",
+          "const": "pulse"
+        },
+        {
+          "description": "Move letters up and down in a travelling wave.",
+          "type": "string",
+          "const": "wave"
+        },
+        {
+          "description": "Make letters bounce one after another.",
+          "type": "string",
+          "const": "bounce"
+        },
+        {
+          "description": "Jitter the letters rapidly.",
+          "type": "string",
+          "const": "shake"
+        },
+        {
+          "description": "Draw a pulsing halo around the text.",
+          "type": "string",
+          "const": "glow"
+        },
+        {
+          "description": "Cycle the text colour smoothly through the rainbow.",
+          "type": "string",
+          "const": "rainbow"
         }
       ]
     },

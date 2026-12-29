@@ -125,6 +125,12 @@ session templates, and each session gets its own directory for uploaded images,
   opacity, margin, and an embedded or uploaded font; its Watermark card shows
   a live static-image preview, and clicking the preview repositions the
   watermark by setting its X/Y coordinates at the clicked canvas point;
+- add an animated text overlay that stays visible above every image while a
+  selected effect (pulse, wave, bounce, shake, glow or rainbow) runs on its
+  own timeline, independently of the image animations; its Text animation card
+  shows a live animated preview and exposes text, effect, speed, strength,
+  size, spacing, colour, opacity, position, margin, coordinates and font
+  controls;
 - arrange each image sequence on a timeline: drag or click an effect in the
   palette and drop it onto the Entry/Exit, Sub-effects or Motion lane; drag
   sub-animation and motion blocks to move their windows and drag block edges to
@@ -141,8 +147,8 @@ session templates, and each session gets its own directory for uploaded images,
   timeline, which spans the page width and scales its timeframe to fit the
   available width (reflowing when the window resizes or the tab is opened)
   rather than scrolling horizontally; the Global tab groups session, transition,
-  grid showcase, watermark, global motion, global effects and template image
-  settings behind left-aligned vertical child tabs (also keyboard navigable
+  grid showcase, watermark, text animation, global motion, global effects and
+  template image settings behind left-aligned vertical child tabs (also keyboard navigable
   with the arrow keys); each panel sizes naturally to its content and splits its long field
   lists into two columns, while the watermark preview and its fields sit side
   by side; the compact interface uses reduced panel padding and smaller controls,
@@ -255,6 +261,23 @@ y = 40                     # optional; absolute Y coordinate overrides anchor/ma
 color = "#ffffff"
 opacity = 0.8
 margin = 24
+# font = "fonts/MyFont.ttf" # optional; embedded DejaVu Sans by default
+
+# Optional animated text drawn above every frame, independent of the image
+# animations and timeline.
+[text_animation]
+text = "Animated title"
+type = "wave"              # none | pulse | wave | bounce | shake | glow | rainbow
+speed = 0.5                # cycles per second
+strength = 1.0             # effect strength multiplier
+size = 48                  # pixels
+letter_spacing = 0
+color = "#ffffff"
+opacity = 1.0
+position = "center"        # one of the nine anchors
+margin = 24
+# x = 100                  # optional absolute coordinates
+# y = 40
 # font = "fonts/MyFont.ttf" # optional; embedded DejaVu Sans by default
 
 [[images]]
@@ -1037,6 +1060,53 @@ corresponding canvas position.
 The embedded font is DejaVu Sans (see `assets/fonts/LICENSE-DejaVu.txt`). The
 watermark is drawn after all image compositing, so it stays sharp and identical
 for the whole video. It is also included in preview frames.
+
+### `[text_animation]` — animated text over every frame
+
+An optional animated text overlay is drawn above every rendered frame,
+including crossfades and the grid showcase. The text remains visible for the
+whole video while the selected effect runs continuously; its timing uses
+global video time, so it is independent of the image timeline and per-image
+animations. It is drawn after the image compositing and after `[watermark]`,
+so it always appears on top.
+
+```toml
+[text_animation]
+text = "Animated title"
+type = "wave"            # none | pulse | wave | bounce | shake | glow | rainbow
+speed = 0.5              # animation cycles per second
+strength = 1.0           # effect strength multiplier
+font = "fonts/MyFont.ttf" # optional; .ttf or .otf
+size = 48
+letter_spacing = 0
+color = "#ffffff"
+opacity = 1.0
+position = "center"
+margin = 24
+# x = 100                # optional absolute coordinates
+# y = 40
+```
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `text` | Text to draw; an empty value disables the overlay | required |
+| `type` | Animation applied while the text stays visible: `none` (static), `pulse` (scale), `wave` (travelling vertical wave), `bounce` (sequential hops), `shake` (jitter), `glow` (pulsing halo), `rainbow` (cycling colour) | `none` |
+| `speed` | Animation speed in cycles per second (0.05–10.0) | `0.5` |
+| `strength` | Effect strength multiplier (0.0–3.0) | `1.0` |
+| `font` | `.ttf` or `.otf` file, resolved like image paths | embedded DejaVu Sans |
+| `size` | Font size in pixels (1–1000) | `48` |
+| `letter_spacing` | Extra space between letters in pixels; negative values tighten the text | `0` |
+| `color` | Any CSS colour (used as-is except for `rainbow`) | `#ffffff` |
+| `opacity` | `0.0`–`1.0` | `1.0` |
+| `position` | `top-left`, `top-center`, `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`, `bottom-right` | `center` |
+| `margin` | Distance from the canvas edges in pixels (0–10000) | `24` |
+| `x` | Absolute X coordinate of the text's left edge in pixels from the canvas's left edge (0–10000); overrides the horizontal anchor and margin | anchored |
+| `y` | Absolute Y coordinate of the text's top edge in pixels from the canvas's top edge (0–10000); overrides the vertical anchor and margin | anchored |
+
+The Text animation card in the web interface shows a live animated preview
+over the selected image, rendered with the image animations and motion
+disabled so only the text effect is visible. The overlay is also included in
+animation preview frames and the static preview frame.
 
 ### `[effects]` (global)
 
