@@ -1692,6 +1692,17 @@
             }
           ]
         },
+        "modifications": {
+          "description": "Non-destructive edits applied to the decoded image in memory before\nfitting, effects and animation. The source image file is never changed.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModificationConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "motion": {
           "description": "Continuous motion applied while this image is displayed (or inside\nits optional `start`/`duration` window). Overrides the top-level\n`[motion]` section completely; `type = \"none\"` disables it.",
           "anyOf": [
@@ -1770,6 +1781,90 @@
           "const": "smoothstep"
         }
       ]
+    },
+    "ModificationConfig": {
+      "description": "Non-destructive image modifications applied in memory after decoding.\n\nOperations run in this order: crop (in source-image pixels), clockwise\nrotation, horizontal/vertical mirroring, then resize. Nothing is written\nback to the source file.",
+      "type": "object",
+      "properties": {
+        "crop_height": {
+          "description": "Crop height in source pixels (default: the remaining source height).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "crop_width": {
+          "description": "Crop width in source pixels (default: the remaining source width).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "crop_x": {
+          "description": "Crop rectangle X offset in source pixels (default: `0`).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "crop_y": {
+          "description": "Crop rectangle Y offset in source pixels (default: `0`).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "flip_horizontal": {
+          "description": "Mirror left-to-right after rotation (default: `false`).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "flip_vertical": {
+          "description": "Mirror top-to-bottom after rotation (default: `false`).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "height": {
+          "description": "Resize target height in pixels. If only one of `width`/`height` is set,\nthe other dimension follows the aspect ratio.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "rotate": {
+          "description": "Clockwise rotation in degrees: `0`, `90`, `180` or `270` (default: `0`).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "width": {
+          "description": "Resize target width in pixels. If only one of `width`/`height` is set,\nthe other dimension follows the aspect ratio.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        }
+      }
     },
     "MotionConfig": {
       "description": "Continuous motion applied to an image while it is displayed.\n\nUnlike entry/exit animations, motion is independent of the image's\ntransforms. By default it runs for the whole image slot; optional\n`start`/`duration` keys limit it to a window inside each slot. The same keys\nare accepted in the top-level `[motion]` section (applied to every image)\nand in `[images.motion]` (overrides the global section for that image).",

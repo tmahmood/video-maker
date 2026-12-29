@@ -290,6 +290,15 @@ duration = 3.0              # seconds
 fit = "contain"             # contain | cover | stretch
 # disable_crossfade = true  # hard cut from this image to the next
 
+[images.modifications]
+crop_x = 20                # crop in source-image pixels
+crop_y = 10
+crop_width = 800
+crop_height = 600
+rotate = 90                # clockwise: 0, 90, 180 or 270
+flip_horizontal = true
+width = 480                # resize; omitted height preserves aspect ratio
+
 [images.entry]
 type = "slide"              # none | fade | slide | zoom-in | zoom-out | rotate | circular-sweep | break-away | liquid-streaks | liquid-drops | liquid-swirl | pixel | curtain | card-wipe | burn | corner-converge
 direction = "left"          # left | right | up | down (slide, curtain, card-wipe and burn)
@@ -344,7 +353,26 @@ path = "photos/02.jpg"
 | `duration` | Visible time in seconds | app config |
 | `fit` | `contain`, `cover` or `stretch` | app config |
 | `disable_crossfade` | Cut to the next image instead of crossfading; ignored on the last image and for carousel transitions | `false` |
-| `entry`, `exit`, `motion`, `effects`, `sub_animations` | Optional tables described below | app defaults (motion inherits `[motion]`) |
+| `entry`, `exit`, `motion`, `effects`, `modifications`, `sub_animations` | Optional tables described below | app defaults (motion inherits `[motion]`) |
+
+### `[images.modifications]`
+
+These optional, per-image edits are applied in memory after decoding, before
+fitting, effects and animation; the original file is never changed. The web
+image inspector also provides a Modifications panel with preview controls.
+Operations run in order: crop, clockwise rotation, horizontal and vertical
+flips, then resize.
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `crop_x`, `crop_y` | Non-negative crop offsets in source-image pixels; each must be inside the source image | `0` |
+| `crop_width`, `crop_height` | Crop size in source pixels (1–16384); rectangles extending beyond the source are clamped | Remaining source width or height from the offset |
+| `rotate` | Clockwise rotation in degrees: `0`, `90`, `180` or `270` | `0` |
+| `flip_horizontal`, `flip_vertical` | Mirror left-to-right or top-to-bottom after rotation | `false` |
+| `width`, `height` | Resize dimensions in pixels (1–16384); specifying one preserves the aspect ratio, while specifying both uses the exact dimensions | No resize |
+
+The resulting resized image may not exceed 40 million pixels, including when
+one dimension is calculated from the aspect ratio.
 
 ### Animation sections
 

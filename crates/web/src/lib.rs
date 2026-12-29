@@ -363,6 +363,12 @@ struct SessionSummary {
     has_video: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+struct ImageDimensions {
+    width: u32,
+    height: u32,
+}
+
 #[derive(Serialize)]
 struct SessionDetail {
     id: String,
@@ -373,6 +379,8 @@ struct SessionDetail {
     video_url: Option<String>,
     usrcfg_url: String,
     image_urls: Vec<String>,
+    /// Pixel dimensions of each image, used by the crop/resize controls.
+    image_dimensions: Vec<Option<ImageDimensions>>,
     /// Pixel dimensions of the first available image, used to size the output
     /// width/height controls to the actual source image.
     image_width: Option<u32>,
@@ -411,11 +419,19 @@ impl Session {
                 }
             })
             .collect();
-        let image_size = self.config.images.iter().find_map(|image| {
-            let name = image.path.file_name()?;
-            let path = directory.join("images").join(name);
-            image::image_dimensions(path).ok()
-        });
+        let image_dimensions: Vec<Option<ImageDimensions>> = self
+            .config
+            .images
+            .iter()
+            .map(|image| {
+                let name = image.path.file_name()?;
+                let path = directory.join("images").join(name);
+                image::image_dimensions(path)
+                    .ok()
+                    .map(|(width, height)| ImageDimensions { width, height })
+            })
+            .collect();
+        let image_size = image_dimensions.iter().flatten().next().copied();
 
         SessionDetail {
             id: self.id.clone(),
@@ -426,8 +442,9 @@ impl Session {
             video_url,
             usrcfg_url: format!("/api/sessions/{}/usrcfg", self.id),
             image_urls,
-            image_width: image_size.map(|(width, _)| width),
-            image_height: image_size.map(|(_, height)| height),
+            image_dimensions,
+            image_width: image_size.map(|size| size.width),
+            image_height: image_size.map(|size| size.height),
             fonts: session_fonts(&directory),
             template_pending_image: self.template_pending_image,
         }
@@ -1116,6 +1133,7 @@ enum PreviewAnimation {
     Exit,
     SubAnimation { index: usize },
     Motion,
+    Still,
 }
 
 #[derive(Deserialize)]
@@ -1511,6 +1529,12 @@ fn isolate_preview_config(
             image.exit = Some(disabled_animation());
             image.sub_animations.clear();
         }
+        PreviewAnimation::Still => {
+            image.entry = Some(disabled_animation());
+            image.exit = Some(disabled_animation());
+            image.sub_animations.clear();
+            image.motion = None;
+        }
     }
     Ok(())
 }
@@ -1562,6 +1586,7 @@ fn render_animation_preview_gif(
                 (0.0, 0.0)
             }
         }
+        PreviewAnimation::Still => (0.0, 0.0),
     };
 
     let times = preview_sample_times(start, duration);
@@ -1849,6 +1874,7 @@ fn new_image_config(path: PathBuf, app: &AppConfig) -> ImageConfig {
         exit: Some(animation(app.defaults.exit)),
         sub_animations: Vec::new(),
         effects: None,
+        modifications: None,
         motion: None,
     }
 }
@@ -2485,6 +2511,7 @@ mod tests {
             (r#"{"kind":"entry"}"#, "entry"),
             (r#"{"kind":"exit"}"#, "exit"),
             (r#"{"kind":"motion"}"#, "motion"),
+            (r#"{"kind":"still"}"#, "still"),
         ] {
             let parsed: PreviewAnimation = serde_json::from_str(json).unwrap();
             let roundtrip = match parsed {
@@ -2492,6 +2519,7 @@ mod tests {
                 PreviewAnimation::Exit => "exit",
                 PreviewAnimation::SubAnimation { .. } => "sub_animation",
                 PreviewAnimation::Motion => "motion",
+                PreviewAnimation::Still => "still",
             };
             assert_eq!(roundtrip, expected);
         }

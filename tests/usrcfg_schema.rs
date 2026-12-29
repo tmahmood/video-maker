@@ -101,6 +101,23 @@ fn schema_covers_nested_config_and_animation_types() {
     }
     assert!(schema["properties"]["motion"].is_object());
     assert!(schema["$defs"]["ImageConfig"]["properties"]["motion"].is_object());
+    assert!(schema["$defs"]["ImageConfig"]["properties"]["modifications"].is_object());
+    for property in [
+        "crop_x",
+        "crop_y",
+        "crop_width",
+        "crop_height",
+        "width",
+        "height",
+        "rotate",
+        "flip_horizontal",
+        "flip_vertical",
+    ] {
+        assert!(
+            schema["$defs"]["ModificationConfig"]["properties"][property].is_object(),
+            "ModificationConfig missing {property}"
+        );
+    }
     assert!(schema["$defs"]["MotionConfig"]["properties"]["amplitude"].is_object());
     assert!(schema["$defs"]["MotionConfig"]["properties"]["radius"].is_object());
     assert!(schema["$defs"]["MotionConfig"]["properties"]["position"].is_object());

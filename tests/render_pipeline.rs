@@ -3004,3 +3004,67 @@ fn multi_ripple_spreads_sources_and_respects_clear_radius() {
         "clear-area coordinates should match the centered anchor"
     );
 }
+
+#[test]
+fn image_modification_previews_reflect_edits_without_touching_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let source_path = dir.path().join("a.png");
+    let source = RgbaImage::from_fn(8, 4, |x, _| {
+        if x < 4 {
+            Rgba([255, 0, 0, 255])
+        } else {
+            Rgba([0, 0, 255, 255])
+        }
+    });
+    source.save(&source_path).unwrap();
+    let original_bytes = std::fs::read(&source_path).unwrap();
+
+    let usrcfg_path = dir.path().join("usrcfg.toml");
+    std::fs::write(
+        &usrcfg_path,
+        r##"
+            [output]
+            width = 8
+            height = 4
+            background = "#000000"
+
+            [[images]]
+            path = "a.png"
+            duration = 1.0
+            fit = "stretch"
+
+            [images.entry]
+            type = "none"
+
+            [images.exit]
+            type = "none"
+
+            [images.modifications]
+            crop_x = 2
+            crop_y = 1
+            crop_width = 4
+            crop_height = 2
+            width = 8
+            height = 4
+        "##,
+    )
+    .unwrap();
+    let config = animation_builder::UserConfig::load(&usrcfg_path).unwrap();
+    let frame = Engine::with_defaults()
+        .preview_frame(&config, &usrcfg_path, 0, 0.0)
+        .unwrap();
+    assert_eq!(frame.dimensions(), (8, 4));
+    let cropped = image::imageops::crop_imm(&source, 2, 1, 4, 2).to_image();
+    let expected = image::imageops::resize(&cropped, 8, 4, image::imageops::FilterType::Lanczos3);
+    assert_eq!(
+        frame, expected,
+        "preview must contain the cropped and resized image"
+    );
+
+    assert_eq!(
+        std::fs::read(&source_path).unwrap(),
+        original_bytes,
+        "preview rendering must not modify the original image file"
+    );
+    assert_eq!(image::image_dimensions(&source_path).unwrap(), (8, 4));
+}

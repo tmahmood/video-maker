@@ -2439,6 +2439,34 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
   and `git diff --check` pass.
 
+### CR-092 — Non-destructive image modifications panel
+
+- **Status:** done on `feature/image-modifications`; commit and merge pending authorization.
+- **Request:** add a web UI panel for non-destructive image modifications such
+  as crop and resize that do not alter the original image file.
+- **Design:**
+  - Add a per-image `[images.modifications]` config table with crop
+    (`crop_x`, `crop_y`, `crop_width`, `crop_height`), resize (`width`,
+    `height`), rotation (`rotate`: 0/90/180/270 clockwise) and mirroring
+    (`flip_horizontal`, `flip_vertical`) fields.
+  - Resolve and validate the table into `ResolvedModifications` on
+    `ResolvedImage`. Apply the operations in memory after decoding and before
+    `fit`, effects and animations, so the source file is never modified and
+    every render/preview path inherits the edits.
+  - Add a Modifications property group to the web image inspector with live
+    preview controls, using per-image source dimensions from the session API.
+  - Update `usrcfg.schema.json`, README, tests and this log.
+- **Tasks:**
+  - [x] Config types, resolution, validation, exports and schema.
+  - [x] Renderer crop/rotate/flip/resize pipeline and tests.
+  - [x] Web inspector panel, still preview, dimensions API and tests.
+  - [x] Update README and PLAN.
+  - [x] Run fmt, Clippy, tests, rustdoc and JavaScript syntax checks.
+  - [ ] Commit and merge to `main` (pending user authorization to commit).
+- **Verification:** workspace tests including the preview and schema tests,
+  fmt, Clippy (`-D warnings`), rustdoc (`-D warnings`), JavaScript syntax and
+  `git diff --check` pass. Browser interaction was not manually tested.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

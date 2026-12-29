@@ -1547,7 +1547,7 @@ function animationPreview(imageIndex, animation, options = {}) {
   let refreshTimer = null;
   let root = null;
 
-  const image = h('img', { class: 'anim-preview-frame max-w-full rounded-lg border border-base-300 bg-black', alt: 'Animation preview', hidden: true });
+  const image = h('img', { class: 'anim-preview-frame max-w-full rounded-lg border border-base-300 bg-black', alt: options.alt || 'Animation preview', hidden: true });
   const status = h('span', { class: 'status anim-preview-status text-xs text-base-content/60' });
   const body = h('div', { class: 'anim-preview-body mt-2', hidden: !visible }, image);
   const button = h('button', {
@@ -2066,6 +2066,18 @@ function sourceImageSize(record) {
   return Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0
     ? { width, height }
     : null;
+}
+
+function imageSourceSize(imageIndex) {
+  if (isTemplateEditor()) return sourceImageSize(template);
+  const dimensions = session?.image_dimensions?.[imageIndex];
+  const width = Number(dimensions?.width);
+  const height = Number(dimensions?.height);
+  if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) {
+    return { width, height };
+  }
+  const images = config?.images || [];
+  return images.length === 1 ? sourceImageSize(session) : null;
 }
 
 function outputDimensionSlider(current, imageSize, appDefault) {
@@ -3817,6 +3829,88 @@ function motionTimelineInspector(image, imageIndex) {
   );
 }
 
+function modificationsEditor(image, imageIndex) {
+  const current = () => image.modifications || {};
+  let reset = null;
+  const set = (key, value) => {
+    const modifications = { ...(image.modifications || {}) };
+    if (value === null || value === undefined || value === '') delete modifications[key];
+    else modifications[key] = value;
+    if (Object.keys(modifications).length) image.modifications = modifications;
+    else delete image.modifications;
+    if (reset) reset.disabled = !image.modifications;
+  };
+  const source = imageSourceSize(imageIndex);
+  const sourceWidth = source?.width || 16384;
+  const sourceHeight = source?.height || 16384;
+  const cropXMax = Math.max(1, sourceWidth - 1);
+  const cropYMax = Math.max(1, sourceHeight - 1);
+  const resizeMax = Math.max(sourceWidth, sourceHeight, 16384);
+
+  const cropFields = h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
+    field('Crop X (px)', integerControl(current().crop_x, (value) => set('crop_x', value), {
+      min: 0, max: cropXMax, placeholder: '0', valueSuffix: 'px'
+    })),
+    field('Crop Y (px)', integerControl(current().crop_y, (value) => set('crop_y', value), {
+      min: 0, max: cropYMax, placeholder: '0', valueSuffix: 'px'
+    })),
+    field('Crop width (px)', integerControl(current().crop_width, (value) => set('crop_width', value), {
+      min: 1, max: Math.max(1, sourceWidth), placeholder: source ? String(sourceWidth) : 'Full', valueSuffix: 'px'
+    })),
+    field('Crop height (px)', integerControl(current().crop_height, (value) => set('crop_height', value), {
+      min: 1, max: Math.max(1, sourceHeight), placeholder: source ? String(sourceHeight) : 'Full', valueSuffix: 'px'
+    }))
+  );
+  const resizeFields = h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
+    field('Resize width (px)', integerControl(current().width, (value) => set('width', value), {
+      min: 1, max: resizeMax, placeholder: source ? String(sourceWidth) : 'Original', valueSuffix: 'px'
+    })),
+    field('Resize height (px)', integerControl(current().height, (value) => set('height', value), {
+      min: 1, max: resizeMax, placeholder: source ? String(sourceHeight) : 'Original', valueSuffix: 'px'
+    }))
+  );
+  const orientationFields = h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
+    field('Rotate', selectControl([
+      { value: '', label: 'None' },
+      { value: '90', label: '90° clockwise' },
+      { value: '180', label: '180°' },
+      { value: '270', label: '270° clockwise' }
+    ], current().rotate ? String(current().rotate) : null, (value) => {
+      set('rotate', value === null ? null : Number(value));
+    })),
+    field('Flip horizontal', checkboxControl(current().flip_horizontal, (checked) => {
+      set('flip_horizontal', checked ? true : null);
+    })),
+    field('Flip vertical', checkboxControl(current().flip_vertical, (checked) => {
+      set('flip_vertical', checked ? true : null);
+    }))
+  );
+  const section = (title, child) => h('div', { class: 'flex flex-col gap-1.5' },
+    h('h4', { class: 'm-0 text-xs font-semibold uppercase tracking-wide text-base-content/60', text: title }),
+    child
+  );
+  reset = h('button', {
+    type: 'button',
+    class: 'btn btn-ghost btn-xs self-start',
+    text: 'Reset modifications',
+    disabled: !image.modifications,
+    onclick: () => {
+      delete image.modifications;
+      renderImages();
+    }
+  });
+  return h('div', { class: 'modifications-editor flex flex-col gap-2.5' },
+    h('p', {
+      class: 'muted m-0 text-xs text-base-content/60',
+      text: 'Crop, rotate, flip and resize are applied in memory while rendering and previewing; the original image file is never changed.'
+    }),
+    section('Crop', cropFields),
+    section('Resize', resizeFields),
+    section('Orientation', orientationFields),
+    reset
+  );
+}
+
 function imageTimelineInspector(image, imageIndex, images) {
   const editingTemplate = isTemplateEditor();
   const fileName = editingTemplate
@@ -3873,26 +3967,42 @@ function imageTimelineInspector(image, imageIndex, images) {
     class: 'muted timeline-inspector-hint text-xs text-base-content/60',
     text: 'Select an effect on the timeline to edit its settings, or drag an effect from the palette onto a lane.'
   });
+  const previewKey = `${timelineRecordKey()}:${imageIndex}:still`;
+  const preview = animationPreview(imageIndex, { kind: 'still' }, {
+    initiallyOpen: true,
+    stateKey: previewKey,
+    alt: 'Image modification preview'
+  });
   const body = h('div', { class: 'timeline-inspector-body flex flex-col gap-2.5' },
-    hint,
-    inspectorPropertyGroups([
-      {
-        id: 'image',
-        label: 'Image',
-        content: h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
-          field('Duration (s)', durationInput),
-          field('Fit', selectControl(FITS, image.fit, (value) => bindNullable(image, 'fit', value))),
-          field('Disable crossfade to next image (not carousel)', checkboxControl(image.disable_crossfade, (checked) => {
-            image.disable_crossfade = checked;
-          }))
-        )
-      },
-      {
-        id: 'effects',
-        label: 'Effects',
-        content: effectsEditor(() => image.effects, (effects) => { image.effects = effects; })
-      }
-    ])
+    h('div', { class: 'timeline-inspector-split grid grid-cols-[minmax(190px,34%)_minmax(0,1fr)] items-start gap-3.5 max-[720px]:grid-cols-1' },
+      h('div', { class: 'animation-preview-column min-w-0' }, preview),
+      h('div', { class: 'animation-config-column flex min-w-0 flex-col gap-2.5' },
+        hint,
+        inspectorPropertyGroups([
+          {
+            id: 'image',
+            label: 'Image',
+            content: h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
+              field('Duration (s)', durationInput),
+              field('Fit', selectControl(FITS, image.fit, (value) => bindNullable(image, 'fit', value))),
+              field('Disable crossfade to next image (not carousel)', checkboxControl(image.disable_crossfade, (checked) => {
+                image.disable_crossfade = checked;
+              }))
+            )
+          },
+          {
+            id: 'modifications',
+            label: 'Modifications',
+            content: modificationsEditor(image, imageIndex)
+          },
+          {
+            id: 'effects',
+            label: 'Effects',
+            content: effectsEditor(() => image.effects, (effects) => { image.effects = effects; })
+          }
+        ])
+      )
+    )
   );
   return h('div', { class: 'timeline-inspector-content mt-3 border-t border-base-300 pt-3' }, header, body);
 }

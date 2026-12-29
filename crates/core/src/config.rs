@@ -423,11 +423,53 @@ pub struct ImageConfig {
     pub sub_animations: Vec<SubAnimationConfig>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effects: Option<EffectsConfig>,
+    /// Non-destructive edits applied to the decoded image in memory before
+    /// fitting, effects and animation. The source image file is never changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modifications: Option<ModificationConfig>,
     /// Continuous motion applied while this image is displayed (or inside
     /// its optional `start`/`duration` window). Overrides the top-level
     /// `[motion]` section completely; `type = "none"` disables it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motion: Option<MotionConfig>,
+}
+
+/// Non-destructive image modifications applied in memory after decoding.
+///
+/// Operations run in this order: crop (in source-image pixels), clockwise
+/// rotation, horizontal/vertical mirroring, then resize. Nothing is written
+/// back to the source file.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+pub struct ModificationConfig {
+    /// Crop rectangle X offset in source pixels (default: `0`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop_x: Option<u32>,
+    /// Crop rectangle Y offset in source pixels (default: `0`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop_y: Option<u32>,
+    /// Crop width in source pixels (default: the remaining source width).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop_width: Option<u32>,
+    /// Crop height in source pixels (default: the remaining source height).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop_height: Option<u32>,
+    /// Resize target width in pixels. If only one of `width`/`height` is set,
+    /// the other dimension follows the aspect ratio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    /// Resize target height in pixels. If only one of `width`/`height` is set,
+    /// the other dimension follows the aspect ratio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    /// Clockwise rotation in degrees: `0`, `90`, `180` or `270` (default: `0`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotate: Option<u16>,
+    /// Mirror left-to-right after rotation (default: `false`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flip_horizontal: Option<bool>,
+    /// Mirror top-to-bottom after rotation (default: `false`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flip_vertical: Option<bool>,
 }
 
 fn add_schema_alias(schema: &mut schemars::Schema, canonical: &str, alias: &str) {
@@ -1321,6 +1363,35 @@ impl ResolvedMotion {
     }
 }
 
+/// Fully resolved non-destructive image modifications.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ResolvedModifications {
+    pub crop_x: u32,
+    pub crop_y: u32,
+    pub crop_width: Option<u32>,
+    pub crop_height: Option<u32>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    /// Clockwise rotation in degrees: 0, 90, 180 or 270.
+    pub rotate: u16,
+    pub flip_horizontal: bool,
+    pub flip_vertical: bool,
+}
+
+impl ResolvedModifications {
+    pub fn is_identity(&self) -> bool {
+        self.crop_x == 0
+            && self.crop_y == 0
+            && self.crop_width.is_none()
+            && self.crop_height.is_none()
+            && self.width.is_none()
+            && self.height.is_none()
+            && self.rotate == 0
+            && !self.flip_horizontal
+            && !self.flip_vertical
+    }
+}
+
 /// One validated image in the render plan.
 #[derive(Debug, Clone)]
 pub struct ResolvedImage {
@@ -1334,6 +1405,8 @@ pub struct ResolvedImage {
     /// Extra animations timed relative to this image's start.
     pub sub_animations: Vec<ResolvedSubAnimation>,
     pub effects: ResolvedEffects,
+    /// Non-destructive source-image edits applied before fitting/effects.
+    pub modifications: ResolvedModifications,
     /// Continuous motion applied while this image is displayed.
     pub motion: ResolvedMotion,
 }
@@ -1737,6 +1810,10 @@ impl UserConfig {
                 resolve_sub_animations(&image.sub_animations, app, duration, &label)?;
 
             let effects = resolve_effects(image.effects.as_ref());
+            let modifications = resolve_modifications(
+                image.modifications.as_ref(),
+                &format!("{label} modifications"),
+            )?;
             let mut motion = match image.motion.as_ref() {
                 Some(motion) => resolve_motion(Some(motion), &format!("{label} motion"))?,
                 None => global_motion,
@@ -1768,6 +1845,7 @@ impl UserConfig {
                 exit_duration = exit.duration,
                 sub_animations = ?sub_animations,
                 effects = ?effects,
+                modifications = ?modifications,
                 motion = ?motion,
                 "resolved image"
             );
@@ -1781,6 +1859,7 @@ impl UserConfig {
                 exit,
                 sub_animations,
                 effects,
+                modifications,
                 motion,
             });
         }
@@ -1936,6 +2015,7 @@ impl UserConfig {
                 exit: build_animation(app.defaults.exit),
                 sub_animations: Vec::new(),
                 effects: None,
+                modifications: None,
                 motion: None,
             });
         }
@@ -3024,6 +3104,63 @@ fn resolve_effects(config: Option<&EffectsConfig>) -> ResolvedEffects {
             1.0
         },
     }
+}
+
+fn resolve_modifications(
+    config: Option<&ModificationConfig>,
+    label: &str,
+) -> Result<ResolvedModifications> {
+    let Some(config) = config else {
+        return Ok(ResolvedModifications::default());
+    };
+
+    if config.crop_width == Some(0) {
+        bail!("{label}: crop_width must be greater than 0");
+    }
+    if config.crop_height == Some(0) {
+        bail!("{label}: crop_height must be greater than 0");
+    }
+    if let Some(width) = config.crop_width {
+        if width > 16384 {
+            bail!("{label}: crop_width must be at most 16384 (got {width})");
+        }
+    }
+    if let Some(height) = config.crop_height {
+        if height > 16384 {
+            bail!("{label}: crop_height must be at most 16384 (got {height})");
+        }
+    }
+    if let Some(width) = config.width {
+        if !(1..=16384).contains(&width) {
+            bail!("{label}: width must be between 1 and 16384 (got {width})");
+        }
+    }
+    if let Some(height) = config.height {
+        if !(1..=16384).contains(&height) {
+            bail!("{label}: height must be between 1 and 16384 (got {height})");
+        }
+    }
+    if let (Some(width), Some(height)) = (config.width, config.height) {
+        if u64::from(width) * u64::from(height) > 40_000_000 {
+            bail!("{label}: resized dimensions {width}x{height} exceed 40 million pixels");
+        }
+    }
+    let rotate = config.rotate.unwrap_or(0);
+    if !matches!(rotate, 0 | 90 | 180 | 270) {
+        bail!("{label}: rotate must be one of 0, 90, 180 or 270 (got {rotate})");
+    }
+
+    Ok(ResolvedModifications {
+        crop_x: config.crop_x.unwrap_or(0),
+        crop_y: config.crop_y.unwrap_or(0),
+        crop_width: config.crop_width,
+        crop_height: config.crop_height,
+        width: config.width,
+        height: config.height,
+        rotate,
+        flip_horizontal: config.flip_horizontal.unwrap_or(false),
+        flip_vertical: config.flip_vertical.unwrap_or(false),
+    })
 }
 
 fn resolve_path(base_dir: &Path, path: &Path) -> PathBuf {
@@ -5017,5 +5154,79 @@ mod tests {
         assert_eq!(resolved.images[1].motion.duration, Some(0.75));
         assert_eq!(resolved.images[2].motion.kind, MotionKind::None);
         assert!(!resolved.images[2].motion.is_active());
+    }
+
+    #[test]
+    fn image_modifications_resolve_defaults_and_overrides() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.png"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+
+        let default_config: UserConfig = parse_toml("[[images]]\npath = \"a.png\"\n").unwrap();
+        let resolved = default_config.resolve(&app(), &usrcfg_path).unwrap();
+        assert!(resolved.images[0].modifications.is_identity());
+
+        let config: UserConfig = parse_toml(
+            r#"
+                [[images]]
+                path = "a.png"
+
+                [images.modifications]
+                crop_x = 10
+                crop_y = 20
+                crop_width = 300
+                crop_height = 200
+                width = 150
+                height = 100
+                rotate = 270
+                flip_horizontal = true
+                flip_vertical = true
+            "#,
+        )
+        .unwrap();
+        let resolved = config.resolve(&app(), &usrcfg_path).unwrap();
+        assert_eq!(
+            resolved.images[0].modifications,
+            ResolvedModifications {
+                crop_x: 10,
+                crop_y: 20,
+                crop_width: Some(300),
+                crop_height: Some(200),
+                width: Some(150),
+                height: Some(100),
+                rotate: 270,
+                flip_horizontal: true,
+                flip_vertical: true,
+            }
+        );
+        assert!(!resolved.images[0].modifications.is_identity());
+    }
+
+    #[test]
+    fn image_modifications_reject_invalid_values() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.png"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+        for invalid in [
+            "crop_width = 0",
+            "crop_height = 0",
+            "crop_width = 20000",
+            "width = 0",
+            "width = 20000",
+            "height = 0",
+            "rotate = 45",
+            "rotate = 360",
+            "width = 10000\nheight = 10000",
+        ] {
+            let config: UserConfig = parse_toml(&format!(
+                "[[images]]\npath = \"a.png\"\n[images.modifications]\n{invalid}\n"
+            ))
+            .unwrap();
+            let error = config.resolve(&app(), &usrcfg_path).unwrap_err();
+            assert!(
+                error.to_string().contains("modifications"),
+                "{invalid}: unexpected error {error}"
+            );
+        }
     }
 }

@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use image::imageops::FilterType;
 use image::{Rgba, RgbaImage};
 use imageproc::geometric_transformations::{
@@ -16,7 +16,7 @@ use animation_builder_core::animation::AnimationState;
 use animation_builder_core::app_config::AppConfig;
 use animation_builder_core::config::{
     easing_function, Direction, Fit, ResolvedConfig, ResolvedEffects, ResolvedImage,
-    ResolvedMotion, ResolvedOutput, ResolvedShowcase, ShowcaseFrameCounts,
+    ResolvedModifications, ResolvedMotion, ResolvedOutput, ResolvedShowcase, ShowcaseFrameCounts,
 };
 use animation_builder_core::text_animation::TextAnimation;
 use animation_builder_core::watermark::Watermark;
@@ -680,7 +680,135 @@ fn decode_image(image: &ResolvedImage) -> Result<RgbaImage> {
         height = source.height(),
         "image loaded"
     );
-    Ok(source)
+    if image.modifications.is_identity() {
+        return Ok(source);
+    }
+    let modified = apply_modifications(source, &image.modifications).with_context(|| {
+        format!(
+            "failed to apply modifications to image {}",
+            image.path.display()
+        )
+    })?;
+    tracing::debug!(
+        path = %image.path.display(),
+        width = modified.width(),
+        height = modified.height(),
+        modifications = ?image.modifications,
+        "image modified in memory"
+    );
+    Ok(modified)
+}
+
+/// Apply non-destructive crop, rotation, mirroring and resize edits to a
+/// decoded copy of the source image. The caller owns the buffer; the image
+/// file on disk is never touched.
+fn apply_modifications(
+    mut image: RgbaImage,
+    modifications: &ResolvedModifications,
+) -> Result<RgbaImage> {
+    if modifications.is_identity() {
+        return Ok(image);
+    }
+    if image.width() == 0 || image.height() == 0 {
+        bail!("source image has no pixels");
+    }
+
+    let has_crop = modifications.crop_x != 0
+        || modifications.crop_y != 0
+        || modifications.crop_width.is_some()
+        || modifications.crop_height.is_some();
+    if has_crop {
+        let source_width = image.width();
+        let source_height = image.height();
+        if modifications.crop_x >= source_width {
+            bail!(
+                "crop_x {} is outside source image width {}",
+                modifications.crop_x,
+                source_width
+            );
+        }
+        if modifications.crop_y >= source_height {
+            bail!(
+                "crop_y {} is outside source image height {}",
+                modifications.crop_y,
+                source_height
+            );
+        }
+        let max_width = source_width - modifications.crop_x;
+        let max_height = source_height - modifications.crop_y;
+        let requested_width = modifications.crop_width.unwrap_or(max_width);
+        let requested_height = modifications.crop_height.unwrap_or(max_height);
+        let crop_width = requested_width.min(max_width);
+        let crop_height = requested_height.min(max_height);
+        if crop_width == 0 || crop_height == 0 {
+            bail!("crop area must not be empty");
+        }
+        if crop_width != requested_width || crop_height != requested_height {
+            tracing::warn!(
+                requested_width,
+                requested_height,
+                crop_width,
+                crop_height,
+                "crop rectangle exceeds source image; clamping to source bounds"
+            );
+        }
+        image = image::imageops::crop_imm(
+            &image,
+            modifications.crop_x,
+            modifications.crop_y,
+            crop_width,
+            crop_height,
+        )
+        .to_image();
+    }
+
+    if modifications.rotate != 0 {
+        image = match modifications.rotate {
+            90 => image::imageops::rotate90(&image),
+            180 => image::imageops::rotate180(&image),
+            270 => image::imageops::rotate270(&image),
+            other => bail!("unsupported image rotation {other}; expected 0, 90, 180 or 270"),
+        };
+    }
+    if modifications.flip_horizontal {
+        image = image::imageops::flip_horizontal(&image);
+    }
+    if modifications.flip_vertical {
+        image = image::imageops::flip_vertical(&image);
+    }
+
+    if modifications.width.is_some() || modifications.height.is_some() {
+        let (source_width, source_height) = image.dimensions();
+        let target_width = match (modifications.width, modifications.height) {
+            (Some(width), _) => width,
+            (None, Some(height)) => ((f64::from(source_width) * f64::from(height)
+                / f64::from(source_height))
+            .round() as u32)
+                .max(1),
+            (None, None) => source_width,
+        };
+        let target_height = match (modifications.width, modifications.height) {
+            (_, Some(height)) => height,
+            (Some(width), None) => ((f64::from(source_height) * f64::from(width)
+                / f64::from(source_width))
+            .round() as u32)
+                .max(1),
+            (None, None) => source_height,
+        };
+        if u64::from(target_width) * u64::from(target_height) > 40_000_000 {
+            bail!(
+                "resized image {}x{} exceeds 40 million pixels",
+                target_width,
+                target_height
+            );
+        }
+        if target_width != source_width || target_height != source_height {
+            image =
+                image::imageops::resize(&image, target_width, target_height, FilterType::Lanczos3);
+        }
+    }
+
+    Ok(image)
 }
 
 /// Prepare the configured view and the cover-fit backdrop from one decode.
@@ -3554,5 +3682,113 @@ mod tests {
         render_frame(&mut canvas, &base, &state, &output);
         assert_eq!(canvas.get_pixel(50, 50).0, [255, 0, 0, 255]);
         assert_eq!(canvas.get_pixel(0, 0).0, [0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn modifications_crop_rotate_flip_and_resize_in_memory() {
+        let source =
+            RgbaImage::from_fn(4, 3, |x, y| Rgba([(x * 10) as u8, (y * 20) as u8, 7, 255]));
+
+        let cropped = apply_modifications(
+            source.clone(),
+            &ResolvedModifications {
+                crop_x: 1,
+                crop_y: 1,
+                crop_width: Some(2),
+                crop_height: Some(2),
+                ..ResolvedModifications::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(cropped.dimensions(), (2, 2));
+        assert_eq!(cropped.get_pixel(0, 0).0, [10, 20, 7, 255]);
+        assert_eq!(cropped.get_pixel(1, 1).0, [20, 40, 7, 255]);
+
+        let clamped = apply_modifications(
+            source.clone(),
+            &ResolvedModifications {
+                crop_x: 2,
+                crop_y: 1,
+                crop_width: Some(99),
+                crop_height: Some(99),
+                ..ResolvedModifications::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(clamped.dimensions(), (2, 2));
+
+        let out_of_bounds = apply_modifications(
+            source.clone(),
+            &ResolvedModifications {
+                crop_x: 4,
+                ..ResolvedModifications::default()
+            },
+        )
+        .unwrap_err();
+        assert!(out_of_bounds.to_string().contains("crop_x"));
+
+        let rotated = apply_modifications(
+            source.clone(),
+            &ResolvedModifications {
+                rotate: 90,
+                ..ResolvedModifications::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(rotated.dimensions(), (3, 4));
+        assert_eq!(rotated.get_pixel(2, 0), source.get_pixel(0, 0));
+        assert_eq!(rotated.get_pixel(0, 0), source.get_pixel(0, 2));
+
+        let flipped = apply_modifications(
+            source.clone(),
+            &ResolvedModifications {
+                flip_horizontal: true,
+                flip_vertical: true,
+                ..ResolvedModifications::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(flipped.dimensions(), (4, 3));
+        assert_eq!(flipped.get_pixel(0, 0), source.get_pixel(3, 2));
+
+        let sized = apply_modifications(
+            RgbaImage::from_pixel(4, 2, Rgba([200, 100, 50, 255])),
+            &ResolvedModifications {
+                width: Some(8),
+                height: None,
+                ..ResolvedModifications::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(sized.dimensions(), (8, 4));
+        assert_eq!(sized.get_pixel(0, 0).0, [200, 100, 50, 255]);
+
+        let sized_by_height = apply_modifications(
+            RgbaImage::from_pixel(4, 2, Rgba([200, 100, 50, 255])),
+            &ResolvedModifications {
+                height: Some(3),
+                ..ResolvedModifications::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(sized_by_height.dimensions(), (6, 3));
+
+        let combined = apply_modifications(
+            source.clone(),
+            &ResolvedModifications {
+                crop_x: 1,
+                crop_width: Some(2),
+                rotate: 90,
+                flip_horizontal: true,
+                width: Some(4),
+                height: Some(4),
+                ..ResolvedModifications::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(combined.dimensions(), (4, 4));
+        // The source pattern was not mutated by the in-memory edits.
+        assert_eq!(source.dimensions(), (4, 3));
+        assert_eq!(source.get_pixel(0, 0).0, [0, 0, 7, 255]);
     }
 }
