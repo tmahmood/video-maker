@@ -2444,6 +2444,9 @@ mod tests {
         animation_builder_core::config::TextAnimationConfig {
             text: "MOVE".to_owned(),
             kind: Some(animation_builder_core::config::TextAnimationKind::Wave),
+            secondary_effect: Some(
+                animation_builder_core::config::TextAnimationSecondary::ColorTransition,
+            ),
             speed: Some(1.0),
             strength: None,
             font: None,
@@ -3024,7 +3027,10 @@ mod tests {
         assert!(INDEX_HTML.contains("valueSuffix: '%'"));
         assert!(INDEX_HTML.contains("function percentPositionControl"));
         assert!(INDEX_HTML.contains("id=\"text-animation-color-to\""));
-        assert!(INDEX_HTML.contains("'rainbow', 'color-transition'"));
+        assert!(INDEX_HTML.contains("id=\"text-animation-secondary\""));
+        assert!(INDEX_HTML.contains("TEXT_ANIMATION_SECONDARY_EFFECTS"));
+        assert!(INDEX_HTML.contains("Primary effect"));
+        assert!(INDEX_HTML.contains("Secondary effect"));
     }
 
     #[test]

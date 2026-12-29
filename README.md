@@ -127,12 +127,12 @@ session templates, and each session gets its own directory for uploaded images,
   watermark at the clicked canvas point; the X/Y position sliders are shown as
   percentages of the canvas width and height;
 - add an animated text overlay that stays visible above every image while a
-  selected effect (pulse, wave, bounce, shake, glow, rainbow or colour
-  transition) runs on its own timeline, independently of the image animations;
-  its Text animation card shows a live animated preview and exposes text,
-  effect, speed, strength, size, spacing, colours, opacity, position, margin,
-  coordinates and font controls, with X/Y position sliders shown as
-  percentages of the canvas;
+  selected primary effect (pulse, wave, bounce, shake, glow or rainbow) runs on
+  its own timeline, independently of the image animations, optionally combined
+  with a secondary colour transition effect; its Text animation card shows a
+  live animated preview and exposes text, primary and secondary effects, speed,
+  strength, size, spacing, colours, opacity, position, margin, coordinates and
+  font controls, with X/Y position sliders shown as percentages of the canvas;
 - arrange each image sequence on a timeline: drag or click an effect in the
   palette and drop it onto the Entry/Exit, Sub-effects or Motion lane; drag
   sub-animation and motion blocks to move their windows and drag block edges to
@@ -269,7 +269,8 @@ margin = 24
 # animations and timeline.
 [text_animation]
 text = "Animated title"
-type = "wave"              # none | pulse | wave | bounce | shake | glow | rainbow | color-transition
+type = "wave"              # primary: none | pulse | wave | bounce | shake | glow | rainbow
+secondary_effect = "color-transition"  # optional secondary: none | color-transition
 speed = 0.5                # cycles per second
 strength = 1.0             # effect strength multiplier
 size = 48                  # pixels
@@ -1076,7 +1077,8 @@ so it always appears on top.
 ```toml
 [text_animation]
 text = "Animated title"
-type = "wave"            # none | pulse | wave | bounce | shake | glow | rainbow | color-transition
+type = "wave"            # primary: none | pulse | wave | bounce | shake | glow | rainbow
+secondary_effect = "color-transition"  # optional secondary: none | color-transition
 speed = 0.5              # animation cycles per second
 strength = 1.0           # effect strength multiplier
 font = "fonts/MyFont.ttf" # optional; .ttf or .otf
@@ -1094,14 +1096,15 @@ margin = 24
 | Key | Meaning | Default |
 | --- | --- | --- |
 | `text` | Text to draw; an empty value disables the overlay | required |
-| `type` | Animation applied while the text stays visible: `none` (static), `pulse` (scale), `wave` (travelling vertical wave), `bounce` (sequential hops), `shake` (jitter), `glow` (pulsing halo), `rainbow` (cycling hue), `color-transition` (smoothly fades from `color` to `color_to` and back) | `none` |
+| `type` | Primary animation applied while the text stays visible: `none` (static), `pulse` (scale), `wave` (travelling vertical wave), `bounce` (sequential hops), `shake` (jitter), `glow` (pulsing halo), `rainbow` (cycling hue) | `none` |
+| `secondary_effect` | Optional secondary effect applied together with `type`: `none` or `color-transition` (smoothly fades from `color` to `color_to` and back) | `none` |
 | `speed` | Animation speed in cycles per second (0.05–10.0) | `0.5` |
 | `strength` | Effect strength multiplier (0.0–3.0) | `1.0` |
 | `font` | `.ttf` or `.otf` file, resolved like image paths | embedded DejaVu Sans |
 | `size` | Font size in pixels (1–1000) | `48` |
 | `letter_spacing` | Extra space between letters in pixels; negative values tighten the text | `0` |
-| `color` | Any CSS colour; starting colour for `color-transition` and used as-is except for `rainbow` | `#ffffff` |
-| `color_to` | Second colour for `color-transition` | `#ff0000` |
+| `color` | Any CSS colour; starting colour for the `color-transition` secondary effect and used as-is except for `rainbow` | `#ffffff` |
+| `color_to` | Second colour for the `color-transition` secondary effect | `#ff0000` |
 | `opacity` | `0.0`–`1.0` | `1.0` |
 | `position` | `top-left`, `top-center`, `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`, `bottom-right` | `center` |
 | `margin` | Distance from the canvas edges in pixels (0–10000) | `24` |

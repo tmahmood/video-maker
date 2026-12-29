@@ -223,8 +223,12 @@
                           <input id="text-animation-text" class="input input-sm w-full" type="text" placeholder="No animated text" autocomplete="off">
                         </label>
                         <label class="field flex min-w-0 flex-col gap-1">
-                          <span class="text-xs text-base-content/60">Animation</span>
+                          <span class="text-xs text-base-content/60">Primary effect</span>
                           <select id="text-animation-type" class="select select-sm w-full"></select>
+                        </label>
+                        <label class="field flex min-w-0 flex-col gap-1">
+                          <span class="text-xs text-base-content/60">Secondary effect</span>
+                          <select id="text-animation-secondary" class="select select-sm w-full"></select>
                         </label>
                         <div id="text-animation-speed-field"></div>
                         <div id="text-animation-strength-field"></div>
@@ -336,7 +340,8 @@ const FITS = ['contain', 'cover', 'stretch'];
 const DIRECTIONS = ['left', 'right', 'up', 'down'];
 const MOTION_KINDS = ['ken-burns', 'float', 'wave', 'ripple', 'lens', 'shimmer'];
 const MODES = ['pulse', 'in', 'out'];
-const TEXT_ANIMATION_KINDS = ['none', 'pulse', 'wave', 'bounce', 'shake', 'glow', 'rainbow', 'color-transition'];
+const TEXT_ANIMATION_KINDS = ['none', 'pulse', 'wave', 'bounce', 'shake', 'glow', 'rainbow'];
+const TEXT_ANIMATION_SECONDARY_EFFECTS = ['none', 'color-transition'];
 const WATERMARK_POSITIONS = [
   'top-left', 'top-center', 'top-right',
   'center-left', 'center', 'center-right',
@@ -2648,6 +2653,16 @@ function renderTextAnimation() {
     type.append(item);
   }
 
+  const secondary = $('#text-animation-secondary');
+  secondary.replaceChildren();
+  for (const option of [{ value: '', label: 'Default (none)' }, ...TEXT_ANIMATION_SECONDARY_EFFECTS]) {
+    const item = document.createElement('option');
+    item.value = typeof option === 'string' ? option : option.value;
+    item.textContent = typeof option === 'string' ? pretty(option) : option.label;
+    if ((textAnimation.secondary_effect ?? '') === item.value) item.selected = true;
+    secondary.append(item);
+  }
+
   const position = $('#text-animation-position');
   position.replaceChildren();
   for (const option of [{ value: '', label: 'Default (center)' }, ...WATERMARK_POSITIONS]) {
@@ -4291,6 +4306,7 @@ $('#text-animation-text').addEventListener('input', (event) => {
 });
 for (const [id, key] of [
   ['text-animation-type', 'type'],
+  ['text-animation-secondary', 'secondary_effect'],
   ['text-animation-position', 'position'],
   ['text-animation-font', 'font']
 ]) {

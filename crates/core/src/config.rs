@@ -273,11 +273,19 @@ pub enum WatermarkPosition {
 pub struct TextAnimationConfig {
     /// The text to draw.
     pub text: String,
-    /// Animation applied while the text stays visible: `none`, `pulse`, `wave`,
-    /// `bounce`, `shake`, `glow`, `rainbow` or `color-transition`. Defaults to
-    /// `none`.
+    /// Primary animation applied while the text stays visible: `none`, `pulse`,
+    /// `wave`, `bounce`, `shake`, `glow` or `rainbow`. Defaults to `none`.
     #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<TextAnimationKind>,
+    /// Optional secondary effect applied together with the primary animation:
+    /// `none` or `color-transition`. Defaults to `none`.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        alias = "secondary",
+        alias = "secondary_animation"
+    )]
+    pub secondary_effect: Option<TextAnimationSecondary>,
     /// Animation speed in cycles per second (`0.05`–`10.0`). Defaults to `0.5`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speed: Option<f64>,
@@ -299,8 +307,9 @@ pub struct TextAnimationConfig {
     /// `color-transition`, this is the starting colour.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
-    /// Second colour for `color-transition`; the text fades smoothly from
-    /// `color` to `color_to` and back. Defaults to `#ff0000`.
+    /// Second colour for the `color-transition` secondary effect; the text
+    /// fades smoothly from `color` to `color_to` and back. Defaults to
+    /// `#ff0000`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color_to: Option<String>,
     /// Text opacity from `0.0` to `1.0`. Defaults to `1.0`.
@@ -341,6 +350,15 @@ pub enum TextAnimationKind {
     Glow,
     /// Cycle the text colour smoothly through the rainbow.
     Rainbow,
+}
+
+/// Optional secondary text effect combined with the primary animation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum TextAnimationSecondary {
+    /// Apply no secondary effect.
+    #[default]
+    None,
     /// Gradually change the text colour from `color` to `color_to` and back.
     ColorTransition,
 }
@@ -1124,6 +1142,8 @@ pub struct ResolvedTextAnimation {
     pub x: Option<f32>,
     pub y: Option<f32>,
     pub kind: TextAnimationKind,
+    /// Optional secondary effect combined with the primary animation.
+    pub secondary_effect: TextAnimationSecondary,
     pub speed: f64,
     pub strength: f32,
 }
@@ -2123,7 +2143,8 @@ impl UserConfig {
 # Optional animated text drawn above every frame, independent of the images:
 #   [text_animation]
 #   text = \"Animated title\"
-#   type = \"wave\"           # none | pulse | wave | bounce | shake | glow | rainbow | color-transition
+#   type = \"wave\"           # primary: none | pulse | wave | bounce | shake | glow | rainbow
+#   secondary_effect = \"color-transition\"  # optional secondary: none | color-transition
 #   speed = 0.5              # animation cycles per second
 #   strength = 1.0           # effect strength multiplier
 #   size = 48
@@ -2752,6 +2773,7 @@ fn resolve_text_animation(
         x: config.x,
         y: config.y,
         kind: config.kind.unwrap_or_default(),
+        secondary_effect: config.secondary_effect.unwrap_or_default(),
         speed,
         strength,
     }))
@@ -4644,6 +4666,7 @@ mod tests {
         let text = resolved.text_animation.unwrap();
         assert_eq!(text.text, "hello");
         assert_eq!(text.kind, TextAnimationKind::None);
+        assert_eq!(text.secondary_effect, TextAnimationSecondary::None);
         assert_eq!(text.speed, 0.5);
         assert_eq!(text.strength, 1.0);
         assert_eq!(text.size, 48.0);
@@ -4665,6 +4688,7 @@ mod tests {
                 [text_animation]
                 text = "custom"
                 type = "wave"
+                secondary_effect = "color-transition"
                 speed = 1.5
                 strength = 2.0
                 size = 64
@@ -4685,6 +4709,10 @@ mod tests {
             .text_animation
             .unwrap();
         assert_eq!(text.kind, TextAnimationKind::Wave);
+        assert_eq!(
+            text.secondary_effect,
+            TextAnimationSecondary::ColorTransition
+        );
         assert_eq!(text.speed, 1.5);
         assert_eq!(text.strength, 2.0);
         assert_eq!(text.size, 64.0);

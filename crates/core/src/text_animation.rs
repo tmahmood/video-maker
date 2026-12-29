@@ -9,7 +9,9 @@ use ab_glyph::{point, Font, FontVec, Glyph, GlyphId, PxScale, PxScaleFont, Scale
 use anyhow::{anyhow, Result};
 use image::{Rgba, RgbaImage};
 
-use crate::config::{ResolvedTextAnimation, TextAnimationKind, WatermarkPosition};
+use crate::config::{
+    ResolvedTextAnimation, TextAnimationKind, TextAnimationSecondary, WatermarkPosition,
+};
 
 /// A loaded text animation, ready to draw onto composed frames.
 pub struct TextAnimation {
@@ -25,6 +27,7 @@ pub struct TextAnimation {
     x: Option<f32>,
     y: Option<f32>,
     kind: TextAnimationKind,
+    secondary_effect: TextAnimationSecondary,
     speed: f64,
     strength: f32,
 }
@@ -47,6 +50,7 @@ impl TextAnimation {
             x: config.x,
             y: config.y,
             kind: config.kind,
+            secondary_effect: config.secondary_effect,
             speed: config.speed,
             strength: config.strength,
         })
@@ -57,10 +61,8 @@ impl TextAnimation {
         if self.text.is_empty() || self.opacity <= 0.0 {
             return;
         }
-        let animated_color = matches!(
-            self.kind,
-            TextAnimationKind::Rainbow | TextAnimationKind::ColorTransition
-        );
+        let animated_color = self.kind == TextAnimationKind::Rainbow
+            || self.secondary_effect == TextAnimationSecondary::ColorTransition;
         if !animated_color && self.color.0[3] == 0 {
             return;
         }
@@ -136,7 +138,7 @@ impl TextAnimation {
     }
 
     fn glyph_color(&self, index: usize, time: f64) -> Rgba<u8> {
-        match self.kind {
+        let base_color = match self.kind {
             TextAnimationKind::Rainbow => {
                 let hue = (time * self.speed + index as f64 * 0.04).rem_euclid(1.0);
                 let (red, green, blue) = hsv_to_rgb(hue, 1.0, 1.0);
@@ -147,12 +149,13 @@ impl TextAnimation {
                     self.color.0[3],
                 ])
             }
-            TextAnimationKind::ColorTransition => {
-                let cycle = 0.5 - 0.5 * (std::f64::consts::TAU * self.speed * time).cos();
-                lerp_color(self.color, self.color_to, cycle)
-            }
             _ => self.color,
+        };
+        if self.secondary_effect == TextAnimationSecondary::ColorTransition {
+            let cycle = 0.5 - 0.5 * (std::f64::consts::TAU * self.speed * time).cos();
+            return lerp_color(self.color, self.color_to, cycle);
         }
+        base_color
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -366,6 +369,7 @@ mod tests {
             x: None,
             y: None,
             kind: TextAnimationKind::None,
+            secondary_effect: TextAnimationSecondary::None,
             speed: 1.0,
             strength: 1.0,
         };
@@ -401,7 +405,6 @@ mod tests {
             TextAnimationKind::Shake,
             TextAnimationKind::Glow,
             TextAnimationKind::Rainbow,
-            TextAnimationKind::ColorTransition,
         ] {
             let mut first = canvas();
             let mut second = canvas();
@@ -424,7 +427,7 @@ mod tests {
         let mut middle = canvas();
         let mut end = canvas();
         let animation = animation(|config| {
-            config.kind = TextAnimationKind::ColorTransition;
+            config.secondary_effect = TextAnimationSecondary::ColorTransition;
             config.color = Rgba([255, 255, 255, 255]);
             config.color_to = Rgba([255, 0, 0, 255]);
             config.speed = 1.0;
@@ -445,6 +448,31 @@ mod tests {
         assert_eq!(start_pixel, [255, 255, 255, 255]);
         assert!(middle_pixel[1] > 0 && middle_pixel[1] < 255);
         assert_eq!(end_pixel, [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn secondary_color_transition_combines_with_a_primary_effect() {
+        let mut first = canvas();
+        let mut second = canvas();
+        let animation = animation(|config| {
+            config.kind = TextAnimationKind::Wave;
+            config.secondary_effect = TextAnimationSecondary::ColorTransition;
+            config.color = Rgba([255, 255, 255, 255]);
+            config.color_to = Rgba([0, 0, 255, 255]);
+            config.speed = 1.0;
+        });
+        animation.draw(&mut first, 0.0);
+        animation.draw(&mut second, 0.35);
+        assert_ne!(first, second);
+        let has_white =
+            |image: &RgbaImage| image.pixels().any(|pixel| pixel.0 == [255, 255, 255, 255]);
+        let has_blue = |image: &RgbaImage| {
+            image
+                .pixels()
+                .any(|pixel| pixel.0[2] > pixel.0[0] + 40 && pixel.0[2] > pixel.0[1] + 40)
+        };
+        assert!(has_white(&first));
+        assert!(has_blue(&second), "colour should shift together with wave");
     }
 
     #[test]

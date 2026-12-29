@@ -2384,6 +2384,33 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
   and `git diff --check` pass.
 
+### CR-090 — Colour transition as secondary text effect
+
+- **Status:** done on `feature/text-secondary-effect`.
+- **Request:** make the colour transition a secondary effect that is applied
+  together with the primary effect.
+- **Design:**
+  - Remove `color-transition` from `TextAnimationKind` (primary effect) and add
+    `TextAnimationSecondary` (`none`, `color-transition`) on a new
+    `secondary_effect` field (accepting `secondary`/`secondary_animation`
+    aliases).
+  - The renderer applies secondary colour interpolation together with any
+    primary shape/glow/rainbow animation; when both `rainbow` and the colour
+    transition are selected, the transition colours take precedence.
+  - Rename the UI primary dropdown to "Primary effect" and add a "Secondary
+    effect" dropdown; update schema, README and tests.
+- **Tasks:**
+  - [x] Config/enum split, validation, schema and public exports.
+  - [x] Combined renderer behavior and tests.
+  - [x] Web UI controls, tests, README and PLAN.
+  - [x] Run fmt, Clippy, tests, rustdoc and HTML/JS checks; then merge to
+    `main`.
+- **Verification:** 167 unit tests (110 core + 30 render + 27 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
+  rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
+  and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

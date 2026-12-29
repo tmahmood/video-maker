@@ -56,8 +56,8 @@ pub use animation_builder_core::config::{
     OutputConfig, ResolvedAnimation, ResolvedConfig, ResolvedMotion, ResolvedShowcase,
     ResolvedSubAnimation, ResolvedTextAnimation, ResolvedTransition, ResolvedWatermark,
     RippleCount, ShowcaseConfig, ShowcaseFrameCounts, SubAnimationConfig, SubAnimationMode,
-    TextAnimationConfig, TextAnimationKind, TransitionConfig, UserConfig, WatermarkConfig,
-    WatermarkPosition,
+    TextAnimationConfig, TextAnimationKind, TextAnimationSecondary, TransitionConfig, UserConfig,
+    WatermarkConfig, WatermarkPosition,
 };
 pub use animation_builder_core::node_graph::{
     builtin_preset, GraphNodeConfig, GraphNodeKind, MathOp, NodeGraphConfig,

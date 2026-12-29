@@ -2800,7 +2800,7 @@
           ]
         },
         "color_to": {
-          "description": "Second colour for `color-transition`; the text fades smoothly from\n`color` to `color_to` and back. Defaults to `#ff0000`.",
+          "description": "Second colour for the `color-transition` secondary effect; the text\nfades smoothly from `color` to `color_to` and back. Defaults to\n`#ff0000`.",
           "type": [
             "string",
             "null"
@@ -2848,6 +2848,17 @@
             }
           ]
         },
+        "secondary_effect": {
+          "description": "Optional secondary effect applied together with the primary animation:\n`none` or `color-transition`. Defaults to `none`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextAnimationSecondary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "size": {
           "description": "Font size in pixels. Defaults to `48`.",
           "type": [
@@ -2877,7 +2888,7 @@
           "type": "string"
         },
         "type": {
-          "description": "Animation applied while the text stays visible: `none`, `pulse`, `wave`,\n`bounce`, `shake`, `glow`, `rainbow` or `color-transition`. Defaults to\n`none`.",
+          "description": "Primary animation applied while the text stays visible: `none`, `pulse`,\n`wave`, `bounce`, `shake`, `glow` or `rainbow`. Defaults to `none`.",
           "anyOf": [
             {
               "$ref": "#/$defs/TextAnimationKind"
@@ -2945,6 +2956,16 @@
           "description": "Cycle the text colour smoothly through the rainbow.",
           "type": "string",
           "const": "rainbow"
+        }
+      ]
+    },
+    "TextAnimationSecondary": {
+      "description": "Optional secondary text effect combined with the primary animation.",
+      "oneOf": [
+        {
+          "description": "Apply no secondary effect.",
+          "type": "string",
+          "const": "none"
         },
         {
           "description": "Gradually change the text colour from `color` to `color_to` and back.",
