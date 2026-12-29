@@ -124,13 +124,14 @@ session templates, and each session gets its own directory for uploaded images,
 - add an optional text watermark with position, size, letter spacing, colour,
   opacity, margin, and an embedded or uploaded font; its Watermark card shows
   a live static-image preview, and clicking the preview repositions the
-  watermark by setting its X/Y coordinates at the clicked canvas point;
+  watermark at the clicked canvas point; the X/Y position sliders are shown as
+  percentages of the canvas width and height;
 - add an animated text overlay that stays visible above every image while a
   selected effect (pulse, wave, bounce, shake, glow or rainbow) runs on its
   own timeline, independently of the image animations; its Text animation card
   shows a live animated preview and exposes text, effect, speed, strength,
   size, spacing, colour, opacity, position, margin, coordinates and font
-  controls;
+  controls, with X/Y position sliders shown as percentages of the canvas;
 - arrange each image sequence on a timeline: drag or click an effect in the
   palette and drop it onto the Entry/Exit, Sub-effects or Motion lane; drag
   sub-animation and motion blocks to move their windows and drag block edges to

@@ -2997,8 +2997,8 @@ mod tests {
         assert!(INDEX_HTML.contains("x-preview-width"));
         assert!(INDEX_HTML.contains("x-preview-height"));
         assert!(INDEX_HTML.contains("addEventListener('click', applyWatermarkPreviewClick)"));
-        assert!(INDEX_HTML.contains("watermarkPositionControls.x?.setValue(position.x)"));
-        assert!(INDEX_HTML.contains("watermarkPositionControls.y?.setValue(position.y)"));
+        assert!(INDEX_HTML.contains("watermarkPositionControls.x?.setValue(position.xPercent)"));
+        assert!(INDEX_HTML.contains("watermarkPositionControls.y?.setValue(position.yPercent)"));
         assert!(INDEX_HTML.contains("scheduleWatermarkPreviewRefresh(0)"));
         assert!(INDEX_HTML.contains("Click the image to place the watermark at that X/Y position."));
     }
@@ -3018,6 +3018,10 @@ mod tests {
         assert!(INDEX_HTML.contains("TEXT_ANIMATION_KINDS"));
         assert!(INDEX_HTML.contains("'pulse', 'wave', 'bounce', 'shake', 'glow', 'rainbow'"));
         assert!(INDEX_HTML.contains("scheduleTextAnimationPreviewRefresh(0)"));
+        assert!(INDEX_HTML.contains("X position (%)"));
+        assert!(INDEX_HTML.contains("Y position (%)"));
+        assert!(INDEX_HTML.contains("valueSuffix: '%'"));
+        assert!(INDEX_HTML.contains("function percentPositionControl"));
     }
 
     #[test]

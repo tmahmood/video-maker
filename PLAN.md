@@ -2332,6 +2332,31 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
   and `git diff --check` pass.
 
+### CR-088 — Percentage position sliders
+
+- **Status:** done on `feature/position-percent-sliders`.
+- **Request:** make the position sliders percentage instead of actual value.
+- **Design:**
+  - Add percentage formatting/conversion helpers (`canvasDimensions`,
+    `percentPositionControl`, `mountPercentPositionField`) and a
+    `valueSuffix` option to slider controls.
+  - Show watermark and text-animation X/Y sliders as `0`–`100`% of the canvas
+    width/height with a `%` badge, converting to/from stored canvas pixels.
+  - Show motion clear/center X/Y sliders as percentages of the canvas too.
+  - Convert watermark click-to-reposition values to percentages for the
+    sliders while still storing canvas pixel coordinates.
+- **Tasks:**
+  - [x] Percentage slider helper and `%` value suffix.
+  - [x] Update watermark, text animation and motion position sliders.
+  - [x] Update tests, README and PLAN.
+  - [x] Run fmt, Clippy, tests, rustdoc and HTML/JS checks; then merge to
+    `main`.
+- **Verification:** 165 unit tests (108 core + 30 render + 27 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
+  rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
+  and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
