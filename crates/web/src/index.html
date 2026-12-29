@@ -1,891 +1,233 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>Animation Builder</title>
-<style>
-  :root {
-    --bg: #101216;
-    --card: #171a21;
-    --card-2: #1d212a;
-    --line: #2c313c;
-    --text: #eef1f6;
-    --muted: #9aa3b2;
-    --accent: #5b8cff;
-    --accent-2: #4072e8;
-    --danger: #ff6b6b;
-    --ok: #50d890;
-    --radius: 14px;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  header {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 6px 12px;
-    background: rgba(16, 18, 22, .94);
-    border-bottom: 1px solid var(--line);
-    backdrop-filter: blur(8px);
-  }
-  .header-heading { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 0 0 auto; }
-  header h1 { font-size: .95rem; margin: 0; letter-spacing: .01em; white-space: nowrap; }
-  #back { min-height: 26px; padding: 2px 8px; font-size: .76rem; }
-  .header-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; flex: 1 1 auto; flex-wrap: wrap; }
-  #header-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
-  .menubar {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 2px;
-    padding: 2px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--card);
-  }
-  .menubar > [role="menuitem"] {
-    min-height: 26px;
-    padding: 3px 8px;
-    border-color: transparent;
-    background: transparent;
-    font-size: .75rem;
-    white-space: nowrap;
-  }
-  .menubar > [role="menuitem"]:hover,
-  .menubar > [role="menuitem"]:focus-visible { background: var(--card-2); border-color: var(--line); }
-  .menubar > [role="menuitem"].primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .menubar > [role="menuitem"].danger { color: var(--danger); }
-  main { width: 100%; max-width: none; margin: 0; padding: 10px; }
-  h2 { font-size: .95rem; margin: 0 0 8px; }
-  h3 { font-size: .88rem; margin: 0 0 6px; }
-  .muted { color: var(--muted); font-size: .78rem; }
-  .card {
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 10px;
-    margin: 0 0 10px;
-  }
-  .subcard {
-    background: var(--card-2);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 8px 10px;
-    margin-top: 8px;
-  }
-  .subcard summary { cursor: pointer; font-weight: 600; font-size: .84rem; }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-    gap: 8px;
-  }
-  .field { display: flex; flex-direction: column; gap: 3px; font-size: .78rem; color: var(--muted); }
-  input, select, textarea {
-    width: 100%;
-    min-height: 34px;
-    padding: 5px 8px;
-    color: var(--text);
-    background: #0e1014;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    font: inherit;
-    font-size: 14px;
-  }
-  input[type="checkbox"] { width: auto; min-height: auto; accent-color: var(--accent); }
-  input[type="range"] {
-    width: 100%;
-    min-width: 0;
-    height: 20px;
-    min-height: 20px;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    accent-color: var(--accent);
-    cursor: pointer;
-  }
-  input[type="range"]:focus { outline: none; }
-  input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-  .slider-control { display: flex; align-items: center; gap: 6px; min-height: 34px; min-width: 0; }
-  .slider-control input[type="range"] { flex: 1 1 auto; width: auto; min-width: 0; }
-  .slider-value { flex: 0 0 auto; min-width: 30px; text-align: right; font-size: .74rem; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .slider-value.is-default { color: var(--muted); }
-  .slider-control .slider-reset { min-width: 22px; min-height: 22px; padding: 0 5px; border-radius: 6px; font-size: .72rem; line-height: 1; }
-  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-  button, .button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    min-height: 32px;
-    padding: 5px 10px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--card-2);
-    color: var(--text);
-    font: inherit;
-    font-size: .82rem;
-    font-weight: 600;
-    text-decoration: none;
-    cursor: pointer;
-  }
-  button:disabled { opacity: .5; cursor: wait; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button.ghost { background: transparent; }
-  button.danger { color: var(--danger); }
-  button.small { min-height: 26px; padding: 3px 7px; font-size: .75rem; }
-  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
-  .actions .button { flex: 1 1 auto; }
-  .top-actions { display: flex; gap: 6px; align-items: center; }
-  .sessions { display: grid; gap: 8px; }
-  .session {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    width: 100%;
-    text-align: left;
-    min-height: 46px;
-  }
-  .session .name { font-weight: 650; }
-  .badge {
-    display: inline-block;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: #23344f;
-    color: #b9d0ff;
-    font-size: .72rem;
-    font-weight: 600;
-  }
-  .image-card { padding: 8px; }
-  .image-head { display: flex; align-items: center; gap: 8px; }
-  .thumb {
-    width: 48px;
-    height: 48px;
-    object-fit: cover;
-    border-radius: 9px;
-    border: 1px solid var(--line);
-    background: #000;
-    flex: 0 0 auto;
-  }
-  .thumb.placeholder { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: .75rem; }
-  #template-image-preview { margin-top: 10px; }
-  #template-image-preview .thumb { width: 96px; height: 96px; }
-  .image-title { min-width: 0; flex: 1; display: flex; flex-direction: column; }
-  .image-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .icon-actions { display: flex; gap: 4px; flex: 0 0 auto; }
-  .icon-actions button { min-width: 30px; min-height: 30px; padding: 3px 6px; }
-  .anim-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-top: 8px; }
-  .animation-box { background: var(--card-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
-  .animation-box h4 { margin: 0 0 6px; font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-  .sweep-box { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
-  .sweep-box h4 { margin: 0 0 8px; font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-  .anim-preview { margin: 0 0 8px; }
-  .anim-preview-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .anim-preview-status { min-height: 0; font-size: .82rem; }
-  .anim-preview-body { margin-top: 8px; }
-  .anim-preview-frame { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; background: #000; }
-  .watermark-preview { margin: 0 0 8px; }
-  .watermark-preview-stage {
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: #000;
-    cursor: crosshair;
-    line-height: 0;
-  }
-  .watermark-preview-stage img {
-    display: block;
-    width: 100%;
-    height: auto;
-    user-select: none;
-    -webkit-user-drag: none;
-  }
-  .watermark-preview-empty { margin: 0; }
-  .watermark-preview-hint { margin: 6px 0 0; }
-  .watermark-preview-status { display: block; min-height: 0; font-size: .82rem; }
-  .sub-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; align-items: end; padding: 8px 0; border-bottom: 1px solid var(--line); }
-  .drop {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 48px;
-    margin-bottom: 8px;
-    border: 2px dashed var(--line);
-    border-radius: var(--radius);
-    color: var(--muted);
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .drop:hover { border-color: var(--accent); color: var(--text); }
-  .status { min-height: 24px; font-size: .9rem; color: var(--muted); }
-  .status.ok { color: var(--ok); }
-  .status.error { color: var(--danger); }
-  video { width: 100%; max-height: 70vh; border-radius: 12px; background: #000; margin-bottom: 10px; }
-  .empty { padding: 24px 12px; text-align: center; color: var(--muted); }
-  [hidden] { display: none !important; }
-
-  .animation-box.node-graph-active { grid-column: 1 / -1; }
-  .node-graph-editor { margin-top: 10px; }
-  .node-graph-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 8px; }
-  .node-graph-toolbar .field { min-width: 150px; flex: 1 1 160px; }
-  .node-graph-toolbar button { min-height: 32px; }
-  .node-graph-hint { margin: 0 0 8px; font-size: .8rem; }
-  .node-graph-stage {
-    overflow: auto;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background:
-      radial-gradient(circle at 1px 1px, #2a303c 1px, transparent 1px) 0 0 / 20px 20px,
-      #0d1015;
-    max-height: 680px;
-  }
-  .node-graph-canvas { position: relative; min-width: 100%; min-height: 240px; }
-  .node-graph-edges { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
-  .node-edge { fill: none; stroke: var(--accent); stroke-width: 2; opacity: .8; }
-  .node-edge-label { fill: var(--muted); font-size: 10px; font-family: system-ui, sans-serif; }
-  .node-card {
-    position: absolute;
-    width: 300px;
-    background: #151a22;
-    border: 1px solid #384151;
-    border-radius: 10px;
-    box-shadow: 0 8px 22px rgba(0, 0, 0, .32);
-    font-size: .8rem;
-  }
-  .node-card.dragging { box-shadow: 0 12px 30px rgba(0, 0, 0, .55); border-color: var(--accent); z-index: 5; }
-  .node-card-header {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 7px 8px;
-    background: #1e2532;
-    border-bottom: 1px solid #303949;
-    border-radius: 9px 9px 0 0;
-  }
-  .node-drag-handle { cursor: grab; color: var(--muted); touch-action: none; user-select: none; padding: 2px; }
-  .node-drag-handle:active { cursor: grabbing; }
-  .node-card-header .node-id-input { min-height: 32px; padding: 4px 7px; font-size: .8rem; font-weight: 600; flex: 1; min-width: 0; }
-  .node-card-header select { min-height: 32px; padding: 4px 6px; font-size: .78rem; width: 130px; flex: 0 0 auto; }
-  .node-card-header .node-remove { min-height: 30px; padding: 2px 7px; flex: 0 0 auto; }
-  .node-card-body { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
-  .node-card input, .node-card select { min-height: 32px; padding: 5px 7px; font-size: .78rem; border-radius: 7px; }
-  .node-card input[type="range"] { min-height: 22px; height: 22px; padding: 0; border: 0; border-radius: 0; background: transparent; }
-  .node-card .slider-control { gap: 5px; min-height: 32px; }
-  .node-card .slider-value { min-width: 26px; font-size: .72rem; }
-  .node-card .slider-control .slider-reset { min-width: 22px; min-height: 22px; padding: 0 4px; font-size: .68rem; }
-  .node-card .field { font-size: .74rem; gap: 3px; }
-  .node-card .grid { grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 7px; }
-  .node-card .sweep-box { margin-top: 2px; padding-top: 8px; }
-  .node-card .sweep-box h4 { font-size: .68rem; margin-bottom: 6px; }
-  .node-port-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(130px, 150px); gap: 4px; }
-  .node-sources { display: flex; flex-direction: column; gap: 5px; }
-  .node-source-row { display: grid; grid-template-columns: minmax(0, 1fr) 32px; gap: 4px; }
-  .node-source-row button { min-height: 32px; padding: 2px 6px; }
-  .node-graph-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; }
-  .timeline-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
-  .timeline-panel-head h2 { margin: 0; }
-  .timeline-panel-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-  .timeline-panel-actions .drop {
-    min-height: 30px;
-    margin: 0;
-    padding: 3px 9px;
-    border-width: 1px;
-    border-radius: 8px;
-    font-size: .76rem;
-    font-weight: 600;
-  }
-  #session-template-hint { margin: 0 0 6px; }
-  .timeline-toolbar { margin-bottom: 8px; }
-  .timeline-palette { display: flex; flex-direction: column; gap: 6px; }
-  .timeline-palette-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card-2); }
-  .palette-label { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-right: 4px; }
-  .palette-chip {
-    min-height: 26px;
-    padding: 3px 8px;
-    border-radius: 999px;
-    border: 1px solid #354158;
-    background: #172133;
-    color: #cfe0ff;
-    font-size: .76rem;
-    font-weight: 600;
-    cursor: grab;
-    user-select: none;
-  }
-  .palette-chip.motion { border-color: #2f5a4e; background: #12231e; color: #b5f1df; }
-  .palette-chip:hover { border-color: var(--accent); }
-  .palette-chip.armed { outline: 2px solid var(--accent); outline-offset: 1px; background: #223c6b; color: #fff; }
-  .palette-chip:active { cursor: grabbing; }
-  .timeline-hint { margin: 8px 0 0; font-size: .8rem; }
-  .timeline-scroll {
-    overflow-x: auto;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background:
-      linear-gradient(180deg, rgba(255, 255, 255, .02), transparent 90px),
-      #0d1015;
-  }
-  .timeline-inner { min-width: 100%; position: relative; }
-  .timeline-row { display: flex; align-items: stretch; border-top: 1px solid var(--line); }
-  .timeline-row:first-child { border-top: 0; }
-  .timeline-label {
-    position: sticky;
-    left: 0;
-    z-index: 6;
-    width: 132px;
-    flex: 0 0 132px;
-    display: flex;
-    align-items: center;
-    padding: 8px 10px;
-    background: #12161e;
-    border-right: 1px solid var(--line);
-    color: var(--muted);
-    font-size: .72rem;
-    font-weight: 600;
-    letter-spacing: .04em;
-    text-transform: uppercase;
-  }
-  .timeline-ruler-row { min-height: 30px; }
-  .timeline-ruler { min-height: 30px; }
-  .timeline-tick {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    padding: 5px 0 0 4px;
-    border-left: 1px solid #2f3643;
-    color: var(--muted);
-    font-size: .67rem;
-    white-space: nowrap;
-    pointer-events: none;
-  }
-  .timeline-lane { position: relative; flex: 0 0 auto; min-height: 54px; }
-  .timeline-lane-images { min-height: 74px; }
-  .timeline-lane.armed-target { cursor: copy; background: rgba(91, 140, 255, .08); }
-  .timeline-lane.drag-over { background: rgba(91, 140, 255, .18); box-shadow: inset 0 0 0 1px var(--accent); }
-  .timeline-image-clip {
-    position: absolute;
-    top: 9px;
-    bottom: 9px;
-    min-width: 10px;
-    border: 1px solid #3b4861;
-    border-radius: 8px;
-    background: #192233;
-    overflow: hidden;
-    cursor: pointer;
-    transition: border-color .12s ease, box-shadow .12s ease;
-  }
-  .timeline-image-clip.selected { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(91, 140, 255, .28); z-index: 2; }
-  .timeline-clip-thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .28; pointer-events: none; }
-  .timeline-clip-label { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; overflow: hidden; }
-  .timeline-clip-label strong { font-size: .78rem; white-space: nowrap; }
-  .timeline-clip-label span { color: var(--muted); font-size: .68rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .timeline-block {
-    position: absolute;
-    top: 9px;
-    bottom: 9px;
-    min-width: 8px;
-    display: flex;
-    align-items: center;
-    padding: 4px 9px;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    font-size: .72rem;
-    font-weight: 600;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    cursor: grab;
-    user-select: none;
-    touch-action: none;
-    transition: box-shadow .12s ease;
-  }
-  .timeline-block.entry { background: #1d3350; border-color: #3d6ca8; color: #d6e8ff; }
-  .timeline-block.exit { background: #322345; border-color: #6c4c9d; color: #ecdfff; }
-  .timeline-block.sub { background: #13373a; border-color: #2c7b82; color: #c5f5f7; }
-  .timeline-block.motion { background: #17362c; border-color: #2f7d64; color: #c6f4e3; }
-  .timeline-block.inherited { background: transparent; border-style: dashed; opacity: .82; cursor: pointer; }
-  .timeline-block.selected { box-shadow: 0 0 0 2px #fff, 0 4px 14px rgba(0, 0, 0, .35); z-index: 4; }
-  .timeline-block.dragging { cursor: grabbing; z-index: 5; box-shadow: 0 8px 20px rgba(0, 0, 0, .5); }
-  .timeline-block-label { overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
-  .timeline-resize {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    right: 0;
-    width: 10px;
-    cursor: ew-resize;
-    touch-action: none;
-  }
-  .timeline-resize.left { right: auto; left: 0; }
-  .timeline-resize::after {
-    content: "";
-    position: absolute;
-    top: 25%;
-    bottom: 25%;
-    right: 3px;
-    width: 2px;
-    border-radius: 2px;
-    background: rgba(255, 255, 255, .45);
-  }
-  .timeline-resize.left::after { right: auto; left: 3px; }
-  .timeline-inspector { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .timeline-inspector-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-  .timeline-inspector-title { display: flex; flex-direction: column; gap: 2px; }
-  .timeline-inspector-title strong { font-size: .95rem; }
-  .timeline-inspector-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-  .timeline-inspector-actions button { min-height: 30px; padding: 3px 8px; font-size: .76rem; }
-  .timeline-inspector-body { display: flex; flex-direction: column; gap: 10px; }
-  .timeline-inspector-body .grid { align-items: end; }
-  .timeline-inspector-hint { margin: 0; font-size: .8rem; }
-  .timeline-inspector .subcard { margin-top: 0; }
-  .timeline-inspector .node-graph-editor { margin-top: 0; }
-  .property-group-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    padding: 4px;
-    margin: 0 0 8px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--card-2);
-  }
-  .property-group-tab {
-    min-height: 28px;
-    padding: 3px 9px;
-    border: 1px solid transparent;
-    border-radius: 7px;
-    background: transparent;
-    color: var(--muted);
-    font-size: .78rem;
-  }
-  .property-group-tab:hover,
-  .property-group-tab:focus-visible { color: var(--text); border-color: var(--line); }
-  .property-group-tab[aria-selected="true"] {
-    background: #223c6b;
-    border-color: var(--accent);
-    color: #fff;
-  }
-  .property-group-panels,
-  .property-group-panel { min-width: 0; }
-  .property-group-panel > .sweep-box,
-  .property-group-panel > .node-graph-editor {
-    margin-top: 0;
-    padding-top: 0;
-    border-top: 0;
-  }
-  .property-group-panel > .sweep-box > h4 { display: none; }
-  .inspector-panel {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 10px;
-    z-index: 60;
-    display: flex;
-    flex-direction: column;
-    width: min(1100px, calc(100vw - 20px));
-    max-height: min(60vh, 540px);
-    margin-inline: auto;
-    background: var(--card);
-    border: 1px solid #4a5a76;
-    border-radius: 14px;
-    box-shadow: 0 -14px 40px rgba(0, 0, 0, .55);
-    overflow: hidden;
-    animation: inspector-panel-in .18s ease-out;
-  }
-  @keyframes inspector-panel-in {
-    from { opacity: 0; transform: translateY(18px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .inspector-panel { animation: none; }
-  }
-  .inspector-panel-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 6px 10px;
-    border-bottom: 1px solid var(--line);
-    background: #12161e;
-  }
-  .inspector-panel-bar h2 { margin: 0; font-size: .82rem; letter-spacing: .02em; }
-  .inspector-panel-close { min-width: 30px; min-height: 28px; padding: 2px 8px; font-size: .78rem; }
-  .inspector-panel-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    padding: 10px 12px;
-    overflow-y: auto;
-  }
-  .inspector-panel-body .timeline-inspector { margin-top: 0; padding-top: 0; border-top: 0; }
-  .inspector-panel .animation-preview-column .anim-preview-frame { max-height: 190px; width: auto; max-width: 100%; margin: 0 auto; }
-  .inspector-panel .timeline-inspector-head { margin-bottom: 8px; }
-  .inspector-panel .timeline-inspector-title strong { font-size: .88rem; }
-  .inspector-panel .timeline-inspector-title .muted { font-size: .76rem; }
-  .inspector-panel .timeline-inspector-actions button { min-height: 30px; padding: 2px 8px; font-size: .75rem; }
-  .inspector-panel .timeline-inspector-body { gap: 8px; }
-  .inspector-panel .timeline-inspector-hint { font-size: .76rem; }
-  .inspector-panel .timeline-inspector-split { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .inspector-panel .field { gap: 3px; font-size: .78rem; }
-  .inspector-panel select,
-  .inspector-panel input:not([type="checkbox"]):not([type="range"]),
-  .inspector-panel textarea { min-height: 34px; padding: 5px 7px; font-size: 14px; }
-  .inspector-panel .slider-control { min-height: 34px; gap: 6px; }
-  .inspector-panel .slider-value { font-size: .74rem; min-width: 28px; }
-  .inspector-panel .slider-control .slider-reset { min-width: 24px; min-height: 24px; padding: 0 5px; font-size: .72rem; }
-  .inspector-panel .actions { margin: 6px 0 0; }
-  .global-settings { width: 100%; margin: 0 0 10px; }
-  .global-settings-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    padding: 4px;
-    margin: 0 0 6px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--card);
-  }
-  .global-settings-tab,
-  .global-settings-subtab {
-    min-height: 30px;
-    padding: 4px 10px;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--muted);
-    font-size: .85rem;
-  }
-  .global-settings-tab:hover,
-  .global-settings-subtab:hover { color: var(--text); border-color: var(--line); }
-  .global-settings-tab[aria-selected="true"],
-  .global-settings-subtab[aria-selected="true"] {
-    background: #223c6b;
-    border-color: var(--accent);
-    color: #fff;
-  }
-  .global-settings-panel {
-    margin: 0;
-    min-width: 0;
-  }
-  .global-settings-global-layout {
-    display: grid;
-    grid-template-columns: minmax(130px, 170px) minmax(0, 1fr);
-    gap: 10px;
-    align-items: start;
-  }
-  .global-settings-subtabs {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 4px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--card-2);
-  }
-  .global-settings-subtab {
-    width: 100%;
-    justify-content: flex-start;
-    text-align: left;
-  }
-  .global-settings-subpanels { min-width: 0; }
-  .global-settings-panel,
-  .global-settings-subpanel {
-    padding: 8px 10px;
-  }
-  .global-settings-subpanel {
-    margin: 0;
-    min-width: 0;
-  }
-  .global-settings-subpanel .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .watermark-panel {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-    align-items: start;
-  }
-  .watermark-panel .watermark-preview { margin: 0; }
-  .editor-images-column { min-width: 0; width: 100%; }
-  .editor-images-column > .card:last-of-type { margin-bottom: 0; }
-  .timeline-inspector-split {
-    display: grid;
-    grid-template-columns: minmax(190px, 34%) minmax(0, 1fr);
-    gap: 14px;
-    align-items: start;
-  }
-  .animation-preview-column, .animation-config-column { min-width: 0; }
-  .animation-preview-column .anim-preview { margin: 0; }
-  .animation-config-column { display: flex; flex-direction: column; gap: 10px; }
-  .animation-config-column .sweep-box { margin-top: 0; }
-  .sub-animation-inspector .animation-config-column > .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .inspector-panel .timeline-inspector-split,
-  .inspector-panel .grid,
-  .inspector-panel .sub-animation-inspector .animation-config-column > .grid,
-  .inspector-panel .sub-row,
-  .inspector-panel .node-card .grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .inspector-panel .node-graph-toolbar {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .inspector-panel .node-graph-toolbar .field {
-    min-width: 0;
-    flex: 0 0 auto;
-  }
-  .inspector-panel .node-port-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .editor-timeline-card { margin: 0; }
-  #timeline, #image-inspector { min-width: 0; }
-  #image-inspector > .timeline-inspector {
-    margin-top: 0;
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  @media (max-width: 1100px) {
-    .watermark-panel { grid-template-columns: minmax(0, 1fr); }
-  }
-  @media (max-width: 720px) {
-    .timeline-inspector-split { grid-template-columns: minmax(0, 1fr); }
-  }
-  @media (max-width: 900px) {
-    header { flex-wrap: wrap; }
-    .header-right { flex: 1 1 100%; flex-direction: column; align-items: stretch; gap: 4px; }
-    #header-note { max-width: none; align-self: flex-start; }
-    .menubar { width: 100%; justify-content: stretch; flex-wrap: wrap; }
-    .menubar > [role="menuitem"] { flex: 1 1 auto; justify-content: center; }
-  }
-  @media (max-width: 600px) {
-    .inspector-panel {
-      left: 0;
-      right: 0;
-      bottom: 0;
-      width: 100%;
-      max-width: none;
-      max-height: 78vh;
-      border-radius: 14px 14px 0 0;
-    }
-  }
-  @media (max-width: 560px) {
-    .global-settings-global-layout {
-      grid-template-columns: minmax(100px, 130px) minmax(0, 1fr);
-      gap: 6px;
-    }
-    .global-settings-subpanel .grid { grid-template-columns: minmax(0, 1fr); }
-  }
-  @media (max-width: 520px) {
-    main { padding: 8px; }
-    .actions button, .actions .button { flex-basis: 100%; }
-    .image-head { align-items: flex-start; }
-    .icon-actions { flex-wrap: wrap; justify-content: flex-end; }
-    .sub-animation-inspector .animation-config-column > .grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-</style>
+<link rel="stylesheet" href="/assets/tailwind-daisyui.css">
+<link rel="stylesheet" href="/assets/app.css">
 </head>
-<body>
-<header>
-  <div class="header-heading">
-    <button id="back" class="ghost small" hidden>← Back</button>
-    <h1>Animation Builder</h1>
+<body class="min-h-screen bg-base-100 pb-[env(safe-area-inset-bottom)] text-base-content antialiased">
+<header class="navbar sticky top-0 z-30 min-h-0 flex-wrap gap-2 border-b border-base-300 bg-base-100/95 px-3 py-1.5 backdrop-blur max-[900px]:flex-col max-[900px]:items-stretch">
+  <div class="header-heading flex min-w-0 flex-none items-center gap-2">
+    <button id="back" class="btn btn-ghost btn-xs" hidden>← Back</button>
+    <h1 class="truncate text-base font-bold tracking-tight">Animation Builder</h1>
   </div>
-  <div class="header-right">
-    <span id="header-note" class="muted"></span>
-    <nav id="editor-actions" class="menubar" role="menubar" aria-label="Editor actions" hidden>
-      <button type="button" id="save" role="menuitem">Save</button>
-      <button type="button" id="render" class="primary" role="menuitem">Render video</button>
-      <a id="download-usrcfg" class="button" href="#" download role="menuitem">Download usrcfg</a>
-      <button type="button" id="delete-session" class="ghost danger" role="menuitem">Delete this session</button>
+  <div class="header-right flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 max-[900px]:flex-col max-[900px]:items-stretch">
+    <span id="header-note" class="max-w-60 truncate text-xs text-base-content/60 max-[900px]:max-w-none max-[900px]:self-start"></span>
+    <nav id="editor-actions" class="menubar join flex flex-wrap justify-end rounded-box border border-base-300 bg-base-200 p-0.5 max-[900px]:w-full max-[900px]:justify-stretch" role="menubar" aria-label="Editor actions" hidden>
+      <button type="button" id="save" class="btn btn-ghost btn-xs join-item max-[900px]:flex-auto max-[900px]:justify-center" role="menuitem">Save</button>
+      <button type="button" id="render" class="btn btn-primary btn-xs join-item max-[900px]:flex-auto max-[900px]:justify-center" role="menuitem">Render video</button>
+      <a id="download-usrcfg" class="btn btn-ghost btn-xs join-item max-[900px]:flex-auto max-[900px]:justify-center" href="#" download role="menuitem">Download usrcfg</a>
+      <button type="button" id="delete-session" class="btn btn-ghost btn-error btn-xs join-item max-[900px]:flex-auto max-[900px]:justify-center" role="menuitem">Delete this session</button>
     </nav>
   </div>
 </header>
-<main>
+<main class="w-full p-2.5 max-[520px]:p-2">
   <section id="home">
-    <div class="actions">
-      <button id="new-session" class="primary">+ New session</button>
-      <button id="new-template">+ New template</button>
+    <div class="mb-3 flex flex-wrap gap-2">
+      <button id="new-session" class="btn btn-primary btn-sm">+ New session</button>
+      <button id="new-template" class="btn btn-outline btn-sm">+ New template</button>
     </div>
-    <div class="card">
-      <h2>Templates</h2>
-      <div id="templates" class="sessions"></div>
+    <div class="card card-border mb-3 border-base-300 bg-base-200">
+      <div class="card-body p-3">
+        <h2 class="card-title text-base">Templates</h2>
+        <div id="templates" class="sessions grid gap-2"></div>
+      </div>
     </div>
-    <h2>Sessions</h2>
-    <div id="sessions" class="sessions"></div>
-    <p id="home-status" class="status"></p>
+    <h2 class="mb-2 text-base font-semibold">Sessions</h2>
+    <div id="sessions" class="sessions grid gap-2"></div>
+    <p id="home-status" class="status min-h-6 text-sm text-base-content/60"></p>
   </section>
 
   <section id="editor" hidden>
-    <section class="global-settings">
-      <nav class="global-settings-tabs" role="tablist" aria-label="Editor panels">
-        <button type="button" class="global-settings-tab" role="tab" id="settings-tab-timeline" data-settings-tab="timeline" aria-controls="settings-panel-timeline" aria-selected="true" tabindex="0">Timeline</button>
-        <button type="button" class="global-settings-tab" role="tab" id="settings-tab-global" data-settings-tab="global" aria-controls="settings-panel-global" aria-selected="false" tabindex="-1">Global</button>
+    <section class="global-settings mb-2.5 w-full">
+      <nav class="global-settings-tabs tabs tabs-box mb-1.5 w-full border border-base-300 bg-base-200 p-1" role="tablist" aria-label="Editor panels">
+        <button type="button" class="global-settings-tab tab tab-active" role="tab" id="settings-tab-timeline" data-settings-tab="timeline" aria-controls="settings-panel-timeline" aria-selected="true" tabindex="0">Timeline</button>
+        <button type="button" class="global-settings-tab tab" role="tab" id="settings-tab-global" data-settings-tab="global" aria-controls="settings-panel-global" aria-selected="false" tabindex="-1">Global</button>
       </nav>
       <div class="global-settings-panels">
-        <div class="card global-settings-panel editor-timeline-card" role="tabpanel" id="settings-panel-timeline" aria-labelledby="settings-tab-timeline">
-          <div class="timeline-panel-head">
-            <h2>Timeline</h2>
-            <div class="timeline-panel-actions">
-              <label class="drop" id="drop">
-                + Add images
-                <input id="file-input" type="file" accept="image/*" multiple hidden>
-              </label>
-              <button id="add-transition" class="ghost small" hidden>+ Add transition</button>
+        <div class="card global-settings-panel editor-timeline-card card-border mb-0 border-base-300 bg-base-200" role="tabpanel" id="settings-panel-timeline" aria-labelledby="settings-tab-timeline">
+          <div class="card-body p-3">
+            <div class="timeline-panel-head mb-1.5 flex flex-wrap items-center justify-between gap-2">
+              <h2 class="card-title m-0 text-base">Timeline</h2>
+              <div class="timeline-panel-actions flex flex-wrap items-center gap-1.5">
+                <label class="drop btn btn-dash btn-outline btn-sm" id="drop">
+                  + Add images
+                  <input id="file-input" class="hidden" type="file" accept="image/*" multiple>
+                </label>
+                <button id="add-transition" class="btn btn-ghost btn-xs" hidden>+ Add transition</button>
+              </div>
             </div>
+            <p class="muted m-0 mb-1.5 text-xs text-base-content/60" id="session-template-hint" hidden>This session was started from a template. The next image you add replaces the template image on every transition.</p>
+            <div id="timeline"></div>
           </div>
-          <p class="muted" id="session-template-hint" hidden>This session was started from a template. The next image you add replaces the template image on every transition.</p>
-          <div id="timeline"></div>
         </div>
-        <div class="card global-settings-panel" role="tabpanel" id="settings-panel-global" aria-labelledby="settings-tab-global" hidden>
-          <div class="global-settings-global-layout">
-            <nav class="global-settings-subtabs" role="tablist" aria-label="Global settings" aria-orientation="vertical">
-              <button type="button" class="global-settings-subtab" role="tab" id="settings-tab-session" data-settings-subtab="session" aria-controls="settings-panel-session" aria-selected="true" tabindex="0">Session</button>
-              <button type="button" class="global-settings-subtab" role="tab" id="settings-tab-transition" data-settings-subtab="transition" aria-controls="settings-panel-transition" aria-selected="false" tabindex="-1">Transition</button>
-              <button type="button" class="global-settings-subtab" role="tab" id="settings-tab-showcase" data-settings-subtab="showcase" aria-controls="settings-panel-showcase" aria-selected="false" tabindex="-1">Grid showcase</button>
-              <button type="button" class="global-settings-subtab" role="tab" id="settings-tab-watermark" data-settings-subtab="watermark" aria-controls="settings-panel-watermark" aria-selected="false" tabindex="-1">Watermark</button>
-              <button type="button" class="global-settings-subtab" role="tab" id="settings-tab-motion" data-settings-subtab="motion" aria-controls="settings-panel-motion" aria-selected="false" tabindex="-1">Global motion</button>
-              <button type="button" class="global-settings-subtab" role="tab" id="settings-tab-effects" data-settings-subtab="effects" aria-controls="settings-panel-effects" aria-selected="false" tabindex="-1">Global effects</button>
-              <button type="button" class="global-settings-subtab" role="tab" id="settings-tab-template" data-settings-subtab="template" aria-controls="template-image-card" aria-selected="false" tabindex="-1" hidden>Template image</button>
-            </nav>
-            <div class="global-settings-subpanels">
-              <div class="card global-settings-subpanel" role="tabpanel" id="settings-panel-session" aria-labelledby="settings-tab-session">
-                <h2>Session properties</h2>
-                <label class="field">Session name
-                  <input id="session-name" maxlength="120" autocomplete="off">
-                </label>
-                <div class="grid" style="margin-top:10px">
-                  <div id="out-width-field"></div>
-                  <div id="out-height-field"></div>
-                  <div id="out-fps-field"></div>
-                  <label class="field">Background
-                    <input id="out-background" type="text" placeholder="#000000">
-                  </label>
-                  <label class="field">Output file
-                    <input id="out-path" type="text" placeholder="animation.mp4">
-                  </label>
-                </div>
-              </div>
-              <div class="card global-settings-subpanel" role="tabpanel" id="settings-panel-transition" aria-labelledby="settings-tab-transition" hidden>
-                <h2>Transition</h2>
-                <div class="grid">
-                  <label class="field">Crossfade
-                    <select id="crossfade-enabled">
-                      <option value="off">Off</option>
-                      <option value="on">On</option>
-                    </select>
-                  </label>
-                  <div id="crossfade-duration-field"></div>
-                  <label class="field">Carousel
-                    <select id="carousel-enabled">
-                      <option value="off">Off</option>
-                      <option value="on">On</option>
-                    </select>
-                  </label>
-                  <div id="carousel-duration-field"></div>
-                  <label class="field">Carousel direction
-                    <select id="carousel-direction"></select>
-                  </label>
-                  <div id="carousel-scale-field"></div>
-                  <label class="field">Transition easing
-                    <select id="crossfade-easing"></select>
-                  </label>
-                </div>
-              </div>
-              <div class="card global-settings-subpanel" role="tabpanel" id="settings-panel-showcase" aria-labelledby="settings-tab-showcase" hidden>
-                <h2>Grid showcase</h2>
-                <p class="muted" style="margin-top:0">A global effect that shows every image in an automatic grid on a black background, then slowly zooms each image to fullscreen, holds it, and slides to the next. While enabled it replaces the normal image timeline (per-image durations, animations, motion and transitions).</p>
-                <div class="grid">
-                  <label class="field">Grid showcase
-                    <select id="showcase-enabled">
-                      <option value="off">Off</option>
-                      <option value="on">On</option>
-                    </select>
-                  </label>
-                  <div id="showcase-grid-duration-field"></div>
-                  <div id="showcase-zoom-duration-field"></div>
-                  <div id="showcase-stay-duration-field"></div>
-                  <div id="showcase-slide-duration-field"></div>
-                  <label class="field">Slide direction
-                    <select id="showcase-direction"></select>
-                  </label>
-                  <div id="showcase-gap-field"></div>
-                  <label class="field">Showcase easing
-                    <select id="showcase-easing"></select>
-                  </label>
-                </div>
-              </div>
-              <div class="card global-settings-subpanel" role="tabpanel" id="settings-panel-watermark" aria-labelledby="settings-tab-watermark" hidden>
-                <h2>Watermark</h2>
-                <div class="watermark-panel">
-                  <div id="watermark-preview" class="watermark-preview">
-                    <div id="watermark-preview-stage" class="watermark-preview-stage" hidden>
-                      <img id="watermark-preview-image" alt="Watermark preview. Click to reposition." draggable="false">
+        <div class="card global-settings-panel card-border mb-0 border-base-300 bg-base-200" role="tabpanel" id="settings-panel-global" aria-labelledby="settings-tab-global" hidden>
+          <div class="card-body p-3">
+            <div class="global-settings-global-layout grid grid-cols-[minmax(130px,170px)_minmax(0,1fr)] items-start gap-2.5 max-[560px]:grid-cols-[minmax(100px,130px)_minmax(0,1fr)] max-[560px]:gap-1.5">
+              <nav class="global-settings-subtabs tabs tabs-box flex-col gap-1 border border-base-300 bg-base-200 p-1" role="tablist" aria-label="Global settings" aria-orientation="vertical">
+                <button type="button" class="global-settings-subtab tab tab-active justify-start text-left" role="tab" id="settings-tab-session" data-settings-subtab="session" aria-controls="settings-panel-session" aria-selected="true" tabindex="0">Session</button>
+                <button type="button" class="global-settings-subtab tab justify-start text-left" role="tab" id="settings-tab-transition" data-settings-subtab="transition" aria-controls="settings-panel-transition" aria-selected="false" tabindex="-1">Transition</button>
+                <button type="button" class="global-settings-subtab tab justify-start text-left" role="tab" id="settings-tab-showcase" data-settings-subtab="showcase" aria-controls="settings-panel-showcase" aria-selected="false" tabindex="-1">Grid showcase</button>
+                <button type="button" class="global-settings-subtab tab justify-start text-left" role="tab" id="settings-tab-watermark" data-settings-subtab="watermark" aria-controls="settings-panel-watermark" aria-selected="false" tabindex="-1">Watermark</button>
+                <button type="button" class="global-settings-subtab tab justify-start text-left" role="tab" id="settings-tab-motion" data-settings-subtab="motion" aria-controls="settings-panel-motion" aria-selected="false" tabindex="-1">Global motion</button>
+                <button type="button" class="global-settings-subtab tab justify-start text-left" role="tab" id="settings-tab-effects" data-settings-subtab="effects" aria-controls="settings-panel-effects" aria-selected="false" tabindex="-1">Global effects</button>
+                <button type="button" class="global-settings-subtab tab justify-start text-left" role="tab" id="settings-tab-template" data-settings-subtab="template" aria-controls="template-image-card" aria-selected="false" tabindex="-1" hidden>Template image</button>
+              </nav>
+              <div class="global-settings-subpanels min-w-0">
+                <div class="card global-settings-subpanel card-border mb-0 border-base-300 bg-base-100" role="tabpanel" id="settings-panel-session" aria-labelledby="settings-tab-session">
+                  <div class="card-body p-2.5">
+                    <h2 class="card-title text-base">Session properties</h2>
+                    <label class="field flex min-w-0 flex-col gap-1">
+                      <span class="text-xs text-base-content/60">Session name</span>
+                      <input id="session-name" class="input input-sm w-full" maxlength="120" autocomplete="off">
+                    </label>
+                    <div class="mt-2.5 grid grid-cols-2 gap-2 max-[560px]:grid-cols-1">
+                      <div id="out-width-field"></div>
+                      <div id="out-height-field"></div>
+                      <div id="out-fps-field"></div>
+                      <label class="field flex min-w-0 flex-col gap-1">
+                        <span class="text-xs text-base-content/60">Background</span>
+                        <input id="out-background" class="input input-sm w-full" type="text" placeholder="#000000">
+                      </label>
+                      <label class="field flex min-w-0 flex-col gap-1">
+                        <span class="text-xs text-base-content/60">Output file</span>
+                        <input id="out-path" class="input input-sm w-full" type="text" placeholder="animation.mp4">
+                      </label>
                     </div>
-                    <p id="watermark-preview-empty" class="muted watermark-preview-empty">Add an image to preview the watermark.</p>
-                    <p id="watermark-preview-hint" class="muted watermark-preview-hint" hidden>Click the image to place the watermark at that X/Y position.</p>
-                    <span id="watermark-preview-status" class="status watermark-preview-status"></span>
-                  </div>
-                  <div class="grid">
-                    <label class="field">Text
-                      <input id="watermark-text" type="text" placeholder="No watermark" autocomplete="off">
-                    </label>
-                    <label class="field">Position
-                      <select id="watermark-position"></select>
-                    </label>
-                    <div id="watermark-size-field"></div>
-                    <div id="watermark-letter-spacing-field"></div>
-                    <label class="field">Colour
-                      <input id="watermark-color" type="text" placeholder="#ffffff">
-                    </label>
-                    <div id="watermark-opacity-field"></div>
-                    <div id="watermark-margin-field"></div>
-                    <div id="watermark-x-field"></div>
-                    <div id="watermark-y-field"></div>
-                    <label class="field">Font
-                      <select id="watermark-font"></select>
-                    </label>
                   </div>
                 </div>
-                <div class="actions" style="margin:10px 0 0">
-                  <label class="button ghost">Upload font
-                    <input id="font-input" type="file" accept=".ttf,.otf" hidden>
-                  </label>
+                <div class="card global-settings-subpanel card-border mb-0 border-base-300 bg-base-100" role="tabpanel" id="settings-panel-transition" aria-labelledby="settings-tab-transition" hidden>
+                  <div class="card-body p-2.5">
+                    <h2 class="card-title text-base">Transition</h2>
+                    <div class="grid grid-cols-2 gap-2 max-[560px]:grid-cols-1">
+                      <label class="field flex min-w-0 flex-col gap-1">
+                        <span class="text-xs text-base-content/60">Crossfade</span>
+                        <select id="crossfade-enabled" class="select select-sm w-full">
+                          <option value="off">Off</option>
+                          <option value="on">On</option>
+                        </select>
+                      </label>
+                      <div id="crossfade-duration-field"></div>
+                      <label class="field flex min-w-0 flex-col gap-1">
+                        <span class="text-xs text-base-content/60">Carousel</span>
+                        <select id="carousel-enabled" class="select select-sm w-full">
+                          <option value="off">Off</option>
+                          <option value="on">On</option>
+                        </select>
+                      </label>
+                      <div id="carousel-duration-field"></div>
+                      <label class="field flex min-w-0 flex-col gap-1">
+                        <span class="text-xs text-base-content/60">Carousel direction</span>
+                        <select id="carousel-direction" class="select select-sm w-full"></select>
+                      </label>
+                      <div id="carousel-scale-field"></div>
+                      <label class="field flex min-w-0 flex-col gap-1">
+                        <span class="text-xs text-base-content/60">Transition easing</span>
+                        <select id="crossfade-easing" class="select select-sm w-full"></select>
+                      </label>
+                    </div>
+                  </div>
                 </div>
-              </div>
-              <div class="card global-settings-subpanel" role="tabpanel" id="settings-panel-motion" aria-labelledby="settings-tab-motion" hidden>
-                <h2>Global motion</h2>
-                <p class="muted" style="margin:0 0 12px">A continuous animation applied to every image while it is displayed, such as drifting, a moving lens, a travelling wave, or expanding water ripples.</p>
-                <div id="global-motion"></div>
-              </div>
-              <div class="card global-settings-subpanel" role="tabpanel" id="settings-panel-effects" aria-labelledby="settings-tab-effects" hidden>
-                <h2>Global effects</h2>
-                <div id="global-effects" class="grid"></div>
-              </div>
-              <div class="card global-settings-subpanel" role="tabpanel" id="template-image-card" aria-labelledby="settings-tab-template" hidden>
-                <h2>Template image</h2>
-                <p class="muted" id="template-image-hint">This image is used on every transition. Adding another image replaces it on all transitions.</p>
-                <label class="drop" id="template-image-drop">
-                  + Add / replace template image
-                  <input id="template-image-input" type="file" accept="image/*" hidden>
-                </label>
-                <div id="template-image-preview"></div>
+                <div class="card global-settings-subpanel card-border mb-0 border-base-300 bg-base-100" role="tabpanel" id="settings-panel-showcase" aria-labelledby="settings-tab-showcase" hidden>
+                  <div class="card-body p-2.5">
+                    <h2 class="card-title text-base">Grid showcase</h2>
+                    <p class="muted m-0 mb-3 text-xs text-base-content/60">A global effect that shows every image in an automatic grid on a black background, then slowly zooms each image to fullscreen, holds it, and slides to the next. While enabled it replaces the normal image timeline (per-image durations, animations, motion and transitions).</p>
+                    <div class="grid grid-cols-2 gap-2 max-[560px]:grid-cols-1">
+                      <label class="field flex min-w-0 flex-col gap-1">
+                        <span class="text-xs text-base-content/60">Grid showcase</span>
+                        <select id="showcase-enabled" class="select select-sm w-full">
+                          <option value="off">Off</option>
+                          <option value="on">On</option>
+                        </select>
+                      </label>
+                      <div id="showcase-grid-duration-field"></div>
+                      <div id="showcase-zoom-duration-field"></div>
+                      <div id="showcase-stay-duration-field"></div>
+                      <div id="showcase-slide-duration-field"></div>
+                      <label class="field flex min-w-0 flex-col gap-1">
+                        <span class="text-xs text-base-content/60">Slide direction</span>
+                        <select id="showcase-direction" class="select select-sm w-full"></select>
+                      </label>
+                      <div id="showcase-gap-field"></div>
+                      <label class="field flex min-w-0 flex-col gap-1">
+                        <span class="text-xs text-base-content/60">Showcase easing</span>
+                        <select id="showcase-easing" class="select select-sm w-full"></select>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+                <div class="card global-settings-subpanel card-border mb-0 border-base-300 bg-base-100" role="tabpanel" id="settings-panel-watermark" aria-labelledby="settings-tab-watermark" hidden>
+                  <div class="card-body p-2.5">
+                    <h2 class="card-title text-base">Watermark</h2>
+                    <div class="watermark-panel grid grid-cols-2 items-start gap-3 max-[1100px]:grid-cols-1">
+                      <div id="watermark-preview" class="watermark-preview m-0">
+                        <div id="watermark-preview-stage" class="watermark-preview-stage relative cursor-crosshair overflow-hidden rounded-box border border-base-300 bg-neutral leading-none" hidden>
+                          <img id="watermark-preview-image" class="block h-auto w-full select-none" alt="Watermark preview. Click to reposition." draggable="false">
+                        </div>
+                        <p id="watermark-preview-empty" class="muted watermark-preview-empty m-0 text-sm text-base-content/60">Add an image to preview the watermark.</p>
+                        <p id="watermark-preview-hint" class="muted watermark-preview-hint mt-1.5 text-xs text-base-content/60" hidden>Click the image to place the watermark at that X/Y position.</p>
+                        <span id="watermark-preview-status" class="status watermark-preview-status block min-h-0 text-xs text-base-content/60"></span>
+                      </div>
+                      <div class="grid grid-cols-2 gap-2 max-[560px]:grid-cols-1">
+                        <label class="field flex min-w-0 flex-col gap-1">
+                          <span class="text-xs text-base-content/60">Text</span>
+                          <input id="watermark-text" class="input input-sm w-full" type="text" placeholder="No watermark" autocomplete="off">
+                        </label>
+                        <label class="field flex min-w-0 flex-col gap-1">
+                          <span class="text-xs text-base-content/60">Position</span>
+                          <select id="watermark-position" class="select select-sm w-full"></select>
+                        </label>
+                        <div id="watermark-size-field"></div>
+                        <div id="watermark-letter-spacing-field"></div>
+                        <label class="field flex min-w-0 flex-col gap-1">
+                          <span class="text-xs text-base-content/60">Colour</span>
+                          <input id="watermark-color" class="input input-sm w-full" type="text" placeholder="#ffffff">
+                        </label>
+                        <div id="watermark-opacity-field"></div>
+                        <div id="watermark-margin-field"></div>
+                        <div id="watermark-x-field"></div>
+                        <div id="watermark-y-field"></div>
+                        <label class="field flex min-w-0 flex-col gap-1">
+                          <span class="text-xs text-base-content/60">Font</span>
+                          <select id="watermark-font" class="select select-sm w-full"></select>
+                        </label>
+                      </div>
+                    </div>
+                    <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
+                      <label class="btn btn-ghost btn-sm">
+                        Upload font
+                        <input id="font-input" class="hidden" type="file" accept=".ttf,.otf">
+                      </label>
+                    </div>
+                  </div>
+                </div>
+                <div class="card global-settings-subpanel card-border mb-0 border-base-300 bg-base-100" role="tabpanel" id="settings-panel-motion" aria-labelledby="settings-tab-motion" hidden>
+                  <div class="card-body p-2.5">
+                    <h2 class="card-title text-base">Global motion</h2>
+                    <p class="muted m-0 mb-3 text-sm text-base-content/60">A continuous animation applied to every image while it is displayed, such as drifting, a moving lens, a travelling wave, or expanding water ripples.</p>
+                    <div id="global-motion"></div>
+                  </div>
+                </div>
+                <div class="card global-settings-subpanel card-border mb-0 border-base-300 bg-base-100" role="tabpanel" id="settings-panel-effects" aria-labelledby="settings-tab-effects" hidden>
+                  <div class="card-body p-2.5">
+                    <h2 class="card-title text-base">Global effects</h2>
+                    <div id="global-effects"></div>
+                  </div>
+                </div>
+                <div class="card global-settings-subpanel card-border mb-0 border-base-300 bg-base-100" role="tabpanel" id="template-image-card" aria-labelledby="settings-tab-template" hidden>
+                  <div class="card-body p-2.5">
+                    <h2 class="card-title text-base">Template image</h2>
+                    <p class="muted m-0 mb-2 text-sm text-base-content/60" id="template-image-hint">This image is used on every transition. Adding another image replaces it on all transitions.</p>
+                    <label class="drop btn btn-dash btn-outline btn-sm w-full" id="template-image-drop">
+                      + Add / replace template image
+                      <input id="template-image-input" class="hidden" type="file" accept="image/*">
+                    </label>
+                    <div id="template-image-preview" class="mt-2.5"></div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -893,25 +235,27 @@
       </div>
     </section>
 
-    <div class="editor-images-column">
-      <p id="status" class="status"></p>
+    <div class="editor-images-column min-w-0 w-full">
+      <p id="status" class="status min-h-6 text-sm text-base-content/60"></p>
 
       <div id="video-wrap" hidden>
-        <div class="card">
-          <h2>Rendered video</h2>
-          <video id="video" controls playsinline></video>
-          <a id="download-video" class="button" download>Download video</a>
+        <div class="card card-border mb-2.5 border-base-300 bg-base-200">
+          <div class="card-body p-3">
+            <h2 class="card-title text-base">Rendered video</h2>
+            <video id="video" class="mb-2.5 max-h-[70vh] w-full rounded-xl bg-black" controls playsinline></video>
+            <a id="download-video" class="btn btn-primary btn-sm self-start" download>Download video</a>
+          </div>
         </div>
       </div>
 
     </div>
 
-    <aside id="inspector-panel" class="inspector-panel" aria-labelledby="inspector-panel-title" hidden>
-      <div class="inspector-panel-bar">
-        <h2 id="inspector-panel-title">Timeline node properties</h2>
-        <button type="button" id="inspector-panel-close" class="ghost small inspector-panel-close" aria-label="Close properties" title="Close properties">✕</button>
+    <aside id="inspector-panel" class="inspector-panel card fixed bottom-2.5 left-0 right-0 z-60 mx-auto flex max-h-[min(60vh,540px)] w-[min(1100px,calc(100vw-20px))] flex-col overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-2xl max-sm:bottom-0 max-sm:max-h-[78vh] max-sm:w-full max-sm:max-w-none max-sm:rounded-none max-sm:rounded-t-2xl" aria-labelledby="inspector-panel-title" hidden>
+      <div class="inspector-panel-bar flex items-center justify-between gap-2 border-b border-base-300 bg-base-200 px-2.5 py-1.5">
+        <h2 id="inspector-panel-title" class="card-title m-0 text-sm tracking-wide">Timeline node properties</h2>
+        <button type="button" id="inspector-panel-close" class="btn btn-ghost btn-xs inspector-panel-close min-h-7 min-w-7 px-2" aria-label="Close properties" title="Close properties">✕</button>
       </div>
-      <div id="image-inspector" class="inspector-panel-body"></div>
+      <div id="image-inspector" class="inspector-panel-body min-h-0 flex-1 overflow-y-auto p-3"></div>
     </aside>
   </section>
 </main>
@@ -1013,9 +357,9 @@ function field(label, control) {
   if (control?.classList?.contains('slider-control')) {
     const input = control.querySelector('input[type="range"]');
     if (input && !input.hasAttribute('aria-label')) input.setAttribute('aria-label', label);
-    return h('div', { class: 'field' }, h('span', { text: label }), control);
+    return h('div', { class: 'field flex min-w-0 flex-col gap-1' }, h('span', { class: 'text-xs text-base-content/60', text: label }), control);
   }
-  return h('label', { class: 'field' }, h('span', { text: label }), control);
+  return h('label', { class: 'field flex min-w-0 flex-col gap-1' }, h('span', { class: 'text-xs text-base-content/60', text: label }), control);
 }
 
 function bindNullable(object, key, value) {
@@ -1081,6 +425,7 @@ function createSliderControl(value, setter, attrs = {}) {
 
   const input = h('input', {
     type: 'range',
+    class: 'range range-primary range-xs min-w-0 flex-1',
     min: String(min),
     max: String(max),
     step: String(safeStep),
@@ -1091,10 +436,10 @@ function createSliderControl(value, setter, attrs = {}) {
     'aria-label': attrs['aria-label'] ?? undefined,
     title: titleAttr ?? undefined
   });
-  const output = h('output', { class: 'slider-value' });
+  const output = h('output', { class: 'slider-value badge badge-ghost badge-sm min-w-8 justify-center font-mono text-xs tabular-nums' });
   const reset = h('button', {
     type: 'button',
-    class: 'ghost small slider-reset',
+    class: 'btn btn-ghost btn-xs slider-reset min-h-6 min-w-6 px-1',
     text: '↺',
     title: 'Reset to default',
     'aria-label': 'Reset to default'
@@ -1129,7 +474,7 @@ function createSliderControl(value, setter, attrs = {}) {
   });
 
   updateDisplay();
-  const node = h('div', { class: 'slider-control' }, input, output, reset);
+  const node = h('div', { class: 'slider-control flex min-h-8 min-w-0 items-center gap-1.5' }, input, output, reset);
   return {
     node,
     input,
@@ -1190,9 +535,9 @@ function sweepOptionsEditor(getAnimation) {
     else animation[key] = value;
   };
 
-  const box = h('div', { class: 'sweep-box' },
-    h('h4', { text: 'Circular sweep' }),
-    h('div', { class: 'grid' },
+  const box = h('div', { class: 'sweep-box mt-2 border-t border-base-300 pt-2' },
+    h('h4', { class: 'mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60', text: 'Circular sweep' }),
+    h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
       field('Random start', booleanControl(current().sweep_random_start, (value) => set('sweep_random_start', value))),
       field('Random radius', booleanControl(current().sweep_random_radius, (value) => set('sweep_random_radius', value))),
       field('Sideways growth', booleanControl(current().sweep_sideways, (value) => set('sweep_sideways', value))),
@@ -1219,9 +564,9 @@ function breakAwayOptionsEditor(getAnimation) {
     else animation[key] = value;
   };
 
-  const box = h('div', { class: 'sweep-box' },
-    h('h4', { text: 'Break away' }),
-    h('div', { class: 'grid' },
+  const box = h('div', { class: 'sweep-box mt-2 border-t border-base-300 pt-2' },
+    h('h4', { class: 'mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60', text: 'Break away' }),
+    h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
       field('Columns', integerControl(current().break_columns, (value) => set('break_columns', value), { min: 1, max: 16, placeholder: '4' })),
       field('Rows', integerControl(current().break_rows, (value) => set('break_rows', value), { min: 1, max: 16, placeholder: '4' })),
       field('Distance', numberControl(current().break_distance, (value) => set('break_distance', value), { min: '0.1', max: '10', step: '0.1', placeholder: '0.6' })),
@@ -1246,9 +591,9 @@ function liquidStreaksOptionsEditor(getAnimation) {
     else animation[key] = value;
   };
 
-  const box = h('div', { class: 'sweep-box' },
-    h('h4', { text: 'Liquid streaks' }),
-    h('div', { class: 'grid' },
+  const box = h('div', { class: 'sweep-box mt-2 border-t border-base-300 pt-2' },
+    h('h4', { class: 'mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60', text: 'Liquid streaks' }),
+    h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
       field('Streaks', integerControl(current().streak_count, (value) => set('streak_count', value), { min: 1, max: 64, placeholder: '12' })),
       field('Flow angle (°)', numberControl(current().streak_angle, (value) => set('streak_angle', value), { min: '-360', max: '360', step: '1', placeholder: '0' })),
       field('Seed', integerControl(current().streak_seed, (value) => set('streak_seed', value), { min: 0, placeholder: 'Random' }))
@@ -1271,9 +616,9 @@ function liquidDropsOptionsEditor(getAnimation) {
     else animation[key] = value;
   };
 
-  const box = h('div', { class: 'sweep-box' },
-    h('h4', { text: 'Liquid drops' }),
-    h('div', { class: 'grid' },
+  const box = h('div', { class: 'sweep-box mt-2 border-t border-base-300 pt-2' },
+    h('h4', { class: 'mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60', text: 'Liquid drops' }),
+    h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
       field('Droplets', integerControl(current().drop_count, (value) => set('drop_count', value), { min: 1, max: 128, placeholder: '24' })),
       field('Drop size', numberControl(current().drop_size, (value) => set('drop_size', value), { min: '0.01', max: '2', step: '0.01', placeholder: '0.18' })),
       field('Seed', integerControl(current().drop_seed, (value) => set('drop_seed', value), { min: 0, placeholder: 'Random' }))
@@ -1296,9 +641,9 @@ function liquidSwirlOptionsEditor(getAnimation) {
     else animation[key] = value;
   };
 
-  const box = h('div', { class: 'sweep-box' },
-    h('h4', { text: 'Liquid swirl' }),
-    h('div', { class: 'grid' },
+  const box = h('div', { class: 'sweep-box mt-2 border-t border-base-300 pt-2' },
+    h('h4', { class: 'mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60', text: 'Liquid swirl' }),
+    h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
       field('Arms', integerControl(current().swirl_count, (value) => set('swirl_count', value), { min: 1, max: 64, placeholder: '6' })),
       field('Twist (turns)', numberControl(current().swirl_twist, (value) => set('swirl_twist', value), { min: '-6', max: '6', step: '0.1', placeholder: '1.5' })),
       field('Seed', integerControl(current().swirl_seed, (value) => set('swirl_seed', value), { min: 0, placeholder: 'Random' }))
@@ -1321,9 +666,9 @@ function pixelOptionsEditor(getAnimation) {
     else animation[key] = value;
   };
 
-  const box = h('div', { class: 'sweep-box' },
-    h('h4', { text: 'Pixel' }),
-    h('div', { class: 'grid' },
+  const box = h('div', { class: 'sweep-box mt-2 border-t border-base-300 pt-2' },
+    h('h4', { class: 'mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60', text: 'Pixel' }),
+    h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
       field('Block width (px)', integerControl(current().pixel_width, (value) => set('pixel_width', value), { min: 1, max: 256, placeholder: '16' })),
       field('Block height (px)', integerControl(current().pixel_height, (value) => set('pixel_height', value), { min: 1, max: 256, placeholder: '16' }))
     )
@@ -1345,9 +690,9 @@ function curtainOptionsEditor(getAnimation) {
     else animation[key] = value;
   };
 
-  const box = h('div', { class: 'sweep-box' },
-    h('h4', { text: 'Curtain' }),
-    h('div', { class: 'grid' },
+  const box = h('div', { class: 'sweep-box mt-2 border-t border-base-300 pt-2' },
+    h('h4', { class: 'mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60', text: 'Curtain' }),
+    h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
       field('Blur (px)', numberControl(current().curtain_blur, (value) => set('curtain_blur', value), { min: '0', max: '100', step: '1', placeholder: '16' })),
       field('Edge softness', numberControl(current().curtain_softness, (value) => set('curtain_softness', value), { min: '0', max: '0.5', step: '0.01', placeholder: '0.08' }))
     )
@@ -1369,9 +714,9 @@ function cardWipeOptionsEditor(getAnimation) {
     else animation[key] = value;
   };
 
-  const box = h('div', { class: 'sweep-box' },
-    h('h4', { text: 'Card wipe' }),
-    h('div', { class: 'grid' },
+  const box = h('div', { class: 'sweep-box mt-2 border-t border-base-300 pt-2' },
+    h('h4', { class: 'mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60', text: 'Card wipe' }),
+    h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
       field('Columns', integerControl(current().card_columns, (value) => set('card_columns', value), { min: 1, max: 32, placeholder: '10' })),
       field('Rows', integerControl(current().card_rows, (value) => set('card_rows', value), { min: 1, max: 32, placeholder: '6' })),
       field('Depth', numberControl(current().card_depth, (value) => set('card_depth', value), { min: '0', max: '5', step: '0.1', placeholder: '1.0' })),
@@ -1397,15 +742,15 @@ function burnOptionsEditor(getAnimation) {
     else animation[key] = value;
   };
 
-  const box = h('div', { class: 'sweep-box' },
-    h('h4', { text: 'Burn' }),
-    h('div', { class: 'grid' },
+  const box = h('div', { class: 'sweep-box mt-2 border-t border-base-300 pt-2' },
+    h('h4', { class: 'mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60', text: 'Burn' }),
+    h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
       field('Raggedness', numberControl(current().burn_raggedness, (value) => set('burn_raggedness', value), { min: '0', max: '0.35', step: '0.01', placeholder: '0.09' })),
       field('Char band', numberControl(current().burn_char, (value) => set('burn_char', value), { min: '0', max: '0.5', step: '0.01', placeholder: '0.1' })),
       field('Ember width', numberControl(current().burn_embers, (value) => set('burn_embers', value), { min: '0.005', max: '0.15', step: '0.005', placeholder: '0.03' })),
       field('Glow', numberControl(current().burn_glow, (value) => set('burn_glow', value), { min: '0', max: '2', step: '0.1', placeholder: '1' })),
       field('Fire colour', h('input', {
-        type: 'text', value: current().burn_fire_color ?? '', placeholder: '#ff7a1a',
+        type: 'text', class: 'input input-sm w-full', value: current().burn_fire_color ?? '', placeholder: '#ff7a1a',
         oninput: (event) => set('burn_fire_color', event.target.value)
       })),
       field('Seed', integerControl(current().burn_seed, (value) => set('burn_seed', value), { min: 0, placeholder: 'Random' }))
@@ -1428,9 +773,9 @@ function cornerConvergeOptionsEditor(getAnimation) {
     else animation[key] = value;
   };
 
-  const box = h('div', { class: 'sweep-box' },
-    h('h4', { text: 'Corner converge' }),
-    h('div', { class: 'grid' },
+  const box = h('div', { class: 'sweep-box mt-2 border-t border-base-300 pt-2' },
+    h('h4', { class: 'mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60', text: 'Corner converge' }),
+    h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
       field('Copy scale', numberControl(current().converge_scale, (value) => set('converge_scale', value), { min: '0.1', max: '3', step: '0.05', placeholder: '0.65' })),
       field('Center image', booleanControl(current().converge_center_image, (value) => set('converge_center_image', value))),
       field('Center scale', numberControl(current().converge_center_scale, (value) => set('converge_center_scale', value), { min: '0.1', max: '3', step: '0.05', placeholder: '0.4' })),
@@ -1439,7 +784,7 @@ function cornerConvergeOptionsEditor(getAnimation) {
       field('Stagger', numberControl(current().converge_stagger, (value) => set('converge_stagger', value), { min: '0', max: '0.5', step: '0.01', placeholder: '0.15' })),
       field('Border width', numberControl(current().converge_border, (value) => set('converge_border', value), { min: '0', max: '0.25', step: '0.005', placeholder: '0.025' })),
       field('Border colour', h('input', {
-        type: 'text', value: current().converge_border_color ?? '', placeholder: '#ffffff',
+        type: 'text', class: 'input input-sm w-full', value: current().converge_border_color ?? '', placeholder: '#ffffff',
         oninput: (event) => set('converge_border_color', event.target.value)
       })),
       field('Seed', integerControl(current().converge_seed, (value) => set('converge_seed', value), { min: 0, placeholder: 'Random' }))
@@ -1553,7 +898,7 @@ function svgElement(tag, attrs = {}) {
 }
 
 function nodeGraphEditor(getAnimation, scope) {
-  const box = h('div', { class: 'node-graph-editor' });
+  const box = h('div', { class: 'node-graph-editor mt-2.5' });
   let built = false;
   let currentGraph = null;
   let canvas = null;
@@ -1793,10 +1138,10 @@ function nodeGraphEditor(getAnimation, scope) {
 
   function buildNodeCard(graph, node) {
     const nodeIndex = () => graph.nodes.indexOf(node);
-    const card = h('div', { class: 'node-card', 'data-node-id': node.id });
+    const card = h('div', { class: 'node-card card card-border border-base-300 bg-base-200 shadow-lg', 'data-node-id': node.id });
     const idInput = h('input', {
       type: 'text',
-      class: 'node-id-input',
+      class: 'node-id-input input input-sm min-w-0 flex-1 font-semibold',
       value: node.id,
       title: 'Node ID',
       'aria-label': 'Node ID',
@@ -1814,13 +1159,13 @@ function nodeGraphEditor(getAnimation, scope) {
       scheduleLayout();
       refreshPreview();
     });
-    const header = h('div', { class: 'node-card-header' },
-      h('span', { class: 'node-drag-handle', title: 'Drag to move node', text: '⠿' }),
+    const header = h('div', { class: 'node-card-header flex items-center gap-1.5 rounded-t-box border-b border-base-300 bg-base-300/40 px-2 py-1.5' },
+      h('span', { class: 'node-drag-handle px-1 text-base-content/60', title: 'Drag to move node', text: '⠿' }),
       idInput,
       typeSelect,
       h('button', {
         type: 'button',
-        class: 'ghost danger small node-remove',
+        class: 'btn btn-ghost btn-error btn-xs node-remove',
         title: 'Remove node',
         text: '×',
         onclick: () => {
@@ -1836,11 +1181,11 @@ function nodeGraphEditor(getAnimation, scope) {
     );
     card.append(header);
 
-    const body = h('div', { class: 'node-card-body' });
+    const body = h('div', { class: 'node-card-body flex flex-col gap-2 p-2' });
     if (node.type === 'reveal') {
-      body.append(h('div', { class: 'muted', text: 'Outputs the oriented reveal value for this animation.' }));
+      body.append(h('div', { class: 'muted text-xs text-base-content/60', text: 'Outputs the oriented reveal value for this animation.' }));
     } else if (node.type === 'progress') {
-      body.append(h('div', { class: 'muted', text: 'Outputs raw linear progress from 0 to 1.' }));
+      body.append(h('div', { class: 'muted text-xs text-base-content/60', text: 'Outputs raw linear progress from 0 to 1.' }));
     } else if (node.type === 'constant') {
       body.append(field('Value', numberControl(node.value ?? 0, (value) => { node.value = value === null ? 0 : value; refreshPreview(); }, { min: '-100', max: '100', step: '0.01', defaultValue: 0, placeholder: '0' })));
     } else if (node.type === 'ease') {
@@ -1905,7 +1250,7 @@ function nodeGraphEditor(getAnimation, scope) {
           rowSelect,
           h('button', {
             type: 'button',
-            class: 'ghost danger small',
+            class: 'btn btn-ghost btn-error btn-xs',
             title: 'Remove source',
             text: '×',
             onclick: () => {
@@ -1920,7 +1265,7 @@ function nodeGraphEditor(getAnimation, scope) {
       body.append(field('State sources (combined in order)', rows));
       body.append(h('button', {
         type: 'button',
-        class: 'ghost small',
+        class: 'btn btn-ghost btn-xs',
         text: '+ Add source',
         disabled: choices.length === 0,
         onclick: () => {
@@ -1935,7 +1280,7 @@ function nodeGraphEditor(getAnimation, scope) {
     } else if (NODE_GRAPH_EFFECT_TYPES.has(node.type)) {
       body.append(field('Reveal input', scalarPortSelect(graph, node, 'reveal', '(graph reveal)')));
       const common = commonEffectFields(node);
-      if (common.length) body.append(h('div', { class: 'grid' }, ...common));
+      if (common.length) body.append(h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' }, ...common));
       const specific = effectSpecificBox(node);
       if (specific) body.append(specific);
     }
@@ -1995,12 +1340,12 @@ function nodeGraphEditor(getAnimation, scope) {
       }
     );
 
-    const addType = h('select', { 'aria-label': 'New node type' });
+    const addType = h('select', { class: 'select select-sm w-full min-w-0', 'aria-label': 'New node type' });
     for (const type of NODE_GRAPH_TYPES) addType.append(h('option', { value: type, text: pretty(type) }));
     addType.value = 'fade';
     const addButton = h('button', {
       type: 'button',
-      class: 'small',
+      class: 'btn btn-primary btn-xs',
       text: '+ Add',
       onclick: () => {
         const animation = getAnimation();
@@ -2031,7 +1376,7 @@ function nodeGraphEditor(getAnimation, scope) {
       field('Output node', outputSelect)
     );
     const hint = h('div', {
-      class: 'muted node-graph-hint',
+      class: 'muted node-graph-hint text-xs text-base-content/60',
       text: 'Connect ports by choosing source nodes. Drag node headers to arrange the graph; changes refresh the preview above.'
     });
 
@@ -2041,7 +1386,7 @@ function nodeGraphEditor(getAnimation, scope) {
     canvas.append(edgesSvg);
     if (!graph.nodes.length) {
       canvas.append(h('div', {
-        class: 'empty node-graph-empty',
+        class: 'empty node-graph-empty text-sm text-base-content/60',
         text: 'This graph is empty. Add a node or load a preset to start.'
       }));
     }
@@ -2084,11 +1429,11 @@ function animationPreview(imageIndex, animation, options = {}) {
   let refreshTimer = null;
   let root = null;
 
-  const image = h('img', { class: 'anim-preview-frame', alt: 'Animation preview', hidden: true });
-  const status = h('span', { class: 'status anim-preview-status' });
-  const body = h('div', { class: 'anim-preview-body', hidden: !visible }, image);
+  const image = h('img', { class: 'anim-preview-frame max-w-full rounded-lg border border-base-300 bg-black', alt: 'Animation preview', hidden: true });
+  const status = h('span', { class: 'status anim-preview-status text-xs text-base-content/60' });
+  const body = h('div', { class: 'anim-preview-body mt-2', hidden: !visible }, image);
   const button = h('button', {
-    class: 'ghost small',
+    class: 'btn btn-ghost btn-xs',
     type: 'button',
     text: visible ? 'Hide preview' : 'Preview',
     title: visible ? 'Hide preview' : 'Show an animated preview with the current settings',
@@ -2195,8 +1540,8 @@ function animationPreview(imageIndex, animation, options = {}) {
     await show();
   }
 
-  root = h('div', { class: 'anim-preview' },
-    h('div', { class: 'anim-preview-actions' }, button, status),
+  root = h('div', { class: 'anim-preview mb-2' },
+    h('div', { class: 'anim-preview-actions flex flex-wrap items-center gap-2' }, button, status),
     body
   );
   root.previewApi = {
@@ -2218,6 +1563,7 @@ function animationPreview(imageIndex, animation, options = {}) {
 
 function selectControl(options, value, setter) {
   const select = h('select', {
+    class: 'select select-sm w-full min-w-0',
     onchange: (event) => setter(event.target.value === '' ? null : event.target.value)
   });
   for (const option of options) {
@@ -2234,6 +1580,7 @@ function selectControl(options, value, setter) {
 function checkboxControl(value, setter) {
   const checkbox = h('input', {
     type: 'checkbox',
+    class: 'checkbox checkbox-primary checkbox-sm',
     onchange: (event) => setter(event.target.checked)
   });
   checkbox.checked = Boolean(value);
@@ -2241,7 +1588,7 @@ function checkboxControl(value, setter) {
 }
 
 function details(title, child) {
-  return h('details', { class: 'subcard' }, h('summary', { text: title }), child);
+  return h('details', { class: 'subcard collapse collapse-arrow mb-2 rounded-box border border-base-300 bg-base-200' }, h('summary', { class: 'collapse-title text-sm font-semibold', text: title }), h('div', { class: 'collapse-content' }, child));
 }
 
 function inspectorPropertyGroups(groups) {
@@ -2262,15 +1609,15 @@ function inspectorPropertyGroups(groups) {
   if (!(active >= 0 && active < visible.length)) active = 0;
   const prefix = `property-group-${++propertyGroupSequence}`;
   const tablist = h('div', {
-    class: 'property-group-tabs',
+    class: 'property-group-tabs tabs tabs-box mb-2 flex flex-wrap gap-1 border border-base-300 bg-base-200 p-1',
     role: 'tablist',
     'aria-label': 'Property groups'
   });
-  const panels = h('div', { class: 'property-group-panels' });
+  const panels = h('div', { class: 'property-group-panels min-w-0' });
   const entries = visible.map((group, index) => {
     const tab = h('button', {
       type: 'button',
-      class: 'property-group-tab',
+      class: 'property-group-tab tab text-xs',
       role: 'tab',
       id: `${prefix}-tab-${index}`,
       'aria-controls': `${prefix}-panel-${index}`,
@@ -2279,7 +1626,7 @@ function inspectorPropertyGroups(groups) {
       text: group.label
     });
     const panel = h('div', {
-      class: 'property-group-panel',
+      class: 'property-group-panel min-w-0',
       role: 'tabpanel',
       id: `${prefix}-panel-${index}`,
       'aria-labelledby': `${prefix}-tab-${index}`
@@ -2294,6 +1641,7 @@ function inspectorPropertyGroups(groups) {
     entries.forEach((entry, i) => {
       const selected = i === index;
       entry.tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+      entry.tab.classList.toggle('tab-active', selected);
       entry.tab.tabIndex = selected ? 0 : -1;
       entry.panel.hidden = !selected;
       if (selected) entry.group.onShow?.();
@@ -2336,7 +1684,8 @@ async function api(path, options = {}) {
 
 function setStatus(element, message, kind = '') {
   element.textContent = message;
-  element.className = `status ${kind}`;
+  const color = kind === 'ok' ? 'text-success' : kind === 'error' ? 'text-error' : 'text-base-content/60';
+  element.className = `status min-h-6 text-sm ${color}`;
 }
 
 function setBusy(value, message) {
@@ -2386,31 +1735,33 @@ function showEditor() {
 
 async function loadTemplates() {
   const target = $('#templates');
-  target.replaceChildren(h('div', { class: 'empty', text: 'Loading templates…' }));
+  target.replaceChildren(h('div', { class: 'empty p-6 text-center text-sm text-base-content/60', text: 'Loading templates…' }));
   try {
     const templates = await api('/api/templates');
     target.replaceChildren();
     if (!templates.length) {
-      target.append(h('div', { class: 'empty', text: 'No templates yet. Create one with reusable transitions.' }));
+      target.append(h('div', { class: 'empty p-6 text-center text-sm text-base-content/60', text: 'No templates yet. Create one with reusable transitions.' }));
       return;
     }
     for (const item of templates) {
       const meta = `${item.transition_count} transition${item.transition_count === 1 ? '' : 's'} · ${item.has_image ? 'Template image set' : 'No template image'} · ${formatTime(item.updated_at)}`;
-      const row = h('div', { class: 'session card' },
-        h('div', {},
-          h('div', { class: 'name', text: item.name }),
-          h('div', { class: 'muted', text: meta })
-        ),
-        h('div', { class: 'icon-actions' },
-          h('button', { class: 'primary small', text: 'Start', title: 'Start a session from this template', onclick: () => startSessionFromTemplate(item.id) }),
-          h('button', { class: 'ghost small', text: 'Edit', onclick: () => openTemplate(item.id) }),
-          h('button', { class: 'ghost danger small', text: '✕', title: 'Delete template', onclick: () => deleteTemplate(item.id) })
+      const row = h('div', { class: 'session card card-border border-base-300 bg-base-200' },
+        h('div', { class: 'card-body flex flex-row flex-wrap items-center justify-between gap-2 p-2.5' },
+          h('div', { class: 'min-w-0' },
+            h('div', { class: 'name font-semibold', text: item.name }),
+            h('div', { class: 'muted text-xs text-base-content/60', text: meta })
+          ),
+          h('div', { class: 'icon-actions flex flex-none flex-wrap gap-1' },
+            h('button', { class: 'btn btn-primary btn-xs', text: 'Start', title: 'Start a session from this template', onclick: () => startSessionFromTemplate(item.id) }),
+            h('button', { class: 'btn btn-ghost btn-xs', text: 'Edit', onclick: () => openTemplate(item.id) }),
+            h('button', { class: 'btn btn-ghost btn-error btn-xs', text: '✕', title: 'Delete template', onclick: () => deleteTemplate(item.id) })
+          )
         )
       );
       target.append(row);
     }
   } catch (error) {
-    target.replaceChildren(h('div', { class: 'empty', text: error.message }));
+    target.replaceChildren(h('div', { class: 'empty p-6 text-center text-sm text-base-content/60', text: error.message }));
   }
 }
 
@@ -2463,30 +1814,32 @@ async function deleteTemplate(id) {
 
 async function loadSessions() {
   const target = $('#sessions');
-  target.replaceChildren(h('div', { class: 'empty', text: 'Loading sessions…' }));
+  target.replaceChildren(h('div', { class: 'empty p-6 text-center text-sm text-base-content/60', text: 'Loading sessions…' }));
   try {
     const sessions = await api('/api/sessions');
     target.replaceChildren();
     if (!sessions.length) {
-      target.append(h('div', { class: 'empty', text: 'No sessions yet. Create one to get started.' }));
+      target.append(h('div', { class: 'empty p-6 text-center text-sm text-base-content/60', text: 'No sessions yet. Create one to get started.' }));
       return;
     }
     for (const item of sessions) {
       const meta = `${item.image_count} image${item.image_count === 1 ? '' : 's'} · ${formatTime(item.updated_at)}`;
       const row = h('button', {
-        class: 'session card',
+        class: 'session card card-border border-base-300 bg-base-200 text-left transition-colors hover:border-primary',
         onclick: () => openSession(item.id)
       },
-        h('div', {},
-          h('div', { class: 'name', text: item.name }),
-          h('div', { class: 'muted', text: meta })
-        ),
-        item.has_video ? h('span', { class: 'badge', text: 'Video' }) : null
+        h('div', { class: 'card-body flex flex-row items-center justify-between gap-2 p-2.5' },
+          h('div', { class: 'min-w-0' },
+            h('div', { class: 'name font-semibold', text: item.name }),
+            h('div', { class: 'muted text-xs text-base-content/60', text: meta })
+          ),
+          item.has_video ? h('span', { class: 'badge badge-primary badge-sm', text: 'Video' }) : null
+        )
       );
       target.append(row);
     }
   } catch (error) {
-    target.replaceChildren(h('div', { class: 'empty', text: error.message }));
+    target.replaceChildren(h('div', { class: 'empty p-6 text-center text-sm text-base-content/60', text: error.message }));
   }
 }
 
@@ -2531,6 +1884,7 @@ function setEditorTab(name, focus = false) {
   for (const tab of document.querySelectorAll('.global-settings-tab')) {
     const selected = tab === active;
     tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+    tab.classList.toggle('tab-active', selected);
     tab.tabIndex = selected ? 0 : -1;
   }
   const panelId = active.getAttribute('aria-controls');
@@ -2546,24 +1900,10 @@ function setGlobalSettingsTab(name, focus = false) {
   if (!tabs.length) return;
   const active = tabs.find((tab) => tab.dataset.settingsSubtab === name) || tabs[0];
   activeGlobalSettingsTab = active.dataset.settingsSubtab;
-  $('#editor-actions').addEventListener('keydown', (event) => {
-  const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
-  if (!keys.includes(event.key)) return;
-  const items = Array.from($('#editor-actions').querySelectorAll('[role="menuitem"]'))
-    .filter((item) => !item.hidden && !item.disabled);
-  const current = items.indexOf(document.activeElement);
-  if (current < 0) return;
-  let next = current;
-  if (event.key === 'ArrowLeft') next = (current - 1 + items.length) % items.length;
-  else if (event.key === 'ArrowRight') next = (current + 1) % items.length;
-  else if (event.key === 'Home') next = 0;
-  else if (event.key === 'End') next = items.length - 1;
-  event.preventDefault();
-  items[next].focus();
-});
-for (const tab of document.querySelectorAll('.global-settings-subtab')) {
+  for (const tab of document.querySelectorAll('.global-settings-subtab')) {
     const selected = tab === active;
     tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+    tab.classList.toggle('tab-active', selected);
     tab.tabIndex = selected ? 0 : -1;
   }
   const panelId = active.getAttribute('aria-controls');
@@ -2652,9 +1992,9 @@ function renderTemplateImage() {
   const count = (config.images || []).length;
   $('#template-image-hint').textContent = `Used on all ${count} transition${count === 1 ? '' : 's'}. Adding another image replaces it on all transitions.`;
   if (template.image_url) {
-    container.append(h('img', { class: 'thumb', src: template.image_url, alt: 'Template image' }));
+    container.append(h('img', { class: 'thumb h-24 w-24 rounded-lg border border-base-300 bg-black object-cover', src: template.image_url, alt: 'Template image' }));
   } else {
-    container.append(h('div', { class: 'muted', text: 'No template image yet. Add one and it will be applied to every transition.' }));
+    container.append(h('div', { class: 'muted text-sm text-base-content/60', text: 'No template image yet. Add one and it will be applied to every transition.' }));
   }
 }
 
@@ -3075,7 +2415,7 @@ function motionEditor(getMotion, setMotion, allowInherit, settings = {}) {
     setMotion(motion);
   };
   const motionBox = (kind, title, ...fields) =>
-    h('div', { class: 'sweep-box' }, h('h4', { text: title }), h('div', { class: 'grid' }, ...fields));
+    h('div', { class: 'sweep-box mt-2 border-t border-base-300 pt-2' }, h('h4', { class: 'mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60', text: title }), h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' }, ...fields));
   const rippleCountFields = () => {
     const value = current().ripple_count;
     const explicit = value !== null && value !== undefined;
@@ -3184,7 +2524,7 @@ function motionEditor(getMotion, setMotion, allowInherit, settings = {}) {
     );
   }
   const common = h('div', {
-    class: 'grid',
+    class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2',
     style: propertyGroups ? undefined : 'margin-top:8px'
   }, ...commonFields);
   const body = h('div', {}, common, ...kindBoxes);
@@ -3239,7 +2579,7 @@ function motionEditor(getMotion, setMotion, allowInherit, settings = {}) {
 }
 
 function effectsEditor(getEffects, setEffects) {
-  const container = h('div', { class: 'grid' });
+  const container = h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' });
   const update = (key, value) => {
     const effects = { ...(getEffects() || {}) };
     if (value === null || value === undefined || value === '') delete effects[key];
@@ -3388,7 +2728,7 @@ function timelinePalette() {
         && timelineView.armed.type === kind);
       const chip = h('button', {
         type: 'button',
-        class: `palette-chip ${category}${armed ? ' armed' : ''}`,
+        class: `palette-chip btn btn-xs btn-outline ${category === 'motion' ? 'btn-success' : 'btn-info'}${armed ? ' armed' : ''}`,
         draggable: 'true',
         title: `Drag ${pretty(kind)} onto the timeline, or click it and then click a lane to place it`,
         onclick: () => {
@@ -3421,7 +2761,7 @@ function timelinePalette() {
   const hintText = timelineView.armed
     ? `Click the ${timelineView.armed.category === 'motion' ? 'motion' : 'entry / exit or sub-effects'} lane to place ${pretty(timelineView.armed.type)}, or drop it onto the timeline.`
     : 'Drag an effect onto the timeline (or click an effect, then click a lane). Transition effects go on the Entry / Exit or Sub-effects lanes; motion effects go on the Motion lane.';
-  toolbar.append(h('p', { class: 'muted timeline-hint', id: 'timeline-hint', text: hintText }));
+  toolbar.append(h('p', { class: 'muted timeline-hint text-xs text-base-content/60', id: 'timeline-hint', text: hintText }));
   return toolbar;
 }
 
@@ -3909,12 +3249,12 @@ function renderTimeline(images) {
 }
 
 function timelineInspectorHeader(title, subtitle, actions = []) {
-  return h('div', { class: 'timeline-inspector-head' },
-    h('div', { class: 'timeline-inspector-title' },
-      h('strong', { text: title }),
-      subtitle ? h('span', { class: 'muted', text: subtitle }) : null
+  return h('div', { class: 'timeline-inspector-head mb-2.5 flex flex-wrap items-start justify-between gap-2.5' },
+    h('div', { class: 'timeline-inspector-title flex flex-col gap-0.5' },
+      h('strong', { class: 'text-sm font-semibold', text: title }),
+      subtitle ? h('span', { class: 'muted text-xs text-base-content/60', text: subtitle }) : null
     ),
-    actions.length ? h('div', { class: 'timeline-inspector-actions' }, ...actions) : null
+    actions.length ? h('div', { class: 'timeline-inspector-actions flex flex-wrap gap-1.5' }, ...actions) : null
   );
 }
 
@@ -3946,7 +3286,7 @@ function animationTimelineInspector(image, imageIndex, key) {
   });
   const remove = h('button', {
     type: 'button',
-    class: 'ghost danger small',
+    class: 'btn btn-ghost btn-error btn-xs',
     text: 'Remove effect',
     onclick: () => {
       image[key] = { type: 'none' };
@@ -3960,14 +3300,14 @@ function animationTimelineInspector(image, imageIndex, key) {
     [remove]
   );
   const hint = h('p', {
-    class: 'muted timeline-inspector-hint',
+    class: 'muted timeline-inspector-hint text-xs text-base-content/60',
     text: 'Drag another effect from the palette onto this block or lane to replace it.'
   });
   optionEditors.sync();
   const groups = [{
     id: 'animation',
     label: 'Animation',
-    content: h('div', { class: 'grid' },
+    content: h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
       field('Duration (s)', durationInput),
       field('Easing', selectControl([{ value: '', label: 'Default' }, ...EASINGS], animation.easing ?? null, (value) => {
         bindNullable(animation, 'easing', value);
@@ -3993,17 +3333,17 @@ function animationTimelineInspector(image, imageIndex, key) {
       onShow: () => nodeGraph.sync()
     });
   }
-  const body = h('div', { class: 'timeline-inspector-body' },
-    h('div', { class: 'timeline-inspector-split' },
-      h('div', { class: 'animation-preview-column' }, preview),
-      h('div', { class: 'animation-config-column' },
+  const body = h('div', { class: 'timeline-inspector-body flex flex-col gap-2.5' },
+    h('div', { class: 'timeline-inspector-split grid grid-cols-[minmax(190px,34%)_minmax(0,1fr)] items-start gap-3.5 max-[720px]:grid-cols-1' },
+      h('div', { class: 'animation-preview-column min-w-0' }, preview),
+      h('div', { class: 'animation-config-column flex min-w-0 flex-col gap-2.5' },
         hint,
         inspectorPropertyGroups(groups)
       )
     )
   );
   syncOptions();
-  return h('div', { class: 'timeline-inspector-content' }, header, body);
+  return h('div', { class: 'timeline-inspector-content mt-3 border-t border-base-300 pt-3' }, header, body);
 }
 
 function subTimelineInspector(image, imageIndex, subIndex) {
@@ -4040,7 +3380,7 @@ function subTimelineInspector(image, imageIndex, subIndex) {
   });
   const remove = h('button', {
     type: 'button',
-    class: 'ghost danger small',
+    class: 'btn btn-ghost btn-error btn-xs',
     text: 'Remove',
     onclick: () => {
       subs.splice(subIndex, 1);
@@ -4054,14 +3394,14 @@ function subTimelineInspector(image, imageIndex, subIndex) {
     [remove]
   );
   const hint = h('p', {
-    class: 'muted timeline-inspector-hint',
+    class: 'muted timeline-inspector-hint text-xs text-base-content/60',
     text: 'Drag the block to move its start time or its right edge to change duration; drag another effect onto it to replace its type.'
   });
   optionEditors.sync();
   const groups = [{
     id: 'animation',
     label: 'Animation',
-    content: h('div', { class: 'grid' },
+    content: h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
       field('Start (s)', startInput),
       field('Duration (s)', durationInput),
       field('Mode', selectControl([{ value: '', label: 'Default' }, ...MODES], sub.mode ?? null, (value) => {
@@ -4091,17 +3431,17 @@ function subTimelineInspector(image, imageIndex, subIndex) {
       onShow: () => nodeGraph.sync()
     });
   }
-  const body = h('div', { class: 'timeline-inspector-body' },
-    h('div', { class: 'timeline-inspector-split' },
-      h('div', { class: 'animation-preview-column' }, preview),
-      h('div', { class: 'animation-config-column' },
+  const body = h('div', { class: 'timeline-inspector-body flex flex-col gap-2.5' },
+    h('div', { class: 'timeline-inspector-split grid grid-cols-[minmax(190px,34%)_minmax(0,1fr)] items-start gap-3.5 max-[720px]:grid-cols-1' },
+      h('div', { class: 'animation-preview-column min-w-0' }, preview),
+      h('div', { class: 'animation-config-column flex min-w-0 flex-col gap-2.5' },
         hint,
         inspectorPropertyGroups(groups)
       )
     )
   );
   syncOptions();
-  return h('div', { class: 'timeline-inspector-content sub-animation-inspector' }, header, body);
+  return h('div', { class: 'timeline-inspector-content sub-animation-inspector mt-3 border-t border-base-300 pt-3' }, header, body);
 }
 
 function motionTimelineInspector(image, imageIndex) {
@@ -4133,7 +3473,7 @@ function motionTimelineInspector(image, imageIndex) {
   if (image.motion !== undefined) {
     actions.push(h('button', {
       type: 'button',
-      class: 'ghost small',
+      class: 'btn btn-ghost btn-xs',
       text: inherited || !globalActive ? 'Remove motion' : 'Clear override',
       title: globalActive ? 'Fall back to the global motion' : 'Remove motion from this image',
       onclick: () => {
@@ -4148,15 +3488,15 @@ function motionTimelineInspector(image, imageIndex) {
   const subtitle = `Image ${imageIndex + 1}${inherited && globalActive ? ' · editing creates a per-image override' : ' · placed window'}`;
   const header = timelineInspectorHeader(title, subtitle, actions);
   const hint = h('p', {
-    class: 'muted timeline-inspector-hint',
+    class: 'muted timeline-inspector-hint text-xs text-base-content/60',
     text: 'Drag a motion effect onto the motion lane to place it. Drag the block to move it or its right edge to change its duration.'
   });
-  return h('div', { class: 'timeline-inspector-content' },
+  return h('div', { class: 'timeline-inspector-content mt-3 border-t border-base-300 pt-3' },
     header,
-    h('div', { class: 'timeline-inspector-body' },
-      h('div', { class: 'timeline-inspector-split' },
-        h('div', { class: 'animation-preview-column' }, preview),
-        h('div', { class: 'animation-config-column' }, hint, editor)
+    h('div', { class: 'timeline-inspector-body flex flex-col gap-2.5' },
+      h('div', { class: 'timeline-inspector-split grid grid-cols-[minmax(190px,34%)_minmax(0,1fr)] items-start gap-3.5 max-[720px]:grid-cols-1' },
+        h('div', { class: 'animation-preview-column min-w-0' }, preview),
+        h('div', { class: 'animation-config-column flex min-w-0 flex-col gap-2.5' }, hint, editor)
       )
     )
   );
@@ -4180,7 +3520,7 @@ function imageTimelineInspector(image, imageIndex, images) {
   const actions = [
     h('button', {
       type: 'button',
-      class: 'ghost small',
+      class: 'btn btn-ghost btn-xs',
       title: 'Move up',
       text: '↑',
       disabled: imageIndex === 0,
@@ -4191,7 +3531,7 @@ function imageTimelineInspector(image, imageIndex, images) {
     }),
     h('button', {
       type: 'button',
-      class: 'ghost small',
+      class: 'btn btn-ghost btn-xs',
       title: 'Move down',
       text: '↓',
       disabled: imageIndex === images.length - 1,
@@ -4202,7 +3542,7 @@ function imageTimelineInspector(image, imageIndex, images) {
     }),
     h('button', {
       type: 'button',
-      class: 'ghost danger small',
+      class: 'btn btn-ghost btn-error btn-xs',
       title: editingTemplate ? 'Remove transition' : 'Remove image',
       text: '✕',
       onclick: () => {
@@ -4215,16 +3555,16 @@ function imageTimelineInspector(image, imageIndex, images) {
   const title = editingTemplate ? `Transition ${imageIndex + 1}` : `Image ${imageIndex + 1}`;
   const header = timelineInspectorHeader(title, fileName, actions);
   const hint = h('p', {
-    class: 'muted timeline-inspector-hint',
+    class: 'muted timeline-inspector-hint text-xs text-base-content/60',
     text: 'Select an effect on the timeline to edit its settings, or drag an effect from the palette onto a lane.'
   });
-  const body = h('div', { class: 'timeline-inspector-body' },
+  const body = h('div', { class: 'timeline-inspector-body flex flex-col gap-2.5' },
     hint,
     inspectorPropertyGroups([
       {
         id: 'image',
         label: 'Image',
-        content: h('div', { class: 'grid' },
+        content: h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
           field('Duration (s)', durationInput),
           field('Fit', selectControl(FITS, image.fit, (value) => bindNullable(image, 'fit', value))),
           field('Disable crossfade to next image (not carousel)', checkboxControl(image.disable_crossfade, (checked) => {
@@ -4239,7 +3579,7 @@ function imageTimelineInspector(image, imageIndex, images) {
       }
     ])
   );
-  return h('div', { class: 'timeline-inspector-content' }, header, body);
+  return h('div', { class: 'timeline-inspector-content mt-3 border-t border-base-300 pt-3' }, header, body);
 }
 
 function renderTimelineInspector(images) {
@@ -4256,7 +3596,7 @@ function renderTimelineInspector(images) {
   } else {
     content = imageTimelineInspector(image, selection.imageIndex, images);
   }
-  return h('div', { class: 'timeline-inspector' }, content);
+  return h('div', { class: 'timeline-inspector mt-3 border-t border-base-300 pt-3' }, content);
 }
 
 function scheduleTimelineResize() {
@@ -4287,7 +3627,7 @@ function renderImages() {
     setInspectorPanelVisible(false);
     timelineView.lastWidth = timelineContainer.clientWidth;
     timelineContainer.append(h('div', {
-      class: 'empty',
+      class: 'empty p-6 text-center text-sm text-base-content/60',
       text: editingTemplate ? 'No transitions yet. Add one to build the template.' : 'No images yet. Add a few to build the sequence.'
     }));
     scheduleWatermarkPreviewRefresh(0);
@@ -4544,6 +3884,21 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+$('#editor-actions').addEventListener('keydown', (event) => {
+  const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+  if (!keys.includes(event.key)) return;
+  const items = Array.from($('#editor-actions').querySelectorAll('[role="menuitem"]'))
+    .filter((item) => !item.hidden && !item.disabled);
+  const current = items.indexOf(document.activeElement);
+  if (current < 0) return;
+  let next = current;
+  if (event.key === 'ArrowLeft') next = (current - 1 + items.length) % items.length;
+  else if (event.key === 'ArrowRight') next = (current + 1) % items.length;
+  else if (event.key === 'Home') next = 0;
+  else if (event.key === 'End') next = items.length - 1;
+  event.preventDefault();
+  items[next].focus();
+});
 for (const tab of document.querySelectorAll('.global-settings-tab')) {
   tab.addEventListener('click', () => setEditorTab(tab.dataset.settingsTab));
   tab.addEventListener('keydown', (event) => {

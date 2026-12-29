@@ -85,7 +85,10 @@ configuration files.
 ## Web interface
 
 The app can serve a small mobile-friendly web UI for creating sessions, adding
-images, editing the usrcfg fields and rendering the video:
+images, editing the usrcfg fields and rendering the video. The interface is
+built with a locally bundled TailwindCSS and daisyUI stylesheet served from
+`/assets/tailwind-daisyui.css`, plus minimal layout CSS at `/assets/app.css`;
+no CDN or external assets are loaded:
 
 ```bash
 animation_builder serve

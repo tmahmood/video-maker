@@ -2265,6 +2265,38 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
   and `git diff --check` pass.
 
+### CR-086 — Local TailwindCSS and daisyUI web interface
+
+- **Status:** done on `feature/tailwind-daisyui`.
+- **Request:** replace the built-in web UI with TailwindCSS and daisyUI using
+  only local files (no CDN, remote assets or node packages), and update all UI
+  elements to use daisyUI components.
+- **Design:**
+  - Embed a precompiled local TailwindCSS v4.3.5 + daisyUI 5.0.0 stylesheet at
+    `/assets/tailwind-daisyui.css` and keep only layout primitives (node graph,
+    timeline, inspector popup animation, property groups) in
+    `/assets/app.css`; serve both from the web server.
+  - Use the daisyUI dark theme and convert static and JS-generated markup to
+    Tailwind utilities and daisyUI components (`navbar`, `menubar` join/button
+    group, `card`, `tabs`, `input`, `select`, `range`, `checkbox`, `badge`,
+    `collapse`, `join`).
+  - Repair the editor-actions keyboard listener that had been registered
+    inside `setGlobalSettingsTab`.
+- **Tasks:**
+  - [x] Vendor local precompiled stylesheet and add minimal layout CSS.
+  - [x] Convert static and JS-generated HTML to Tailwind utilities and
+    daisyUI components.
+  - [x] Serve `/assets/tailwind-daisyui.css` and `/assets/app.css` from the web
+    server and update UI regression tests.
+  - [x] Update tests, README and PLAN.
+  - [x] Run fmt, Clippy, tests, rustdoc and HTML/JS checks; then merge to
+    `main`.
+- **Verification:** 158 unit tests (103 core + 30 render + 25 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
+  rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
+  and `git diff --check` pass; server routes checked with curl.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

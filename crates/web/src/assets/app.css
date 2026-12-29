@@ -1,0 +1,101 @@
+/* Layout primitives that complement TailwindCSS and daisyUI. */
+[hidden] { display: none !important; }
+
+.slider-value.is-default { opacity: .55; }
+
+/* Node graph layout */
+.node-graph-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; margin-bottom: .5rem; }
+.node-graph-toolbar .field { min-width: 150px; flex: 1 1 160px; }
+.node-graph-hint { margin: 0 0 .5rem; }
+.node-graph-stage {
+  overflow: auto;
+  max-height: 680px;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+  background:
+    radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--color-base-content) 18%, transparent) 1px, transparent 1px) 0 0 / 20px 20px,
+    var(--color-base-200);
+}
+.node-graph-canvas { position: relative; min-width: 100%; min-height: 240px; }
+.node-graph-edges { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.node-edge { fill: none; stroke: var(--color-primary); stroke-width: 2; opacity: .8; }
+.node-edge-label { fill: var(--color-base-content); opacity: .65; font-size: 10px; font-family: system-ui, sans-serif; }
+.node-card { position: absolute; width: 300px; font-size: .8rem; }
+.node-card.dragging { border-color: var(--color-primary); z-index: 5; box-shadow: 0 12px 30px rgb(0 0 0 / .45); }
+.node-drag-handle { cursor: grab; touch-action: none; user-select: none; }
+.node-drag-handle:active { cursor: grabbing; }
+.node-card .field { font-size: .74rem; }
+.node-card .field-grid { grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: .45rem; }
+.node-port-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(130px, 150px); gap: .25rem; }
+.node-sources { display: flex; flex-direction: column; gap: .3rem; }
+.node-source-row { display: grid; grid-template-columns: minmax(0, 1fr) 32px; gap: .25rem; }
+.node-graph-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 1.25rem; text-align: center; }
+
+/* Timeline layout */
+.timeline-toolbar { margin-bottom: .5rem; }
+.timeline-palette { display: flex; flex-direction: column; gap: .4rem; }
+.timeline-palette-group { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; padding: .4rem .5rem; border: 1px solid var(--color-base-300); border-radius: var(--radius-box); background: var(--color-base-200); }
+.palette-label { font-size: .75rem; color: color-mix(in oklab, var(--color-base-content) 60%, transparent); text-transform: uppercase; letter-spacing: .05em; margin-right: .25rem; }
+.palette-chip { cursor: grab; user-select: none; }
+.palette-chip:active { cursor: grabbing; }
+.palette-chip.armed { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.timeline-hint { margin: .5rem 0 0; font-size: .8rem; }
+.timeline-scroll { overflow-x: auto; border: 1px solid var(--color-base-300); border-radius: var(--radius-box); background: var(--color-base-200); }
+.timeline-inner { min-width: 100%; position: relative; }
+.timeline-row { display: flex; align-items: stretch; border-top: 1px solid var(--color-base-300); }
+.timeline-row:first-child { border-top: 0; }
+.timeline-label { position: sticky; left: 0; z-index: 6; width: 132px; flex: 0 0 132px; display: flex; align-items: center; padding: .5rem .65rem; background: var(--color-base-100); border-right: 1px solid var(--color-base-300); color: color-mix(in oklab, var(--color-base-content) 60%, transparent); font-size: .72rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.timeline-ruler-row { min-height: 30px; }
+.timeline-ruler { min-height: 30px; }
+.timeline-tick { position: absolute; top: 0; bottom: 0; padding: 5px 0 0 4px; border-left: 1px solid var(--color-base-300); color: color-mix(in oklab, var(--color-base-content) 55%, transparent); font-size: .67rem; white-space: nowrap; pointer-events: none; }
+.timeline-lane { position: relative; flex: 0 0 auto; min-height: 54px; }
+.timeline-lane-images { min-height: 74px; }
+.timeline-lane.armed-target { cursor: copy; background: color-mix(in oklab, var(--color-primary) 8%, transparent); }
+.timeline-lane.drag-over { background: color-mix(in oklab, var(--color-primary) 18%, transparent); box-shadow: inset 0 0 0 1px var(--color-primary); }
+.timeline-image-clip { position: absolute; top: 9px; bottom: 9px; min-width: 10px; border: 1px solid var(--color-base-300); border-radius: var(--radius-field); background: color-mix(in oklab, var(--color-primary) 20%, var(--color-base-200)); overflow: hidden; cursor: pointer; transition: border-color .12s ease, box-shadow .12s ease; }
+.timeline-image-clip.selected { border-color: var(--color-primary); box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 35%, transparent); z-index: 2; }
+.timeline-clip-thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .28; pointer-events: none; }
+.timeline-clip-label { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; overflow: hidden; }
+.timeline-clip-label strong { font-size: .78rem; white-space: nowrap; }
+.timeline-clip-label span { color: color-mix(in oklab, var(--color-base-content) 60%, transparent); font-size: .68rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.timeline-block { position: absolute; top: 9px; bottom: 9px; min-width: 8px; display: flex; align-items: center; padding: 4px 9px; border: 1px solid transparent; border-radius: var(--radius-field); font-size: .72rem; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: grab; user-select: none; touch-action: none; transition: box-shadow .12s ease; }
+.timeline-block.entry { background: color-mix(in oklab, var(--color-info) 30%, var(--color-base-100)); border-color: var(--color-info); }
+.timeline-block.exit { background: color-mix(in oklab, var(--color-secondary) 30%, var(--color-base-100)); border-color: var(--color-secondary); }
+.timeline-block.sub { background: color-mix(in oklab, var(--color-accent) 30%, var(--color-base-100)); border-color: var(--color-accent); }
+.timeline-block.motion { background: color-mix(in oklab, var(--color-success) 30%, var(--color-base-100)); border-color: var(--color-success); }
+.timeline-block.inherited { background: transparent; border-style: dashed; opacity: .82; cursor: pointer; }
+.timeline-block.selected { box-shadow: 0 0 0 2px var(--color-base-content), 0 4px 14px rgb(0 0 0 / .35); z-index: 4; }
+.timeline-block.dragging { cursor: grabbing; z-index: 5; box-shadow: 0 8px 20px rgb(0 0 0 / .5); }
+.timeline-block-label { overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.timeline-resize { position: absolute; top: 0; bottom: 0; right: 0; width: 10px; cursor: ew-resize; touch-action: none; }
+.timeline-resize.left { right: auto; left: 0; }
+.timeline-resize::after { content: ""; position: absolute; top: 25%; bottom: 25%; right: 3px; width: 2px; border-radius: 2px; background: color-mix(in oklab, var(--color-base-content) 45%, transparent); }
+.timeline-resize.left::after { right: auto; left: 3px; }
+
+/* Inspector popup */
+.inspector-panel { animation: inspector-panel-in .18s ease-out; }
+@keyframes inspector-panel-in {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inspector-panel { animation: none; }
+}
+.inspector-panel .timeline-inspector-content { border-top: 0; }
+.inspector-panel .field-grid,
+.inspector-panel .timeline-inspector-split,
+.inspector-panel .node-card .field-grid { grid-template-columns: minmax(0, 1fr); }
+.inspector-panel .node-graph-toolbar { flex-direction: column; align-items: stretch; }
+.inspector-panel .node-graph-toolbar .field { min-width: 0; flex: 0 0 auto; }
+.inspector-panel .node-port-row { grid-template-columns: minmax(0, 1fr); }
+.inspector-panel .animation-preview-column .anim-preview-frame { max-height: 190px; width: auto; max-width: 100%; margin: 0 auto; }
+
+/* Property groups */
+.property-group-panel > .sweep-box,
+.property-group-panel > .node-graph-editor { margin-top: 0; padding-top: 0; border-top: 0; }
+.property-group-panel > .sweep-box > h4 { display: none; }
+
+/* Animation preview */
+.anim-preview-frame { display: block; max-width: 100%; }
+
+.node-card-header select { width: 130px; flex: 0 0 auto; }

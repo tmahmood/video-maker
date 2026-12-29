@@ -1,8 +1,9 @@
 //! Built-in web interface for creating and editing usrcfg sessions.
 //!
-//! The server is intentionally small: it serves one embedded HTML page and a
-//! JSON API, stores session metadata and configurations in SQLite, and copies
-//! uploaded images into a per-session directory. Rendering reuses the normal
+//! The server is intentionally small: it serves one embedded HTML page, its
+//! embedded TailwindCSS/daisyUI stylesheets, and a JSON API, stores session
+//! metadata and configurations in SQLite, and copies uploaded images into a
+//! per-session directory. Rendering reuses the normal
 //! [`animation_builder_render::Engine`] pipeline.
 
 use std::io::SeekFrom;
@@ -34,6 +35,8 @@ use animation_builder_core::config::{
 use animation_builder_render::Engine;
 
 const INDEX_HTML: &str = include_str!("index.html");
+const TAILWIND_DAISYUI_CSS: &str = include_str!("assets/tailwind-daisyui.css");
+const APP_CSS: &str = include_str!("assets/app.css");
 const MAX_UPLOAD_BYTES: usize = 64 * 1024 * 1024;
 const DEFAULT_OUTPUT: &str = "animation.mp4";
 /// Size and sampling caps for inline animation previews.
@@ -191,6 +194,8 @@ pub fn serve(app: AppConfig, options: WebOptions) -> Result<()> {
 fn router(state: AppState) -> Router {
     Router::new()
         .route("/", get(index))
+        .route("/assets/tailwind-daisyui.css", get(tailwind_daisyui_css))
+        .route("/assets/app.css", get(app_css))
         .route("/api/sessions", get(list_sessions).post(create_session))
         .route(
             "/api/sessions/{id}",
@@ -229,6 +234,25 @@ fn router(state: AppState) -> Router {
 
 async fn index() -> Html<&'static str> {
     Html(INDEX_HTML)
+}
+
+async fn tailwind_daisyui_css() -> Response {
+    css_asset(TAILWIND_DAISYUI_CSS)
+}
+
+async fn app_css() -> Response {
+    css_asset(APP_CSS)
+}
+
+fn css_asset(body: &'static str) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "text/css; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        body,
+    )
+        .into_response()
 }
 
 #[derive(Debug)]
@@ -2712,74 +2736,52 @@ mod tests {
 
     #[test]
     fn web_ui_uses_tabbed_global_settings_and_animation_inspectors() {
-        assert!(INDEX_HTML.contains("class=\"global-settings\""));
-        assert!(INDEX_HTML.contains("class=\"global-settings-tabs\" role=\"tablist\""));
+        assert!(INDEX_HTML.contains("class=\"global-settings "));
+        assert!(INDEX_HTML.contains("class=\"global-settings-tabs tabs tabs-box"));
         assert!(INDEX_HTML.contains("class=\"global-settings-panels\""));
-        assert!(INDEX_HTML.contains("class=\"card global-settings-panel\" role=\"tabpanel\""));
-        assert!(INDEX_HTML.contains("grid-template-columns: repeat(2, minmax(0, 1fr))"));
+        assert!(INDEX_HTML.contains("class=\"card global-settings-panel"));
+        assert!(INDEX_HTML.contains("grid-cols-2"));
         assert!(!INDEX_HTML.contains("height: 460px;"));
-        let panel_rule_start = INDEX_HTML
-            .find(".global-settings-panel {")
-            .expect("global settings panel rule");
-        let panel_rule_end = INDEX_HTML[panel_rule_start..]
-            .find('}')
-            .expect("global settings panel rule end")
-            + panel_rule_start;
-        let panel_rule = &INDEX_HTML[panel_rule_start..=panel_rule_end];
-        assert!(!panel_rule.contains("height:"));
-        assert!(!panel_rule.contains("overflow-y"));
-        let timeline_rule_start = INDEX_HTML
-            .find(".editor-timeline-card {")
-            .expect("timeline panel rule");
-        let timeline_rule_end = INDEX_HTML[timeline_rule_start..]
-            .find('}')
-            .expect("timeline panel rule end")
-            + timeline_rule_start;
-        let timeline_rule = &INDEX_HTML[timeline_rule_start..=timeline_rule_end];
-        assert!(!timeline_rule.contains("height:"));
-        assert!(!timeline_rule.contains("overflow-y"));
-        assert!(INDEX_HTML.contains(".timeline-ruler { min-height: 30px; }"));
-        assert!(INDEX_HTML.contains(".timeline-lane-images { min-height: 74px; }"));
-        assert!(!INDEX_HTML.contains(".timeline-ruler { height: 30px"));
-        assert!(!INDEX_HTML.contains(".timeline-lane-images { height: 74px"));
-        assert!(INDEX_HTML.contains("class=\"watermark-panel\""));
-        assert!(INDEX_HTML.contains(".global-settings-subpanel .grid"));
+        assert!(!INDEX_HTML.contains("<style>"));
+        assert!(APP_CSS.contains(".timeline-ruler { min-height: 30px; }"));
+        assert!(APP_CSS.contains(".timeline-lane-images { min-height: 74px; }"));
+        assert!(!APP_CSS.contains(".timeline-ruler { height: 30px"));
+        assert!(!APP_CSS.contains(".timeline-lane-images { height: 74px"));
+        assert!(INDEX_HTML.contains("class=\"watermark-panel grid"));
+        assert!(INDEX_HTML.contains("class=\"global-settings-subpanel"));
         assert!(INDEX_HTML.contains("function setEditorTab"));
         assert!(INDEX_HTML.contains("activeEditorTab = 'timeline'"));
         assert!(INDEX_HTML.contains("function setGlobalSettingsTab"));
         assert!(INDEX_HTML.contains("activeGlobalSettingsTab = 'session'"));
         assert!(INDEX_HTML.contains(
-            "class=\"global-settings-tab\" role=\"tab\" id=\"settings-tab-timeline\" data-settings-tab=\"timeline\" aria-controls=\"settings-panel-timeline\" aria-selected=\"true\" tabindex=\"0\">Timeline</button>"
+            "class=\"global-settings-tab tab tab-active\" role=\"tab\" id=\"settings-tab-timeline\" data-settings-tab=\"timeline\" aria-controls=\"settings-panel-timeline\" aria-selected=\"true\" tabindex=\"0\">Timeline</button>"
         ));
         assert!(INDEX_HTML.contains(
-            "class=\"global-settings-tab\" role=\"tab\" id=\"settings-tab-global\" data-settings-tab=\"global\" aria-controls=\"settings-panel-global\""
+            "class=\"global-settings-tab tab\" role=\"tab\" id=\"settings-tab-global\" data-settings-tab=\"global\" aria-controls=\"settings-panel-global\""
         ));
         assert!(INDEX_HTML.contains(
-            "class=\"card global-settings-panel editor-timeline-card\" role=\"tabpanel\" id=\"settings-panel-timeline\" aria-labelledby=\"settings-tab-timeline\">"
+            "class=\"card global-settings-panel editor-timeline-card card-border mb-0 border-base-300 bg-base-200\" role=\"tabpanel\" id=\"settings-panel-timeline\" aria-labelledby=\"settings-tab-timeline\">"
         ));
         assert!(INDEX_HTML.contains(
-            "class=\"card global-settings-panel\" role=\"tabpanel\" id=\"settings-panel-global\" aria-labelledby=\"settings-tab-global\" hidden>"
+            "class=\"card global-settings-panel card-border mb-0 border-base-300 bg-base-200\" role=\"tabpanel\" id=\"settings-panel-global\" aria-labelledby=\"settings-tab-global\" hidden>"
         ));
         assert!(INDEX_HTML.contains(
-            "class=\"global-settings-subtabs\" role=\"tablist\" aria-label=\"Global settings\" aria-orientation=\"vertical\""
+            "class=\"global-settings-subtabs tabs tabs-box flex-col gap-1 border border-base-300 bg-base-200 p-1\" role=\"tablist\" aria-label=\"Global settings\" aria-orientation=\"vertical\""
+        ));
+        assert!(INDEX_HTML.contains("flex-col gap-1"));
+        assert!(INDEX_HTML.contains("justify-start text-left"));
+        assert!(INDEX_HTML.contains(
+            "class=\"global-settings-subtab tab tab-active justify-start text-left\" role=\"tab\" id=\"settings-tab-session\" data-settings-subtab=\"session\" aria-controls=\"settings-panel-session\""
         ));
         assert!(INDEX_HTML.contains(
-            ".global-settings-subtabs {\n    display: flex;\n    flex-direction: column;"
-        ));
-        assert!(INDEX_HTML.contains(
-            ".global-settings-subtab {\n    width: 100%;\n    justify-content: flex-start;\n    text-align: left;"
-        ));
-        assert!(INDEX_HTML.contains(
-            "class=\"global-settings-subtab\" role=\"tab\" id=\"settings-tab-session\" data-settings-subtab=\"session\" aria-controls=\"settings-panel-session\""
-        ));
-        assert!(INDEX_HTML.contains(
-            "class=\"card global-settings-subpanel\" role=\"tabpanel\" id=\"settings-panel-transition\""
+            "class=\"card global-settings-subpanel card-border mb-0 border-base-300 bg-base-100\" role=\"tabpanel\" id=\"settings-panel-transition\""
         ));
         assert!(INDEX_HTML
             .contains("if (active.dataset.settingsTab === 'timeline') scheduleTimelineResize();"));
         assert!(
             INDEX_HTML.contains("tab.setAttribute('aria-selected', selected ? 'true' : 'false')")
         );
+        assert!(INDEX_HTML.contains("tab.classList.toggle('tab-active', selected)"));
         assert!(INDEX_HTML.contains("const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']"));
         assert!(INDEX_HTML.contains("const keys = ['ArrowUp', 'ArrowDown', 'Home', 'End']"));
         assert!(INDEX_HTML.contains(
@@ -2794,28 +2796,32 @@ mod tests {
         assert!(INDEX_HTML.contains("animation-preview-column"));
         assert!(INDEX_HTML.contains("animation-config-column"));
     }
-
     #[test]
     fn web_ui_keeps_actions_in_header_and_sub_animation_two_column() {
-        let header_start = INDEX_HTML.find("<header>").expect("header");
+        let header_start = INDEX_HTML.find("<header").expect("header");
         let header_end = INDEX_HTML[header_start..]
             .find("</header>")
             .expect("header end")
             + header_start;
         let header = &INDEX_HTML[header_start..=header_end];
         for marker in [
-            "id=\"editor-actions\" class=\"menubar\" role=\"menubar\" aria-label=\"Editor actions\" hidden",
-            "id=\"save\" role=\"menuitem\"",
-            "id=\"render\" class=\"primary\" role=\"menuitem\"",
-            "id=\"download-usrcfg\" class=\"button\" href=\"#\" download role=\"menuitem\"",
-            "id=\"delete-session\" class=\"ghost danger\" role=\"menuitem\"",
+            "id=\"editor-actions\" class=\"menubar join flex flex-wrap justify-end",
+            "id=\"save\" class=\"btn btn-ghost btn-xs join-item",
+            "id=\"render\" class=\"btn btn-primary btn-xs join-item",
+            "id=\"download-usrcfg\" class=\"btn btn-ghost btn-xs join-item",
+            "id=\"delete-session\" class=\"btn btn-ghost btn-error btn-xs join-item",
         ] {
-            assert!(header.contains(marker), "{marker} should be in the header menubar");
+            assert!(
+                header.contains(marker),
+                "{marker} should be in the header menubar"
+            );
         }
+        assert!(header.contains("role=\"menubar\" aria-label=\"Editor actions\" hidden"));
+        assert!(header.contains("role=\"menuitem\""));
         assert!(header.contains(">← Back</button>"));
         assert!(!INDEX_HTML.contains("← Sessions"));
         let second_column = INDEX_HTML
-            .find("class=\"editor-images-column\"")
+            .find("class=\"editor-images-column")
             .expect("images column");
         let inspector = INDEX_HTML
             .find("id=\"image-inspector\"")
@@ -2842,31 +2848,27 @@ mod tests {
                 .expect("motion inspector")];
         assert!(sub_section.contains("initiallyOpen: true"));
         assert!(sub_section.contains("timeline-inspector-content sub-animation-inspector"));
-        assert!(INDEX_HTML.contains(".sub-animation-inspector .animation-config-column > .grid"));
+        assert!(INDEX_HTML.contains("animation-config-column flex min-w-0 flex-col gap-2.5"));
+        assert!(!INDEX_HTML.contains(".sub-animation-inspector .animation-config-column > .grid"));
     }
-
     #[test]
     fn web_ui_is_compact_and_places_add_images_in_timeline_panel() {
-        let header_start = INDEX_HTML.find("<header>").expect("header");
+        let header_start = INDEX_HTML.find("<header").expect("header");
         let header_end = INDEX_HTML[header_start..]
             .find("</header>")
             .expect("header end")
             + header_start;
         let header = &INDEX_HTML[header_start..=header_end];
-        assert!(header.contains("class=\"header-heading\""));
+        assert!(header.contains("class=\"header-heading"));
         assert!(header.contains("id=\"back\""));
         assert!(header.contains(">← Back</button>"));
         assert!(!header.contains("← Sessions"));
         assert!(!INDEX_HTML.contains("<button id=\"back\" class=\"ghost\">"));
-        assert!(
-            INDEX_HTML.contains("#back { min-height: 26px; padding: 2px 8px; font-size: .76rem; }")
-        );
-        assert!(INDEX_HTML.contains("font: 14px/1.4 system-ui"));
-        assert!(INDEX_HTML.contains("button, .button {\n    display: inline-flex;"));
-        assert!(INDEX_HTML.contains("    min-height: 32px;\n    padding: 5px 10px;"));
-        assert!(INDEX_HTML
-            .contains("button.small { min-height: 26px; padding: 3px 7px; font-size: .75rem; }"));
-        assert!(INDEX_HTML.contains("  .card {\n    background: var(--card);\n    border: 1px solid var(--line);\n    border-radius: var(--radius);\n    padding: 10px;\n    margin: 0 0 10px;\n  }"));
+        assert!(!INDEX_HTML.contains("<style>"));
+        assert!(INDEX_HTML.contains("class=\"btn btn-ghost btn-xs\" hidden>← Back</button>"));
+        assert!(INDEX_HTML.contains("btn btn-primary btn-sm"));
+        assert!(INDEX_HTML.contains("btn btn-outline btn-sm"));
+        assert!(INDEX_HTML.contains("drop btn btn-dash btn-outline btn-sm"));
         assert!(!INDEX_HTML.contains("min-height: 44px"));
         assert!(!INDEX_HTML.contains("min-height: 42px"));
         assert!(!INDEX_HTML.contains("padding: 14px"));
@@ -2891,7 +2893,7 @@ mod tests {
             .find("id=\"settings-panel-global\"")
             .expect("global panel");
         let images_column = INDEX_HTML
-            .find("class=\"editor-images-column\"")
+            .find("class=\"editor-images-column")
             .expect("images column");
         assert!(
             timeline_panel < drop
@@ -2902,19 +2904,13 @@ mod tests {
         );
         assert!(timeline < global_panel && global_panel < images_column);
     }
-
     #[test]
     fn web_ui_uses_a_responsive_accessible_menubar() {
-        assert!(INDEX_HTML.contains("  .menubar {\n    display: flex;"));
-        assert!(INDEX_HTML.contains(".menubar > [role=\"menuitem\"] {"));
-        assert!(
-            INDEX_HTML.contains("  @media (max-width: 900px) {\n    header { flex-wrap: wrap; }")
-        );
-        assert!(INDEX_HTML
-            .contains("    .menubar { width: 100%; justify-content: stretch; flex-wrap: wrap; }"));
         assert!(INDEX_HTML.contains(
-            "    .menubar > [role=\"menuitem\"] { flex: 1 1 auto; justify-content: center; }"
+            "class=\"navbar sticky top-0 z-30 min-h-0 flex-wrap gap-2 border-b border-base-300 bg-base-100/95 px-3 py-1.5 backdrop-blur max-[900px]:flex-col max-[900px]:items-stretch\""
         ));
+        assert!(INDEX_HTML.contains("max-[900px]:w-full max-[900px]:justify-stretch"));
+        assert!(INDEX_HTML.contains("max-[900px]:flex-auto max-[900px]:justify-center"));
         assert!(
             INDEX_HTML.contains("$('#editor-actions').addEventListener('keydown', (event) => {")
         );
@@ -2925,7 +2921,6 @@ mod tests {
         assert!(INDEX_HTML.contains("items[next].focus();"));
         assert!(!INDEX_HTML.contains("class=\"header-actions\""));
     }
-
     #[test]
     fn web_ui_adapts_output_size_sliders_to_source_image() {
         assert!(INDEX_HTML.contains("function sourceImageSize"));
@@ -2939,7 +2934,7 @@ mod tests {
     #[test]
     fn web_ui_puts_timeline_in_tab_and_images_below() {
         let settings = INDEX_HTML
-            .find("class=\"global-settings\"")
+            .find("class=\"global-settings ")
             .expect("global settings section");
         let timeline_tab = INDEX_HTML
             .find("id=\"settings-tab-timeline\"")
@@ -2963,7 +2958,7 @@ mod tests {
             .find("id=\"timeline\"")
             .expect("timeline mount point");
         let images_column = INDEX_HTML
-            .find("class=\"editor-images-column\"")
+            .find("class=\"editor-images-column")
             .expect("images column");
         let inspector = INDEX_HTML
             .find("id=\"image-inspector\"")
@@ -2981,7 +2976,6 @@ mod tests {
         assert!(INDEX_HTML.contains("$('#back').hidden = true;"));
         assert!(INDEX_HTML.contains("$('#back').hidden = false;"));
     }
-
     #[test]
     fn web_ui_shows_timeline_properties_in_bottom_popup_with_close_button() {
         let panel = INDEX_HTML
@@ -2995,7 +2989,7 @@ mod tests {
             .expect("inspector close button");
         assert!(panel < close && close < inspector);
         assert!(INDEX_HTML.contains(
-            "id=\"inspector-panel\" class=\"inspector-panel\" aria-labelledby=\"inspector-panel-title\" hidden"
+            "id=\"inspector-panel\" class=\"inspector-panel card fixed bottom-2.5 left-0 right-0 z-60"
         ));
         assert!(!INDEX_HTML.contains("inspector-popup"));
         assert!(!INDEX_HTML.contains("inspector-sidebar"));
@@ -3003,22 +2997,21 @@ mod tests {
         for marker in [
             "aria-label=\"Close properties\"",
             ">✕</button>",
-            "  .inspector-panel {\n    position: fixed;\n    left: 0;\n    right: 0;\n    bottom: 10px;",
-            "    width: min(1100px, calc(100vw - 20px));",
-            "    max-height: min(60vh, 540px);",
-            "    margin-inline: auto;",
-            "@keyframes inspector-panel-in {\n    from { opacity: 0; transform: translateY(18px); }",
-            "  @media (prefers-reduced-motion: reduce) {\n    .inspector-panel { animation: none; }\n  }",
-            "  @media (max-width: 600px) {\n    .inspector-panel {\n      left: 0;\n      right: 0;\n      bottom: 0;\n      width: 100%;\n      max-width: none;\n      max-height: 78vh;",
-            ".inspector-panel .timeline-inspector-split { grid-template-columns: minmax(0, 1fr); gap: 10px; }",
-            ".inspector-panel .grid,",
-            ".inspector-panel .sub-animation-inspector .animation-config-column > .grid,",
-            ".inspector-panel .sub-row,",
-            ".inspector-panel .node-card .grid {",
+            "max-h-[min(60vh,540px)]",
+            "w-[min(1100px,calc(100vw-20px))]",
+            "max-sm:bottom-0 max-sm:max-h-[78vh] max-sm:w-full max-sm:max-w-none",
+            "inspector-panel { animation: inspector-panel-in .18s ease-out; }",
+            "@keyframes inspector-panel-in {\n  from { opacity: 0; transform: translateY(18px); }",
+            "@media (prefers-reduced-motion: reduce) {\n  .inspector-panel { animation: none; }\n}",
+            ".inspector-panel .field-grid,",
+            ".inspector-panel .timeline-inspector-split,",
             ".inspector-panel .node-graph-toolbar {",
             ".inspector-panel .node-port-row {",
         ] {
-            assert!(INDEX_HTML.contains(marker), "{marker}");
+            assert!(
+                INDEX_HTML.contains(marker) || APP_CSS.contains(marker),
+                "{marker}"
+            );
         }
         assert!(!INDEX_HTML.contains(
             ".inspector-panel .timeline-inspector-split { grid-template-columns: minmax(150px, 32%) minmax(0, 1fr);"
@@ -3043,13 +3036,13 @@ mod tests {
             assert!(INDEX_HTML.contains(marker), "{marker}");
         }
     }
-
     #[test]
     fn web_ui_groups_multiple_node_property_groups_in_tabs() {
         assert!(INDEX_HTML.contains("function inspectorPropertyGroups"));
-        assert!(INDEX_HTML.contains("  .property-group-tabs {"));
-        assert!(INDEX_HTML.contains("  .property-group-tab[aria-selected=\"true\"] {"));
-        assert!(INDEX_HTML.contains("  .property-group-panel > .sweep-box > h4 { display: none; }"));
+        assert!(INDEX_HTML.contains("property-group-tabs tabs tabs-box"));
+        assert!(INDEX_HTML.contains("property-group-tab tab text-xs"));
+        assert!(INDEX_HTML.contains("entry.tab.classList.toggle('tab-active', selected)"));
+        assert!(APP_CSS.contains(".property-group-panel > .sweep-box > h4 { display: none; }"));
         assert!(
             INDEX_HTML.contains("'aria-label': 'Property groups'")
                 || INDEX_HTML.contains("aria-label: 'Property groups'")
@@ -3075,6 +3068,27 @@ mod tests {
             "groups.push({ id: 'kind', label: pretty(kind), content: movementFields[kind] });"
         ));
         assert!(!INDEX_HTML.contains("details('Image effects'"));
+    }
+    #[test]
+    fn web_ui_uses_local_tailwindcss_and_daisyui_assets() {
+        assert!(INDEX_HTML.contains("<html lang=\"en\" data-theme=\"dark\">"));
+        assert!(
+            INDEX_HTML.contains("<link rel=\"stylesheet\" href=\"/assets/tailwind-daisyui.css\">")
+        );
+        assert!(INDEX_HTML.contains("<link rel=\"stylesheet\" href=\"/assets/app.css\">"));
+        assert!(!INDEX_HTML.contains("<style>"));
+        assert!(!INDEX_HTML.contains("https://"));
+        assert!(!INDEX_HTML.contains("http://cdn"));
+        assert!(!INDEX_HTML.contains("unpkg.com"));
+        assert!(TAILWIND_DAISYUI_CSS.contains(".btn{"));
+        assert!(TAILWIND_DAISYUI_CSS.contains("[data-theme=dark]"));
+        assert!(TAILWIND_DAISYUI_CSS.contains(".tab-active"));
+        assert!(TAILWIND_DAISYUI_CSS.contains(".input"));
+        assert!(TAILWIND_DAISYUI_CSS.contains(".select"));
+        assert!(TAILWIND_DAISYUI_CSS.contains(".range"));
+        assert!(TAILWIND_DAISYUI_CSS.contains(".checkbox"));
+        assert!(APP_CSS.contains(".timeline-scroll"));
+        assert!(APP_CSS.contains(".node-graph-stage"));
     }
 
     #[test]
