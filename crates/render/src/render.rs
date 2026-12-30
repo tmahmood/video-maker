@@ -699,7 +699,7 @@ fn decode_image(image: &ResolvedImage) -> Result<RgbaImage> {
     Ok(modified)
 }
 
-/// Apply non-destructive crop, rotation, mirroring and resize edits to a
+/// Apply non-destructive crop, rotation, mirroring, resize and banner edits to a
 /// decoded copy of the source image. The caller owns the buffer; the image
 /// file on disk is never touched.
 fn apply_modifications(
@@ -808,6 +808,9 @@ fn apply_modifications(
         }
     }
 
+    if let Some(banner) = &modifications.banner {
+        animation_builder_core::watermark::draw_banner(&mut image, banner)?;
+    }
     Ok(image)
 }
 

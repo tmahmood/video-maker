@@ -3885,6 +3885,39 @@ function modificationsEditor(image, imageIndex) {
       set('flip_vertical', checked ? true : null);
     }))
   );
+  const setBanner = (key, value) => {
+    const banner = { ...(current().banner || {}) };
+    if (value === null || value === undefined || (value === '' && key !== 'text')) delete banner[key];
+    else banner[key] = value;
+    set('banner', banner);
+  };
+  const banner = current().banner;
+  const bannerFields = banner ? h('div', { class: 'flex flex-col gap-2' },
+    field('Banner text', h('input', {
+      type: 'text', class: 'input input-sm w-full', value: banner.text ?? '',
+      oninput: (event) => setBanner('text', event.target.value)
+    })),
+    h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
+      ...[
+        ['X (px)', 'x', 0], ['Y (px)', 'y', 0],
+        ['Width (px)', 'width', 1], ['Height (px)', 'height', 1],
+        ['Font size (px)', 'font_size', 1]
+      ].map(([label, key, min]) => field(label, integerControl(banner[key], (value) => setBanner(key, value), {
+        min, max: key === 'font_size' ? 1000 : 16384, placeholder: 'Default', valueSuffix: 'px'
+      }))),
+      ...[['Text colour', 'color'], ['Background colour', 'background']].map(([label, key]) => field(label, h('input', {
+        type: 'text', class: 'input input-sm w-full', value: banner[key] ?? '', placeholder: 'Default',
+        oninput: (event) => setBanner(key, event.target.value)
+      })))
+    ),
+    h('button', { type: 'button', class: 'btn btn-ghost btn-xs self-start', text: 'Remove banner', onclick: () => {
+      set('banner', null);
+      renderImages();
+    } })
+  ) : h('button', { type: 'button', class: 'btn btn-ghost btn-xs self-start', text: 'Add text banner', onclick: () => {
+    set('banner', { text: 'Your text' });
+    renderImages();
+  } });
   const section = (title, child) => h('div', { class: 'flex flex-col gap-1.5' },
     h('h4', { class: 'm-0 text-xs font-semibold uppercase tracking-wide text-base-content/60', text: title }),
     child
@@ -3902,11 +3935,12 @@ function modificationsEditor(image, imageIndex) {
   return h('div', { class: 'modifications-editor flex flex-col gap-2.5' },
     h('p', {
       class: 'muted m-0 text-xs text-base-content/60',
-      text: 'Crop, rotate, flip and resize are applied in memory while rendering and previewing; the original image file is never changed.'
+      text: 'Edits are applied in memory while rendering and previewing; the original image file is never changed. Banner coordinates refer to the image after other modifications.'
     }),
     section('Crop', cropFields),
     section('Resize', resizeFields),
     section('Orientation', orientationFields),
+    section('Text banner', bannerFields),
     reset
   );
 }

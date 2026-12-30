@@ -51,13 +51,14 @@ use anyhow::Result;
 
 pub use animation_builder_core::app_config::AppConfig;
 pub use animation_builder_core::config::{
-    AnimationConfig, AnimationKind, CarouselConfig, CrossfadeConfig, Direction, Easing,
-    EffectsConfig, Fit, ImageConfig, InitOptions, InitReport, ModificationConfig, MotionConfig,
-    MotionKind, OutputConfig, ResolvedAnimation, ResolvedConfig, ResolvedModifications,
-    ResolvedMotion, ResolvedShowcase, ResolvedSubAnimation, ResolvedTextAnimation,
-    ResolvedTransition, ResolvedWatermark, RippleCount, ShowcaseConfig, ShowcaseFrameCounts,
-    SubAnimationConfig, SubAnimationMode, TextAnimationConfig, TextAnimationKind,
-    TextAnimationSecondary, TransitionConfig, UserConfig, WatermarkConfig, WatermarkPosition,
+    AnimationConfig, AnimationKind, BannerConfig, CarouselConfig, CrossfadeConfig, Direction,
+    Easing, EffectsConfig, Fit, ImageConfig, InitOptions, InitReport, ModificationConfig,
+    MotionConfig, MotionKind, OutputConfig, ResolvedAnimation, ResolvedBanner, ResolvedConfig,
+    ResolvedModifications, ResolvedMotion, ResolvedShowcase, ResolvedSubAnimation,
+    ResolvedTextAnimation, ResolvedTransition, ResolvedWatermark, RippleCount, ShowcaseConfig,
+    ShowcaseFrameCounts, SubAnimationConfig, SubAnimationMode, TextAnimationConfig,
+    TextAnimationKind, TextAnimationSecondary, TransitionConfig, UserConfig, WatermarkConfig,
+    WatermarkPosition,
 };
 pub use animation_builder_core::node_graph::{
     builtin_preset, GraphNodeConfig, GraphNodeKind, MathOp, NodeGraphConfig,

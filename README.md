@@ -374,6 +374,26 @@ flips, then resize.
 The resulting resized image may not exceed 40 million pixels, including when
 one dimension is calculated from the aspect ratio.
 
+Add an optional text banner in the Modifications panel or in the configuration:
+
+```toml
+[images.modifications.banner]
+text = "Your text"
+x = 10                      # top-left, in modified-image pixels
+y = 20
+width = 320
+height = 64
+font_size = 32
+color = "#ffffff"
+background = "#000000"
+```
+
+The banner is applied after crop, rotation, flips and resize. Its coordinates
+default to 0; width and height default to 320 and 64 (range 1–16384), and font
+size defaults to 32 (range 1–1000). Colours accept CSS colours with alpha. Text
+uses the embedded font, is single-line and unwrapped, and is clipped to the
+banner rectangle and image; text is limited to 4096 UTF-8 bytes.
+
 ### Animation sections
 
 `[images.entry]` and `[images.exit]` share the same keys.

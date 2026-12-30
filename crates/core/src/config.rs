@@ -437,7 +437,7 @@ pub struct ImageConfig {
 /// Non-destructive image modifications applied in memory after decoding.
 ///
 /// Operations run in this order: crop (in source-image pixels), clockwise
-/// rotation, horizontal/vertical mirroring, then resize. Nothing is written
+/// rotation, horizontal/vertical mirroring, resize, then banner. Nothing is written
 /// back to the source file.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct ModificationConfig {
@@ -470,6 +470,42 @@ pub struct ModificationConfig {
     /// Mirror top-to-bottom after rotation (default: `false`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flip_vertical: Option<bool>,
+    /// Optional banner in modified-image pixels, drawn after resizing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub banner: Option<BannerConfig>,
+}
+
+/// A single, clipped, top-left aligned text banner.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+pub struct BannerConfig {
+    /// Text to draw (at most 4096 UTF-8 bytes); no wrapping or newline layout.
+    pub text: String,
+    /// Left edge in modified-image pixels (default 0, maximum 16384).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(max = 16384))]
+    pub x: Option<u32>,
+    /// Top edge in modified-image pixels (default 0, maximum 16384).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(max = 16384))]
+    pub y: Option<u32>,
+    /// Rectangle width in pixels (default 320, range 1..=16384).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1, max = 16384))]
+    pub width: Option<u32>,
+    /// Rectangle height in pixels (default 64, range 1..=16384).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1, max = 16384))]
+    pub height: Option<u32>,
+    /// Embedded DejaVu Sans font size in pixels (default 32, range 1..=1000).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1, max = 1000))]
+    pub font_size: Option<f32>,
+    /// CSS text color, including alpha (default white).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// CSS rectangle color, including alpha (default black).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
 }
 
 fn add_schema_alias(schema: &mut schemars::Schema, canonical: &str, alias: &str) {
@@ -1364,7 +1400,7 @@ impl ResolvedMotion {
 }
 
 /// Fully resolved non-destructive image modifications.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct ResolvedModifications {
     pub crop_x: u32,
     pub crop_y: u32,
@@ -1376,6 +1412,19 @@ pub struct ResolvedModifications {
     pub rotate: u16,
     pub flip_horizontal: bool,
     pub flip_vertical: bool,
+    pub banner: Option<ResolvedBanner>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResolvedBanner {
+    pub text: String,
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+    pub font_size: f32,
+    pub color: Rgba<u8>,
+    pub background: Rgba<u8>,
 }
 
 impl ResolvedModifications {
@@ -1389,6 +1438,7 @@ impl ResolvedModifications {
             && self.rotate == 0
             && !self.flip_horizontal
             && !self.flip_vertical
+            && self.banner.is_none()
     }
 }
 
@@ -3150,6 +3200,42 @@ fn resolve_modifications(
         bail!("{label}: rotate must be one of 0, 90, 180 or 270 (got {rotate})");
     }
 
+    let banner = config
+        .banner
+        .as_ref()
+        .map(|banner| -> Result<ResolvedBanner> {
+            if banner.text.len() > 4096 {
+                bail!("{label}: banner.text must be at most 4096 UTF-8 bytes");
+            }
+            let x = banner.x.unwrap_or(0);
+            let y = banner.y.unwrap_or(0);
+            let width = banner.width.unwrap_or(320);
+            let height = banner.height.unwrap_or(64);
+            if x > 16384 || y > 16384 {
+                bail!("{label}: banner x and y must be at most 16384");
+            }
+            if !(1..=16384).contains(&width) || !(1..=16384).contains(&height) {
+                bail!("{label}: banner width and height must be between 1 and 16384");
+            }
+            let font_size = banner.font_size.unwrap_or(32.0);
+            if !font_size.is_finite() || !(1.0..=1000.0).contains(&font_size) {
+                bail!("{label}: banner.font_size must be between 1 and 1000");
+            }
+            Ok(ResolvedBanner {
+                text: banner.text.clone(),
+                x,
+                y,
+                width,
+                height,
+                font_size,
+                color: parse_color(banner.color.as_deref().unwrap_or("#ffffff"))
+                    .with_context(|| format!("{label}: invalid banner.color"))?,
+                background: parse_color(banner.background.as_deref().unwrap_or("#000000"))
+                    .with_context(|| format!("{label}: invalid banner.background"))?,
+            })
+        })
+        .transpose()?;
+
     Ok(ResolvedModifications {
         crop_x: config.crop_x.unwrap_or(0),
         crop_y: config.crop_y.unwrap_or(0),
@@ -3160,6 +3246,7 @@ fn resolve_modifications(
         rotate,
         flip_horizontal: config.flip_horizontal.unwrap_or(false),
         flip_vertical: config.flip_vertical.unwrap_or(false),
+        banner,
     })
 }
 
@@ -5197,6 +5284,7 @@ mod tests {
                 rotate: 270,
                 flip_horizontal: true,
                 flip_vertical: true,
+                banner: None,
             }
         );
         assert!(!resolved.images[0].modifications.is_identity());
@@ -5228,5 +5316,41 @@ mod tests {
                 "{invalid}: unexpected error {error}"
             );
         }
+    }
+
+    #[test]
+    fn banner_defaults_roundtrip_and_validation() {
+        let config: ModificationConfig = toml::from_str("[banner]\ntext = 'Hello'\n").unwrap();
+        let roundtrip: ModificationConfig =
+            toml::from_str(&toml::to_string(&config).unwrap()).unwrap();
+        let resolved = resolve_modifications(Some(&roundtrip), "image").unwrap();
+        let banner = resolved.banner.unwrap();
+        assert_eq!(
+            (banner.x, banner.y, banner.width, banner.height),
+            (0, 0, 320, 64)
+        );
+        assert_eq!(banner.font_size, 32.0);
+        assert_eq!(banner.color.0, [255, 255, 255, 255]);
+        assert_eq!(banner.background.0, [0, 0, 0, 255]);
+        for invalid in [
+            "x = 16385",
+            "y = 16385",
+            "width = 0",
+            "height = 16385",
+            "font_size = 0",
+            "font_size = nan",
+            "color = 'not-a-color'",
+            "background = 'nope'",
+        ] {
+            let config: ModificationConfig =
+                toml::from_str(&format!("[banner]\ntext = 'x'\n{invalid}\n")).unwrap();
+            assert!(
+                resolve_modifications(Some(&config), "image").is_err(),
+                "{invalid}"
+            );
+        }
+        let mut config = config;
+        config.banner.as_mut().unwrap().text = "a".repeat(4097);
+        assert!(resolve_modifications(Some(&config), "image").is_err());
     }
 }

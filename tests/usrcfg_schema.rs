@@ -34,6 +34,31 @@ fn committed_schema_matches_config_types() {
 }
 
 #[test]
+fn banner_schema_exposes_all_fields() {
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../usrcfg.schema.json")).unwrap();
+    assert!(schema["$defs"]["ModificationConfig"]["properties"]["banner"].is_object());
+    let banner = &schema["$defs"]["BannerConfig"];
+    assert!(banner["required"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|field| field == "text"));
+    for field in [
+        "text",
+        "x",
+        "y",
+        "width",
+        "height",
+        "font_size",
+        "color",
+        "background",
+    ] {
+        assert!(banner["properties"][field].is_object(), "missing {field}");
+    }
+}
+
+#[test]
 fn schema_covers_nested_config_and_animation_types() {
     let schema: serde_json::Value =
         serde_json::from_str(include_str!("../usrcfg.schema.json")).unwrap();

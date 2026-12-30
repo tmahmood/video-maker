@@ -719,6 +719,83 @@
         }
       ]
     },
+    "BannerConfig": {
+      "description": "A single, clipped, top-left aligned text banner.",
+      "type": "object",
+      "properties": {
+        "background": {
+          "description": "CSS rectangle color, including alpha (default black).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "color": {
+          "description": "CSS text color, including alpha (default white).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "font_size": {
+          "description": "Embedded DejaVu Sans font size in pixels (default 32, range 1..=1000).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float",
+          "maximum": 1000,
+          "minimum": 1
+        },
+        "height": {
+          "description": "Rectangle height in pixels (default 64, range 1..=16384).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "maximum": 16384,
+          "minimum": 1
+        },
+        "text": {
+          "description": "Text to draw (at most 4096 UTF-8 bytes); no wrapping or newline layout.",
+          "type": "string"
+        },
+        "width": {
+          "description": "Rectangle width in pixels (default 320, range 1..=16384).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "maximum": 16384,
+          "minimum": 1
+        },
+        "x": {
+          "description": "Left edge in modified-image pixels (default 0, maximum 16384).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "maximum": 16384,
+          "minimum": 0
+        },
+        "y": {
+          "description": "Top edge in modified-image pixels (default 0, maximum 16384).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "maximum": 16384,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
     "CarouselConfig": {
       "description": "How a usrcfg enables the carousel transition. Accepts both `true`/`false`\nand a duration in seconds.",
       "anyOf": [
@@ -1783,9 +1860,20 @@
       ]
     },
     "ModificationConfig": {
-      "description": "Non-destructive image modifications applied in memory after decoding.\n\nOperations run in this order: crop (in source-image pixels), clockwise\nrotation, horizontal/vertical mirroring, then resize. Nothing is written\nback to the source file.",
+      "description": "Non-destructive image modifications applied in memory after decoding.\n\nOperations run in this order: crop (in source-image pixels), clockwise\nrotation, horizontal/vertical mirroring, resize, then banner. Nothing is written\nback to the source file.",
       "type": "object",
       "properties": {
+        "banner": {
+          "description": "Optional banner in modified-image pixels, drawn after resizing.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BannerConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "crop_height": {
           "description": "Crop height in source pixels (default: the remaining source height).",
           "type": [

@@ -3068,3 +3068,68 @@ fn image_modification_previews_reflect_edits_without_touching_source() {
     );
     assert_eq!(image::image_dimensions(&source_path).unwrap(), (8, 4));
 }
+
+#[test]
+fn banner_preview_and_final_render_are_clipped_and_non_destructive() {
+    let dir = tempfile::tempdir().unwrap();
+    let source_path = dir.path().join("a.png");
+    make_sized_image(&source_path, 32, 32, [0, 0, 255]);
+    let original = std::fs::read(&source_path).unwrap();
+    let path = dir.path().join("usrcfg.toml");
+    std::fs::write(
+        &path,
+        r##"
+        [output]
+        path = "out.gif"
+        width = 64
+        height = 64
+        fps = 5
+        [[images]]
+        path = "a.png"
+        duration = 1.0
+        fit = "stretch"
+        [images.entry]
+        type = "none"
+        [images.exit]
+        type = "none"
+        [images.modifications]
+        crop_x = 8
+        crop_width = 16
+        width = 64
+        height = 64
+        [images.modifications.banner]
+        text = "HELLO WORLD"
+        x = 10
+        y = 10
+        width = 30
+        height = 20
+        font_size = 18
+        color = "white"
+        background = "red"
+    "##,
+    )
+    .unwrap();
+    let engine = Engine::with_defaults();
+    let config = animation_builder::UserConfig::load(&path).unwrap();
+    let frame = engine.preview_frame(&config, &path, 0, 0.5).unwrap();
+    assert_eq!(frame.get_pixel(9, 10).0, [0, 0, 255, 255]);
+    assert_eq!(frame.get_pixel(40, 10).0, [0, 0, 255, 255]);
+    assert_eq!(frame.get_pixel(10, 30).0, [0, 0, 255, 255]);
+    assert_eq!(frame.get_pixel(10, 10).0, [255, 0, 0, 255]);
+    assert!(
+        (10..40).any(|x| (10..30).any(|y| frame.get_pixel(x, y)[1] > 100)),
+        "text must be visible"
+    );
+    if ffmpeg_available() {
+        engine.render_file(&path).unwrap();
+        let decoder = GifDecoder::new(BufReader::new(
+            File::open(dir.path().join("out.gif")).unwrap(),
+        ))
+        .unwrap();
+        let frames = decoder.into_frames().collect_frames().unwrap();
+        let rendered = frames[0].buffer();
+        assert!(rendered.get_pixel(10, 10)[0] > 200);
+        assert!((10..40).any(|x| (10..30).any(|y| rendered.get_pixel(x, y)[1] > 100)));
+    }
+    assert_eq!(std::fs::read(source_path).unwrap(), original);
+}

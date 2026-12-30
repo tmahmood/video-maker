@@ -2467,6 +2467,17 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   fmt, Clippy (`-D warnings`), rustdoc (`-D warnings`), JavaScript syntax and
   `git diff --check` pass. Browser interaction was not manually tested.
 
+### CR-093 — Per-image text banner
+
+- **Status:** done on `feature/image-text-banner`; commit and merge pending authorization.
+- **Request:** create text banners of different sizes on an image from the modifications panel.
+- **Implementation:** optional per-image banner with text, position, dimensions,
+  font size and colours, applied after other modifications without changing the source;
+  inspector controls, preview, schema and documentation updated.
+- **Verification:** workspace tests (231 tests and one doctest), formatting,
+  Clippy, rustdoc, JavaScript syntax and diff checks pass. Browser interaction
+  was not manually tested.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

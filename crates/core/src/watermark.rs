@@ -8,7 +8,7 @@ use ab_glyph::{point, Font, FontVec, Glyph, PxScale, PxScaleFont, ScaleFont};
 use anyhow::{anyhow, Result};
 use image::{Rgba, RgbaImage};
 
-use crate::config::{ResolvedWatermark, WatermarkPosition};
+use crate::config::{ResolvedBanner, ResolvedWatermark, WatermarkPosition};
 
 /// Embedded default font (DejaVu Sans, see `assets/fonts/LICENSE-DejaVu.txt`).
 const DEFAULT_FONT: &[u8] = include_bytes!("../../../assets/fonts/DejaVuSans.ttf");
@@ -23,6 +23,37 @@ pub fn validate_font(bytes: &[u8]) -> Result<()> {
     FontVec::try_from_vec(bytes.to_vec())
         .map(|_| ())
         .map_err(|_| anyhow!("unsupported or invalid font data"))
+}
+
+/// Composite a banner clipped to both its rectangle and the image bounds.
+pub fn draw_banner(canvas: &mut RgbaImage, banner: &ResolvedBanner) -> Result<()> {
+    let width = banner.width.min(canvas.width().saturating_sub(banner.x));
+    let height = banner.height.min(canvas.height().saturating_sub(banner.y));
+    if width == 0 || height == 0 {
+        return Ok(());
+    }
+    let mut area = image::imageops::crop_imm(canvas, banner.x, banner.y, width, height).to_image();
+    for y in 0..height {
+        for x in 0..width {
+            blend(&mut area, x, y, 1.0, banner.background, 1.0);
+        }
+    }
+    let watermark = ResolvedWatermark {
+        text: banner.text.clone(),
+        font: std::sync::Arc::new(default_font().to_vec()),
+        font_name: "embedded DejaVu Sans".to_owned(),
+        size: banner.font_size,
+        letter_spacing: 0.0,
+        color: banner.color,
+        opacity: 1.0,
+        position: WatermarkPosition::TopLeft,
+        margin: 0.0,
+        x: Some(0.0),
+        y: Some(0.0),
+    };
+    Watermark::load(&watermark)?.draw(&mut area);
+    image::imageops::replace(canvas, &area, i64::from(banner.x), i64::from(banner.y));
+    Ok(())
 }
 
 /// A loaded watermark, ready to draw onto composed frames.
@@ -215,6 +246,28 @@ mod tests {
             .pixels()
             .filter(|pixel| pixel.0 != [0, 0, 0, 255])
             .count()
+    }
+
+    #[test]
+    fn banner_clips_and_composites_alpha() {
+        let mut image = RgbaImage::from_pixel(8, 8, Rgba([0, 0, 255, 255]));
+        let mut banner = ResolvedBanner {
+            text: String::new(),
+            x: 6,
+            y: 6,
+            width: 10,
+            height: 10,
+            font_size: 12.0,
+            color: Rgba([255, 255, 255, 255]),
+            background: Rgba([255, 0, 0, 128]),
+        };
+        draw_banner(&mut image, &banner).unwrap();
+        assert_eq!(image.get_pixel(5, 6).0, [0, 0, 255, 255]);
+        assert_eq!(image.get_pixel(7, 7).0, [128, 0, 127, 255]);
+        let previous = image.clone();
+        banner.x = 8;
+        draw_banner(&mut image, &banner).unwrap();
+        assert_eq!(image, previous);
     }
 
     #[test]
