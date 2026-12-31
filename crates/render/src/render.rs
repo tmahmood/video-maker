@@ -36,8 +36,28 @@ pub struct RenderReport {
     pub elapsed: Duration,
 }
 
+/// Progress snapshot emitted while frames are being rendered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RenderProgress {
+    pub frames: u64,
+    pub total_frames: u64,
+    pub percent: u8,
+}
+
 /// Render a validated plan to video.
 pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> {
+    render_with_progress(config, app, |_| {})
+}
+
+/// Render a validated plan to video, reporting progress as frames are encoded.
+pub fn render_with_progress<F>(
+    config: &ResolvedConfig,
+    app: &AppConfig,
+    mut on_progress: F,
+) -> Result<RenderReport>
+where
+    F: FnMut(RenderProgress),
+{
     let started = Instant::now();
 
     let version = ffmpeg::verify(&app.ffmpeg)?;
@@ -71,7 +91,7 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
     }
 
     if let Some(showcase) = config.showcase {
-        return render_showcase(config, app, showcase, started);
+        return render_showcase(config, app, showcase, started, &mut on_progress);
     }
 
     let frames_per_image = config.frames_per_image();
@@ -86,6 +106,14 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
             .saturating_add(frames_per_image.last().copied().unwrap_or(0)),
         total_frames
     );
+
+    on_progress(RenderProgress {
+        frames: 0,
+        total_frames,
+        percent: 0,
+    });
+    let mut last_progress_percent = Some(0u8);
+    let mut last_progress_at = Instant::now();
 
     let mut encoder = VideoEncoder::start(&config.output, &app.ffmpeg)?;
     let watermark = config.watermark.as_ref().map(Watermark::load).transpose()?;
@@ -211,6 +239,13 @@ pub fn render(config: &ResolvedConfig, app: &AppConfig) -> Result<RenderReport> 
             .with_context(|| format!("failed to encode frame {rendered_frames}"))?;
 
         rendered_frames += 1;
+        emit_progress(
+            &mut on_progress,
+            rendered_frames,
+            total_frames,
+            &mut last_progress_percent,
+            &mut last_progress_at,
+        );
         let percent = rendered_frames * 100 / total_frames;
         if percent >= next_progress {
             tracing::info!(frame = rendered_frames, total_frames, percent, "rendering");
@@ -374,14 +409,26 @@ impl ShowcaseGrid {
 }
 
 /// Render the grid showcase timeline to video.
-fn render_showcase(
+fn render_showcase<F>(
     config: &ResolvedConfig,
     app: &AppConfig,
     showcase: ResolvedShowcase,
     started: Instant,
-) -> Result<RenderReport> {
+    on_progress: &mut F,
+) -> Result<RenderReport>
+where
+    F: FnMut(RenderProgress),
+{
     let counts = showcase.frame_counts(config.output.fps, config.images.len());
     let total_frames = counts.total;
+    on_progress(RenderProgress {
+        frames: 0,
+        total_frames,
+        percent: 0,
+    });
+    let mut last_progress_percent = Some(0u8);
+    let mut last_progress_at = Instant::now();
+
     let mut encoder = VideoEncoder::start(&config.output, &app.ffmpeg)?;
     let watermark = config.watermark.as_ref().map(Watermark::load).transpose()?;
     let text_animation = config
@@ -542,6 +589,13 @@ fn render_showcase(
             .with_context(|| format!("failed to encode frame {rendered_frames}"))?;
 
         rendered_frames += 1;
+        emit_progress(
+            on_progress,
+            rendered_frames,
+            total_frames,
+            &mut last_progress_percent,
+            &mut last_progress_at,
+        );
         let percent = rendered_frames * 100 / total_frames;
         if percent >= next_progress {
             tracing::info!(frame = rendered_frames, total_frames, percent, "rendering");
@@ -582,6 +636,31 @@ fn render_showcase(
         file_size_bytes,
         elapsed: started.elapsed(),
     })
+}
+
+fn emit_progress<F>(
+    on_progress: &mut F,
+    frames: u64,
+    total_frames: u64,
+    last_percent: &mut Option<u8>,
+    last_emit: &mut Instant,
+) where
+    F: FnMut(RenderProgress),
+{
+    let percent = frames
+        .saturating_mul(100)
+        .checked_div(total_frames)
+        .unwrap_or(100)
+        .min(100) as u8;
+    if *last_percent != Some(percent) || last_emit.elapsed() >= Duration::from_secs(1) {
+        on_progress(RenderProgress {
+            frames,
+            total_frames,
+            percent,
+        });
+        *last_percent = Some(percent);
+        *last_emit = Instant::now();
+    }
 }
 
 /// Composite one frame of an image zooming from its grid tile to fullscreen.

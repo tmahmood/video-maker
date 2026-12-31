@@ -4155,7 +4155,49 @@ async function renderVideo() {
   try {
     await save({ quiet: true });
     setBusy(true, 'Rendering video… this can take a while.');
-    const result = await api(`/api/sessions/${session.id}/render`, { method: 'POST' });
+    const response = await fetch(`/api/sessions/${encodeURIComponent(session.id)}/render`, {
+      method: 'POST'
+    });
+    if (!response.ok) {
+      let message = `${response.status} ${response.statusText}`;
+      try {
+        const data = await response.json();
+        if (data.error) message = data.error;
+      } catch (_) { /* not JSON */ }
+      throw new Error(message);
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let result = null;
+    let streamError = null;
+    const handleLine = (line) => {
+      if (!line.trim()) return;
+      const event = JSON.parse(line);
+      if (event.type === 'progress') {
+        const percent = Math.max(0, Math.min(100, Number(event.percent) || 0));
+        setStatus($('#status'), `Rendering video… ${percent}% (${event.frames}/${event.total_frames} frames)`);
+      } else if (event.type === 'complete') {
+        result = event;
+      } else if (event.type === 'error') {
+        streamError = new Error(event.error || 'Render failed');
+      }
+    };
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let newline;
+      while ((newline = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, newline);
+        buffer = buffer.slice(newline + 1);
+        handleLine(line);
+      }
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) handleLine(buffer);
+    if (streamError) throw streamError;
+    if (!result) throw new Error('Render stream ended before completion');
     session.video_url = result.video_url;
     session.video_download_url = result.video_download_url;
     updateVideo(result.video_url, result.video_download_url);

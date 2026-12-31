@@ -11,6 +11,7 @@ animation_builder_core.workspace = true
 animation_builder_render.workspace = true
 anyhow.workspace = true
 axum.workspace = true
+futures-util.workspace = true
 image.workspace = true
 mime_guess.workspace = true
 rusqlite.workspace = true
