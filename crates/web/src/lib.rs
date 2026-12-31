@@ -1140,6 +1140,20 @@ struct RenderResult {
     file_size_bytes: u64,
 }
 
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum RenderStreamEvent {
+    Progress {
+        frames: u64,
+        total_frames: u64,
+        percent: u8,
+    },
+    Complete(RenderResult),
+    Error {
+        error: String,
+    },
+}
+
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum PreviewAnimation {
@@ -1667,7 +1681,7 @@ fn encode_preview_gif_with_delays(frames: &[RgbaImage], delays: &[u32]) -> Resul
 async fn render_session(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,
-) -> Result<Json<RenderResult>, ApiError> {
+) -> Result<Response, ApiError> {
     let mut session = load_session(&state, &id)?;
     if session.config.images.is_empty() {
         return Err(ApiError::bad(
@@ -1682,12 +1696,60 @@ async fn render_session(
     let engine = state.engine.clone();
     let config = session.config.clone();
     let usrcfg_path = directory.join("usrcfg.toml");
-    let report =
-        tokio::task::spawn_blocking(move || engine.render_user_config(&config, &usrcfg_path))
-            .await
-            .map_err(|error| ApiError::internal(format!("render task failed: {error}")))?
-            .map_err(|error| ApiError::internal(format!("render failed: {error:#}")))?;
+    let task_state = state.clone();
+    let (sender, receiver) = tokio::sync::mpsc::channel::<String>(128);
 
+    tokio::task::spawn_blocking(move || {
+        let progress_sender = sender.clone();
+        let render_result =
+            engine.render_user_config_with_progress(&config, &usrcfg_path, |progress| {
+                let event = RenderStreamEvent::Progress {
+                    frames: progress.frames,
+                    total_frames: progress.total_frames,
+                    percent: progress.percent,
+                };
+                if let Ok(mut line) = serde_json::to_string(&event) {
+                    line.push('\n');
+                    let _ = progress_sender.try_send(line);
+                }
+            });
+
+        let event = match render_result {
+            Ok(report) => match finish_render(&task_state, &mut session, report) {
+                Ok(result) => RenderStreamEvent::Complete(result),
+                Err(error) => RenderStreamEvent::Error {
+                    error: error.message,
+                },
+            },
+            Err(error) => RenderStreamEvent::Error {
+                error: format!("render failed: {error:#}"),
+            },
+        };
+        if let Ok(mut line) = serde_json::to_string(&event) {
+            line.push('\n');
+            let _ = sender.blocking_send(line);
+        }
+    });
+
+    let stream = futures_util::stream::unfold(receiver, |mut receiver| async move {
+        receiver
+            .recv()
+            .await
+            .map(|line| (Ok::<Bytes, std::io::Error>(Bytes::from(line)), receiver))
+    });
+    Response::builder()
+        .header(header::CONTENT_TYPE, "application/x-ndjson; charset=utf-8")
+        .header(header::CACHE_CONTROL, "no-store")
+        .header("x-accel-buffering", "no")
+        .body(Body::from_stream(stream))
+        .map_err(|error| ApiError::internal(format!("failed to build response: {error}")))
+}
+
+fn finish_render(
+    state: &AppState,
+    session: &mut Session,
+    report: animation_builder_render::RenderReport,
+) -> Result<RenderResult, ApiError> {
     let file_name = report
         .output_path
         .file_name()
@@ -1704,7 +1766,7 @@ async fn render_session(
         )?;
     }
 
-    Ok(Json(RenderResult {
+    Ok(RenderResult {
         video_url: format!(
             "/api/sessions/{}/video?v={}",
             session.id, session.updated_at
@@ -1719,7 +1781,7 @@ async fn render_session(
         frames: report.frames,
         duration_seconds: report.duration.as_secs_f64(),
         file_size_bytes: report.file_size_bytes,
-    }))
+    })
 }
 
 fn load_session(state: &AppState, id: &str) -> Result<Session, ApiError> {
@@ -3176,6 +3238,68 @@ mod tests {
             .await
             .unwrap();
         assert!(!replacement_file.is_file());
+    }
+
+    #[tokio::test]
+    async fn render_endpoint_streams_progress_and_completion() {
+        let (_directory, state) = test_state();
+        let Json(session) = create_session(
+            State(state.clone()),
+            Json(CreateSession {
+                name: None,
+                template_id: None,
+            }),
+        )
+        .await
+        .unwrap();
+        let Json(session) = upload_image(
+            State(state.clone()),
+            AxumPath(session.id.clone()),
+            Query(UploadQuery {
+                name: "a.png".to_owned(),
+            }),
+            Bytes::from(png(32, 24)),
+        )
+        .await
+        .unwrap();
+
+        let response = render_session(State(state.clone()), AxumPath(session.id.clone()))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(header::CONTENT_TYPE).unwrap(),
+            "application/x-ndjson; charset=utf-8"
+        );
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let events: Vec<serde_json::Value> = std::str::from_utf8(&body)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert!(events.iter().any(|event| event["type"] == "progress"));
+        let complete = events
+            .iter()
+            .find(|event| event["type"] == "complete")
+            .expect("render stream should finish with a complete event");
+        assert!(complete["video_url"]
+            .as_str()
+            .unwrap()
+            .contains("/video?v="));
+        assert!(complete["video_download_url"]
+            .as_str()
+            .unwrap()
+            .contains("/video/download?v="));
+        assert!(complete["frames"].as_u64().unwrap() > 0);
+        assert_eq!(events.last().unwrap()["type"], "complete");
+
+        let Json(detail) = get_session(State(state.clone()), AxumPath(session.id))
+            .await
+            .unwrap();
+        assert!(detail.video_url.is_some());
+        assert!(detail.video_download_url.is_some());
     }
 
     #[test]

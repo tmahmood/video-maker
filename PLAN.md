@@ -2465,6 +2465,36 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
   rustdoc (`-D warnings`), JavaScript syntax and `git diff --check` pass.
 
+### CR-093 — Stream render progress to the web UI
+
+- **Status:** done (`feature/stream-render-progress`)
+- **Request:** long video renders left the request waiting without feedback;
+  stream progress instead of waiting for completion.
+- **Design:**
+  - Add `RenderProgress` and `render_with_progress` to the render crate plus
+    `Engine::render_user_config_with_progress`, reporting initial `0%` progress
+    and updates whenever the integer percentage changes or at least once per
+    second, for both normal and grid-showcase timelines.
+  - Change `POST /api/sessions/{id}/render` to return a streamed NDJSON
+    response with `progress`, `complete` and `error` events instead of waiting
+    for the finished JSON result. Validation errors still return normal API
+    error responses before streaming starts.
+  - Read the NDJSON stream in the browser and show live frame/percentage
+    updates and errors while rendering, then apply the final video URLs and
+    summary when the `complete` event arrives.
+- **Tasks:**
+  - [x] Render progress callback in normal and showcase render paths.
+  - [x] NDJSON streaming render endpoint with completion and error events.
+  - [x] Frontend stream reader with live status updates.
+  - [x] Streaming render endpoint test.
+  - [x] Update README and PLAN.
+  - [x] Run fmt, Clippy, tests, rustdoc and JavaScript syntax checks; then merge
+    to `main`.
+- **Verification:** 172 unit tests (110 core + 30 render + 32 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
+  rustdoc (`-D warnings`), JavaScript syntax and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

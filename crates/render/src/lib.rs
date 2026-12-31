@@ -13,7 +13,7 @@ use anyhow::Result;
 use animation_builder_core::app_config::AppConfig;
 use animation_builder_core::config::{InitOptions, InitReport, ResolvedConfig, UserConfig};
 
-pub use render::RenderReport;
+pub use render::{RenderProgress, RenderReport};
 
 /// The main entry point of the rendering library.
 ///
@@ -62,6 +62,21 @@ impl Engine {
     ) -> Result<RenderReport> {
         let resolved = self.resolve(usrcfg, usrcfg_path)?;
         render::render(&resolved, &self.app)
+    }
+
+    /// Validate and render an in-memory usrcfg, reporting frame progress as it
+    /// is encoded. Relative paths are resolved against `usrcfg_path`.
+    pub fn render_user_config_with_progress<F>(
+        &self,
+        usrcfg: &UserConfig,
+        usrcfg_path: impl AsRef<Path>,
+        progress: F,
+    ) -> Result<RenderReport>
+    where
+        F: FnMut(RenderProgress),
+    {
+        let resolved = self.resolve(usrcfg, usrcfg_path)?;
+        render::render_with_progress(&resolved, &self.app, progress)
     }
 
     /// Validate a usrcfg and return the resolved render plan without rendering.
