@@ -2495,6 +2495,29 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
   rustdoc (`-D warnings`), JavaScript syntax and `git diff --check` pass.
 
+### CR-094 — Show render progress in the header menubar
+
+- **Status:** done (`feature/header-render-progress`)
+- **Request:** while rendering a video, replace the top menubar with a render
+  progress bar instead of displaying progress at the bottom status line.
+- **Implementation:**
+  - Add a hidden `#render-progress` bar to the header next to the action
+    menubar, showing frame count, percentage and a native progress element.
+  - Hide `#editor-actions` and show the progress bar while rendering, updating
+    it from streamed `progress` events; restore the menubar and hide the bar
+    when rendering completes or fails.
+  - Clear the bottom status while rendering; completion summary and errors
+    still appear there after rendering.
+- **Tasks:**
+  - [x] Header render progress bar markup and JS helper.
+  - [x] Wire render start/events/finally to menubar and progress visibility.
+  - [x] Header progress bar assertions in web UI test.
+  - [x] Update README and PLAN.
+  - [x] Run fmt, Clippy, tests, rustdoc and JavaScript syntax checks; then merge
+    to `main`.
+- **Verification:** workspace tests, fmt, Clippy (`-D warnings`), rustdoc
+  (`-D warnings`), JavaScript syntax and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
