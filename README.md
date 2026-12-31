@@ -184,9 +184,9 @@ session templates, and each session gets its own directory for uploaded images,
   previews refresh automatically when settings change; node-graph animations
   open their preview automatically;
 - render the video, preview it in the browser and download it, or download the
-  generated `usrcfg.toml`. Render progress is streamed back to the page with
-  live frame and percentage updates, so long renders do not leave the request
-  idle. Videos are streamed from disk with byte-range support, and the download
+  generated `usrcfg.toml`. Render progress is streamed back to the page and
+  shown as a progress bar in the header in place of the action menubar, so long
+  renders do not leave the request idle. Videos are streamed from disk with byte-range support, and the download
   link streams the rendered file as an attachment so large renders do not need
   to be buffered in memory.
 

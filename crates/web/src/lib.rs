@@ -3506,6 +3506,17 @@ mod tests {
         }
         assert!(header.contains("role=\"menubar\" aria-label=\"Editor actions\" hidden"));
         assert!(header.contains("role=\"menuitem\""));
+        for marker in [
+            "id=\"render-progress\"",
+            "id=\"render-progress-label\"",
+            "id=\"render-progress-percent\"",
+            "id=\"render-progress-bar\" class=\"progress progress-primary",
+        ] {
+            assert!(
+                header.contains(marker),
+                "{marker} should be in the header render progress bar"
+            );
+        }
         assert!(header.contains(">← Back</button>"));
         assert!(!INDEX_HTML.contains("← Sessions"));
         let second_column = INDEX_HTML
