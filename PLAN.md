@@ -2439,6 +2439,32 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   rustdoc (`-D warnings`), JavaScript syntax, balanced HTML markup validation
   and `git diff --check` pass.
 
+### CR-092 — Stream large video downloads
+
+- **Status:** done (`feature/stream-video-download`)
+- **Request:** downloading a large rendered video failed; stream the download
+  instead of loading the whole file.
+- **Design:**
+  - Add a dedicated `/api/sessions/{id}/video/download` route that streams the
+    rendered video from disk as an attachment using `tokio::fs::File` and
+    `ReaderStream` with 64 KiB chunks and byte-range support.
+  - Keep `/api/sessions/{id}/video` streaming inline for playback with the same
+    range support, and set `preload="metadata"` on the video element so page
+    load does not fetch the entire video before playback.
+  - Return `video_download_url` from session detail and render responses, and
+    point the Download video button at it instead of the playback URL.
+- **Tasks:**
+  - [x] Streaming download route with attachment disposition and range support.
+  - [x] Frontend download URL and `preload="metadata"` playback setting.
+  - [x] Streaming and byte-range tests for large videos.
+  - [x] Update README and PLAN.
+  - [x] Run fmt, Clippy, tests, rustdoc and JavaScript syntax checks; then merge
+    to `main`.
+- **Verification:** 171 unit tests (110 core + 30 render + 31 web), 3
+  disable-crossfade tests, 1 node-graph parity test, 41 render-pipeline tests,
+  4 schema tests and 1 doctest pass; workspace fmt, Clippy (`-D warnings`),
+  rustdoc (`-D warnings`), JavaScript syntax and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

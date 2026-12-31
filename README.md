@@ -184,7 +184,9 @@ session templates, and each session gets its own directory for uploaded images,
   previews refresh automatically when settings change; node-graph animations
   open their preview automatically;
 - render the video, preview it in the browser and download it, or download the
-  generated `usrcfg.toml`.
+  generated `usrcfg.toml`. Videos are streamed from disk with byte-range
+  support, and the download link streams the rendered file as an attachment so
+  large renders do not need to be buffered in memory.
 
 The browser talks to a JSON API under `/api/`. The server has no
 authentication, so keep the default localhost binding unless you trust every

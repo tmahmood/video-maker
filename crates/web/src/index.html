@@ -296,7 +296,7 @@
         <div class="card card-border mb-2.5 border-base-300 bg-base-200">
           <div class="card-body p-3">
             <h2 class="card-title text-base">Rendered video</h2>
-            <video id="video" class="mb-2.5 max-h-[70vh] w-full rounded-xl bg-black" controls playsinline></video>
+            <video id="video" class="mb-2.5 max-h-[70vh] w-full rounded-xl bg-black" controls playsinline preload="metadata"></video>
             <a id="download-video" class="btn btn-primary btn-sm self-start" download>Download video</a>
           </div>
         </div>
@@ -2056,7 +2056,7 @@ function renderEditor() {
   renderGlobalEffects();
   renderGlobalMotion();
   renderImages();
-  updateVideo(editingTemplate ? null : session.video_url);
+  updateVideo(editingTemplate ? null : session.video_url, editingTemplate ? null : session.video_download_url);
   setStatus($('#status'), '');
 }
 
@@ -4105,7 +4105,7 @@ async function uploadFont(file) {
   }
 }
 
-function updateVideo(url) {
+function updateVideo(url, downloadUrl) {
   const wrap = $('#video-wrap');
   const video = $('#video');
   const download = $('#download-video');
@@ -4117,7 +4117,7 @@ function updateVideo(url) {
   }
   wrap.hidden = false;
   video.src = url;
-  download.href = url;
+  download.href = downloadUrl || url;
 }
 
 async function save({ quiet = false } = {}) {
@@ -4157,7 +4157,8 @@ async function renderVideo() {
     setBusy(true, 'Rendering video… this can take a while.');
     const result = await api(`/api/sessions/${session.id}/render`, { method: 'POST' });
     session.video_url = result.video_url;
-    updateVideo(result.video_url);
+    session.video_download_url = result.video_download_url;
+    updateVideo(result.video_url, result.video_download_url);
     setStatus(
       $('#status'),
       `Rendered ${result.frames} frames · ${result.duration_seconds.toFixed(2)}s · ${(result.file_size_bytes / 1024 / 1024).toFixed(1)} MB`,
