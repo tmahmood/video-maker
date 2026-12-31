@@ -38,6 +38,7 @@ const INDEX_HTML: &str = include_str!("index.html");
 const TAILWIND_DAISYUI_CSS: &str = include_str!("assets/tailwind-daisyui.css");
 const APP_CSS: &str = include_str!("assets/app.css");
 const MAX_UPLOAD_BYTES: usize = 64 * 1024 * 1024;
+const VIDEO_STREAM_CHUNK_BYTES: usize = 64 * 1024;
 const DEFAULT_OUTPUT: &str = "animation.mp4";
 /// Size and sampling caps for inline animation previews.
 const PREVIEW_MAX_WIDTH: u32 = 400;
@@ -210,6 +211,10 @@ fn router(state: AppState) -> Router {
         .route("/api/sessions/{id}/fonts", post(upload_font))
         .route("/api/sessions/{id}/files/{name}", get(serve_image))
         .route("/api/sessions/{id}/video", get(serve_video))
+        .route(
+            "/api/sessions/{id}/video/download",
+            get(serve_video_download),
+        )
         .route("/api/sessions/{id}/usrcfg", get(export_usrcfg))
         .route("/api/sessions/{id}/render", post(render_session))
         .route("/api/sessions/{id}/preview", post(preview_session))
@@ -371,6 +376,7 @@ struct SessionDetail {
     created_at: i64,
     updated_at: i64,
     video_url: Option<String>,
+    video_download_url: Option<String>,
     usrcfg_url: String,
     image_urls: Vec<String>,
     /// Pixel dimensions of the first available image, used to size the output
@@ -389,11 +395,18 @@ impl Session {
         let directory = state
             .session_dir(&self.id)
             .unwrap_or_else(|_| state.root.join("sessions").join(&self.id));
-        let video_url = self
+        let has_video = self
             .video_file
             .as_ref()
-            .filter(|file| directory.join(file).is_file())
-            .map(|_| format!("/api/sessions/{}/video?v={}", self.id, self.updated_at));
+            .is_some_and(|file| directory.join(file).is_file());
+        let video_url =
+            has_video.then(|| format!("/api/sessions/{}/video?v={}", self.id, self.updated_at));
+        let video_download_url = has_video.then(|| {
+            format!(
+                "/api/sessions/{}/video/download?v={}",
+                self.id, self.updated_at
+            )
+        });
         let image_urls = self
             .config
             .images
@@ -424,6 +437,7 @@ impl Session {
             created_at: self.created_at,
             updated_at: self.updated_at,
             video_url,
+            video_download_url,
             usrcfg_url: format!("/api/sessions/{}/usrcfg", self.id),
             image_urls,
             image_width: image_size.map(|(width, _)| width),
@@ -843,17 +857,33 @@ async fn serve_video(
     AxumPath(id): AxumPath<String>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    let session = load_session(&state, &id)?;
+    let (path, _) = resolve_video_path(&state, &id)?;
+    video_response(path, &headers, None).await
+}
+
+/// Stream the rendered video as an attachment so the browser can hand large
+/// files straight to its download manager without buffering them in memory.
+async fn serve_video_download(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let (path, file) = resolve_video_path(&state, &id)?;
+    video_response(path, &headers, Some(&file)).await
+}
+
+fn resolve_video_path(state: &AppState, id: &str) -> Result<(PathBuf, String), ApiError> {
+    let session = load_session(state, id)?;
     let Some(file) = session.video_file else {
         return Err(ApiError::not_found(
             "this session has no rendered video yet",
         ));
     };
-    let path = state.session_dir(&id)?.join(file);
+    let path = state.session_dir(id)?.join(&file);
     if !path.is_file() {
         return Err(ApiError::not_found("the rendered video is missing"));
     }
-    video_response(path, &headers).await
+    Ok((path, file))
 }
 
 async fn export_usrcfg(
@@ -1101,6 +1131,7 @@ async fn serve_template_image(
 #[derive(Serialize)]
 struct RenderResult {
     video_url: String,
+    video_download_url: String,
     width: u32,
     height: u32,
     fps: u32,
@@ -1678,6 +1709,10 @@ async fn render_session(
             "/api/sessions/{}/video?v={}",
             session.id, session.updated_at
         ),
+        video_download_url: format!(
+            "/api/sessions/{}/video/download?v={}",
+            session.id, session.updated_at
+        ),
         width: report.width,
         height: report.height,
         fps: report.fps,
@@ -2102,8 +2137,13 @@ async fn file_response(path: PathBuf) -> Result<Response, ApiError> {
 }
 
 /// Stream a video with byte-range support so mobile browsers can seek and
-/// start playback without waiting for the whole file.
-async fn video_response(path: PathBuf, headers: &HeaderMap) -> Result<Response, ApiError> {
+/// start playback without waiting for the whole file. Downloads use the same
+/// streaming path and only add an attachment disposition.
+async fn video_response(
+    path: PathBuf,
+    headers: &HeaderMap,
+    download_name: Option<&str>,
+) -> Result<Response, ApiError> {
     let size = tokio::fs::metadata(&path)
         .await
         .map_err(|_| ApiError::not_found("file not found"))?
@@ -2121,13 +2161,13 @@ async fn video_response(path: PathBuf, headers: &HeaderMap) -> Result<Response, 
         file.seek(SeekFrom::Start(start))
             .await
             .map_err(|error| ApiError::internal(format!("failed to seek video: {error}")))?;
-        let stream = ReaderStream::new(file.take(end - start + 1));
-        return Response::builder()
+        let stream =
+            ReaderStream::with_capacity(file.take(end - start + 1), VIDEO_STREAM_CHUNK_BYTES);
+        let builder = Response::builder()
             .status(StatusCode::PARTIAL_CONTENT)
-            .header(header::CONTENT_TYPE, mime.as_ref())
-            .header(header::ACCEPT_RANGES, "bytes")
             .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{size}"))
-            .header(header::CONTENT_LENGTH, (end - start + 1).to_string())
+            .header(header::CONTENT_LENGTH, (end - start + 1).to_string());
+        return video_headers(builder, mime.as_ref(), download_name)
             .body(Body::from_stream(stream))
             .map_err(|error| ApiError::internal(format!("failed to build response: {error}")));
     }
@@ -2135,12 +2175,40 @@ async fn video_response(path: PathBuf, headers: &HeaderMap) -> Result<Response, 
     let file = tokio::fs::File::open(&path)
         .await
         .map_err(|_| ApiError::not_found("file not found"))?;
-    Response::builder()
-        .header(header::CONTENT_TYPE, mime.as_ref())
-        .header(header::ACCEPT_RANGES, "bytes")
-        .header(header::CONTENT_LENGTH, size.to_string())
-        .body(Body::from_stream(ReaderStream::new(file)))
+    let stream = ReaderStream::with_capacity(file, VIDEO_STREAM_CHUNK_BYTES);
+    let builder = Response::builder().header(header::CONTENT_LENGTH, size.to_string());
+    video_headers(builder, mime.as_ref(), download_name)
+        .body(Body::from_stream(stream))
         .map_err(|error| ApiError::internal(format!("failed to build response: {error}")))
+}
+
+fn video_headers(
+    builder: axum::http::response::Builder,
+    mime: &str,
+    download_name: Option<&str>,
+) -> axum::http::response::Builder {
+    let builder = builder
+        .header(header::CONTENT_TYPE, mime)
+        .header(header::ACCEPT_RANGES, "bytes");
+    match download_name {
+        Some(name) => builder.header(header::CONTENT_DISPOSITION, download_disposition(name)),
+        None => builder,
+    }
+}
+
+fn download_disposition(name: &str) -> String {
+    let safe: String = name
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_') {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let safe = if safe.is_empty() { "animation" } else { &safe };
+    format!("attachment; filename=\"{safe}\"")
 }
 
 fn parse_range(value: &str, size: u64) -> Option<(u64, u64)> {
@@ -3120,6 +3188,62 @@ mod tests {
         assert_eq!(parse_range("bytes=20-10", 100), None);
         assert_eq!(parse_range("bytes=0-1,4-5", 100), None);
         assert_eq!(parse_range("bytes=-20", 0), None);
+    }
+
+    #[tokio::test]
+    async fn video_download_streams_large_files_without_buffering() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("animation.mp4");
+        let file = std::fs::File::create(&path).unwrap();
+        let size = 1024 * 1024 * 1024u64;
+        file.set_len(size).unwrap();
+
+        let headers = HeaderMap::new();
+        let started = std::time::Instant::now();
+        let response = video_response(path, &headers, Some("animation.mp4"))
+            .await
+            .unwrap();
+        assert!(started.elapsed() < Duration::from_secs(1));
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(header::CONTENT_LENGTH).unwrap(),
+            size.to_string().as_str()
+        );
+        assert_eq!(
+            response.headers().get(header::CONTENT_DISPOSITION).unwrap(),
+            "attachment; filename=\"animation.mp4\""
+        );
+        assert_eq!(
+            response.headers().get(header::ACCEPT_RANGES).unwrap(),
+            "bytes"
+        );
+    }
+
+    #[tokio::test]
+    async fn video_download_supports_byte_ranges() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("animation.mp4");
+        std::fs::write(&path, b"0123456789").unwrap();
+
+        let mut headers = HeaderMap::new();
+        headers.insert(header::RANGE, "bytes=2-5".parse().unwrap());
+        let response = video_response(path, &headers, Some("animation.mp4"))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(
+            response.headers().get(header::CONTENT_RANGE).unwrap(),
+            "bytes 2-5/10"
+        );
+        assert_eq!(response.headers().get(header::CONTENT_LENGTH).unwrap(), "4");
+        assert_eq!(
+            response.headers().get(header::CONTENT_DISPOSITION).unwrap(),
+            "attachment; filename=\"animation.mp4\""
+        );
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(body.as_ref(), b"2345");
     }
 
     #[test]
