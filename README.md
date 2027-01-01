@@ -183,6 +183,9 @@ you:
   corner-converge options (copy scale, center image, travel, rotation, stagger,
   border width/colour and seed) and the shimmer options (band width, blur sigma
   and angle);
+- add multiple independent text clips to the timeline, move and resize them,
+  overlap them, and configure each clip's text style plus image-compatible
+  entry and exit effects;
 - build and edit `node-graph` animations for entries, exits and sub-animations:
   add, remove and rename scalar, state, effect and merge nodes; connect ports
   and state sources; choose the output node; load presets for every built-in
@@ -296,6 +299,24 @@ margin = 24
 # x = 100                  # optional absolute coordinates
 # y = 40
 # font = "fonts/MyFont.ttf" # optional; embedded DejaVu Sans by default
+
+# Independent text clips can overlap and have their own image-style transitions.
+[[text_animations]]
+text = "Opening title"
+start = 0.5                 # seconds from the start of the video
+duration = 3.0
+type = "wave"
+position = "center"
+size = 48
+
+[text_animations.entry]
+type = "fade"
+duration = 0.5
+
+[text_animations.exit]
+type = "slide"
+direction = "left"
+duration = 0.6
 
 [[images]]
 path = "photos/01.jpg"
@@ -1130,6 +1151,22 @@ disabled so only the text effect is visible. Animated previews loop one full
 animation cycle at the configured `speed`, distributing frame delays so the
 loop completes the cycle at the right duration without a seam. The overlay is
 also included in animation preview frames and the static preview frame.
+
+### `[[text_animations]]` — timed text clips
+
+Each `[[text_animations]]` table creates a separate text clip positioned on the
+global video timeline. `start` and `duration` are measured in seconds. Clips are
+independent and may overlap; each active clip is rendered above the image and
+other text layers. Existing `[text_animation]` remains the continuous,
+whole-video overlay and can be used alongside these clips.
+
+The text style and animation keys are the same as `[text_animation]`. Optional
+`[text_animations.entry]` and `[text_animations.exit]` tables use the same
+animation types and options as `[images.entry]` and `[images.exit]`, including
+`node-graph`; choose `type = "none"` to disable either transition. The web
+timeline's **+ Add text clip** control places a clip where you click in the Text
+lane; drag it to move it and use its right edge to resize it. Each clip has its
+own inspector for text, style, timing, entry, and exit.
 
 ### Text animation gallery (web interface)
 

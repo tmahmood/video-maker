@@ -27,6 +27,103 @@ fn make_sized_image(path: &std::path::Path, width: u32, height: u32, colour: [u8
 }
 
 #[test]
+fn timeline_text_clips_overlap_and_follow_entry_and_clip_timing() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 160, 90, [0, 0, 0]);
+    let path = dir.path().join("usrcfg.toml");
+    std::fs::write(
+        &path,
+        r##"
+        [output]
+        width = 160
+        height = 90
+        fps = 10
+        background = "#000000"
+
+        [[images]]
+        path = "a.png"
+        duration = 3.0
+        fit = "stretch"
+
+        [images.entry]
+        type = "none"
+
+        [images.exit]
+        type = "none"
+
+        [[text_animations]]
+        text = "FIRST"
+        start = 0.5
+        duration = 1.5
+        type = "none"
+        position = "top-left"
+        x = 10.0
+        y = 10.0
+        size = 24.0
+
+        [text_animations.entry]
+        type = "fade"
+        duration = 0.5
+
+        [text_animations.exit]
+        type = "fade"
+        duration = 0.5
+
+        [[text_animations]]
+        text = "SECOND"
+        start = 1.0
+        duration = 1.5
+        type = "none"
+        position = "top-left"
+        x = 95.0
+        y = 10.0
+        size = 24.0
+
+        [text_animations.entry]
+        type = "slide"
+        duration = 0.5
+        direction = "left"
+        "##,
+    )
+    .unwrap();
+
+    let config = animation_builder::UserConfig::load(&path).unwrap();
+    let mut without_text = config.clone();
+    without_text.text_animations.clear();
+    let engine = Engine::with_defaults();
+    let baseline_at_entry = engine.preview_frame(&without_text, &path, 0, 0.5).unwrap();
+    let at_entry = engine.preview_frame(&config, &path, 0, 0.5).unwrap();
+    assert_eq!(at_entry, baseline_at_entry);
+
+    let baseline_during = engine.preview_frame(&without_text, &path, 0, 1.5).unwrap();
+    let during = engine.preview_frame(&config, &path, 0, 1.5).unwrap();
+    assert_ne!(during, baseline_during);
+    let lit_pixels = |x_range: std::ops::Range<u32>| {
+        let mut count = 0;
+        for y in 0..50 {
+            for x in x_range.clone() {
+                if during.get_pixel(x, y).0[..3]
+                    .iter()
+                    .any(|channel| *channel > 32)
+                {
+                    count += 1;
+                }
+            }
+        }
+        count
+    };
+    assert!(lit_pixels(0..80) > 0, "first clip should be visible");
+    assert!(
+        lit_pixels(80..160) > 0,
+        "overlapping second clip should be visible"
+    );
+
+    let baseline_after = engine.preview_frame(&without_text, &path, 0, 2.75).unwrap();
+    let after = engine.preview_frame(&config, &path, 0, 2.75).unwrap();
+    assert_eq!(after, baseline_after);
+}
+
+#[test]
 fn bevel_is_applied_from_global_and_image_effects_in_preview() {
     let dir = tempfile::tempdir().unwrap();
     make_sized_image(&dir.path().join("a.png"), 40, 40, [128, 128, 128]);

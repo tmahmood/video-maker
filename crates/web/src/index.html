@@ -476,7 +476,7 @@ const textAnimationPreviewState = {
 };
 let activeEditorTab = 'timeline';
 let activeGlobalSettingsTab = 'session';
-const propertyGroupState = { key: null, index: 0 };
+const propertyGroupState = { index: 0 };
 let propertyGroupSequence = 0;
 
 function scheduleAnimationPreviewRefresh() {
@@ -1816,13 +1816,6 @@ function inspectorPropertyGroups(groups) {
   if (visible.length === 1) {
     visible[0].onShow?.();
     return h('div', { class: 'property-group-single' }, visible[0].content);
-  }
-  const key = timelineView.selection
-    ? `${timelineView.selection.kind}:${timelineView.selection.imageIndex}:${timelineView.selection.subIndex ?? ''}`
-    : '';
-  if (propertyGroupState.key !== key) {
-    propertyGroupState.key = key;
-    propertyGroupState.index = 0;
   }
   let active = propertyGroupState.index;
   if (!(active >= 0 && active < visible.length)) active = 0;
@@ -3406,6 +3399,7 @@ const DEFAULT_IMAGE_DURATION = 3.0;
 const DEFAULT_ANIMATION_DURATION = 0.8;
 const DEFAULT_SUB_DURATION = 0.5;
 const DEFAULT_MOTION_DURATION = 1.5;
+const DEFAULT_TEXT_DURATION = 3.0;
 const MIN_TIMELINE_DURATION = 0.05;
 const TIMELINE_LABEL_WIDTH = 132;
 const timelineView = { selection: null, armed: null, dragPayload: null, lastWidth: 0, resizeTimer: null };
@@ -3450,12 +3444,15 @@ function sameTimelineSelection(left, right) {
   if (!left || !right) return false;
   return left.kind === right.kind
     && left.imageIndex === right.imageIndex
-    && (left.subIndex ?? -1) === (right.subIndex ?? -1);
+    && (left.subIndex ?? -1) === (right.subIndex ?? -1)
+    && (left.textIndex ?? -1) === (right.textIndex ?? -1);
 }
 
 function normalizeTimelineSelection(images) {
   let selection = timelineView.selection;
-  if (!selection || !images[selection.imageIndex]) {
+  if (selection?.kind === 'text') {
+    if (!(config.text_animations || [])[selection.textIndex]) selection = null;
+  } else if (!selection || !images[selection.imageIndex]) {
     selection = null;
   } else if (selection.kind === 'sub' && !(images[selection.imageIndex].sub_animations || [])[selection.subIndex]) {
     selection = { kind: 'image', imageIndex: selection.imageIndex };
@@ -3485,6 +3482,7 @@ function closeInspectorPanel() {
 
 function isPaletteCompatible(payload, laneKind) {
   if (!payload) return false;
+  if (payload.category === 'text') return laneKind === 'text';
   if (payload.category === 'motion') return laneKind === 'motion';
   return laneKind === 'transition' || laneKind === 'sub';
 }
@@ -3513,6 +3511,17 @@ function timelineImageUrl(image) {
 function timelinePalette() {
   const toolbar = h('div', { class: 'timeline-toolbar' });
   const palette = h('div', { class: 'timeline-palette' });
+  const textPayload = { category: 'text', type: 'clip' };
+  const textArmed = timelineView.armed?.category === 'text';
+  const addText = h('button', {
+    type: 'button',
+    class: `btn btn-sm btn-outline btn-accent mb-1${textArmed ? ' armed' : ''}`,
+    text: textArmed ? 'Click the Text lane…' : '+ Add text clip',
+    onclick: () => {
+      timelineView.armed = textArmed ? null : textPayload;
+      renderImages();
+    }
+  });
   const addGroup = (label, category, kinds) => {
     const group = h('div', { class: 'timeline-palette-group' },
       h('span', { class: 'palette-label', text: label })
@@ -3553,8 +3562,10 @@ function timelinePalette() {
   };
   addGroup('Effects', 'animation', ANIMATION_TYPES.filter((type) => type !== 'none'));
   addGroup('Motion', 'motion', MOTION_KINDS);
-  toolbar.append(palette);
-  const hintText = timelineView.armed
+  toolbar.append(addText, palette);
+  const hintText = timelineView.armed?.category === 'text'
+    ? 'Click the Text lane to place a new clip at that time; text clips can overlap.'
+    : timelineView.armed
     ? `Click the ${timelineView.armed.category === 'motion' ? 'motion' : 'entry / exit or sub-effects'} lane to place ${pretty(timelineView.armed.type)}, or drop it onto the timeline.`
     : 'Drag an effect onto the timeline (or click an effect, then click a lane). Transition effects go on the Entry / Exit or Sub-effects lanes; motion effects go on the Motion lane.';
   toolbar.append(h('p', { class: 'muted timeline-hint text-xs text-base-content/60', id: 'timeline-hint', text: hintText }));
@@ -3696,6 +3707,25 @@ function placeTimelineEffect(payload, laneKind, clientX, target, lane, context) 
   const rect = lane.getBoundingClientRect();
   const x = Math.min(timelineWidth, Math.max(0, clientX - rect.left));
   const seconds = Math.min(layout.total, Math.max(0, x / pxPerSecond));
+  if (laneKind === 'text') {
+    const duration = clampTimelineDuration(DEFAULT_TEXT_DURATION, layout.total);
+    const start = Math.min(seconds, Math.max(0, layout.total - duration));
+    const clip = {
+      ...(config.text_animation || {}),
+      text: 'New text',
+      start: roundTimelineTime(start),
+      duration: roundTimelineTime(duration),
+      entry: { type: 'fade', duration: Math.min(DEFAULT_ANIMATION_DURATION, duration) },
+      exit: { type: 'fade', duration: Math.min(DEFAULT_ANIMATION_DURATION, duration) }
+    };
+    config.text_animations ||= [];
+    config.text_animations.push(clip);
+    const selection = { kind: 'text', textIndex: config.text_animations.length - 1 };
+    timelineView.armed = null;
+    timelineView.dragPayload = null;
+    timelineCommit(selection);
+    return;
+  }
   let imageIndex = images.length - 1;
   for (let index = 0; index < images.length; index += 1) {
     if (seconds < layout.offsets[index] + layout.durations[index] || index === images.length - 1) {
@@ -3851,6 +3881,12 @@ function renderTimeline(images) {
   const motionLane = h('div', {
     class: 'timeline-lane timeline-lane-motion',
     style: `width:${timelineWidth}px`
+  });
+  const textClips = config.text_animations || [];
+  const textLaneHeight = Math.max(54, textClips.length * 28 + 8);
+  const textLane = h('div', {
+    class: 'timeline-lane timeline-lane-text',
+    style: `width:${timelineWidth}px;height:${textLaneHeight}px`
   });
 
   const makeEntryExitBlock = (image, index, key) => {
@@ -4017,9 +4053,48 @@ function renderTimeline(images) {
     }
   });
 
+  textClips.forEach((clip, textIndex) => {
+    if (!clip || typeof clip !== 'object') return;
+    const rawStart = Math.max(0, Number(clip.start) || 0);
+    const rawDuration = Number(clip.duration ?? DEFAULT_TEXT_DURATION);
+    const available = Math.max(MIN_TIMELINE_DURATION, layout.total - Math.min(rawStart, layout.total));
+    const duration = clampTimelineDuration(rawDuration, available);
+    const maxStart = Math.max(0, layout.total - duration);
+    const localStart = Math.min(maxStart, rawStart);
+    const selection = { kind: 'text', textIndex };
+    const rowTop = 4 + textIndex * 28;
+    const blockHeight = 22;
+    const label = String(clip.text || `Text ${textIndex + 1}`);
+    const block = h('div', {
+      class: `timeline-block text${sameTimelineSelection(timelineView.selection, selection) ? ' selected' : ''}`,
+      style: `left:${localStart * pxPerSecond}px;width:${Math.max(10, duration * pxPerSecond)}px;top:${rowTop}px;bottom:${Math.max(4, textLaneHeight - rowTop - blockHeight)}px`,
+      title: `${label} — ${formatTimelineSeconds(localStart)}–${formatTimelineSeconds(localStart + duration)}`
+    }, h('span', { class: 'timeline-block-label', text: label }));
+    block.dataset.kind = 'text';
+    attachTimelineBlock(block, selection, {
+      scale: pxPerSecond,
+      onDragStart: () => ({ start: localStart }),
+      onDragMove: (state, delta, event, element) => {
+        const next = Math.min(maxStart, Math.max(0, state.start + delta));
+        clip.start = roundTimelineTime(next);
+        element.style.left = `${next * pxPerSecond}px`;
+      },
+      resizeSide: 'right',
+      onResizeStart: () => ({ duration }),
+      onResizeMove: (state, delta, event, element) => {
+        const currentStart = Math.min(layout.total, Math.max(0, Number(clip.start) || 0));
+        const next = clampTimelineDuration(state.duration + delta, layout.total - currentStart);
+        clip.duration = roundTimelineTime(next);
+        element.style.width = `${Math.max(8, next * pxPerSecond)}px`;
+      }
+    });
+    textLane.append(block);
+  });
+
   attachTimelineLane(transitionLane, 'transition', context);
   attachTimelineLane(subLane, 'sub', context);
   attachTimelineLane(motionLane, 'motion', context);
+  attachTimelineLane(textLane, 'text', context);
 
   inner.append(
     rulerRow,
@@ -4038,6 +4113,10 @@ function renderTimeline(images) {
     h('div', { class: 'timeline-row' },
       h('div', { class: 'timeline-label', text: 'Motion' }),
       motionLane
+    ),
+    h('div', { class: 'timeline-row' },
+      h('div', { class: 'timeline-label', text: 'Text' }),
+      textLane
     )
   );
   scroller.append(inner);
@@ -4378,19 +4457,211 @@ function imageTimelineInspector(image, imageIndex, images) {
   return h('div', { class: 'timeline-inspector-content mt-3 border-t border-base-300 pt-3' }, header, body);
 }
 
+function textClipTransitionEditor(clip, key, textIndex) {
+  const animation = ensureAnimation(clip, key);
+  const previewKey = `${timelineRecordKey()}:text:${textIndex}:${key}`;
+  if (animation.type === 'node-graph') ensureNodeGraph(animation);
+  const nodeGraph = nodeGraphEditor(() => clip[key], previewKey);
+  const optionEditors = animationOptionEditors(() => clip[key]);
+  const typeInput = selectControl(ANIMATION_TYPES, animation.type, (value) => {
+    animation.type = value || 'none';
+    if (animation.type === 'node-graph') ensureNodeGraph(animation);
+    timelineCommit({ kind: 'text', textIndex });
+  });
+  const durationInput = numberControl(animation.duration, (value) => {
+    if (value === null || value === undefined) delete animation.duration;
+    else animation.duration = value;
+  }, {
+    min: '0', max: String(Math.max(MIN_TIMELINE_DURATION, Number(clip.duration) || DEFAULT_TEXT_DURATION)),
+    step: '0.1', placeholder: String(DEFAULT_ANIMATION_DURATION),
+    onchange: () => renderImages()
+  });
+  const easingInput = selectControl([{ value: '', label: 'Default' }, ...EASINGS], animation.easing ?? null, (value) => {
+    bindNullable(animation, 'easing', value);
+  });
+  const directionInput = selectControl([{ value: '', label: 'Default' }, ...DIRECTIONS], animation.direction ?? null, (value) => {
+    bindNullable(animation, 'direction', value);
+  });
+  const groups = [{
+    id: key,
+    label: key === 'entry' ? 'Entry effect' : 'Exit effect',
+    content: h('div', { class: 'flex flex-col gap-2' },
+      h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
+        field('Effect', typeInput),
+        field('Duration (s)', durationInput),
+        field('Easing', easingInput),
+        field('Direction', directionInput)
+      )
+    )
+  }];
+  for (const box of optionEditors.boxes) {
+    if (box.hidden) continue;
+    groups.push({
+      id: `${key}-options`,
+      label: box.querySelector('h4')?.textContent?.trim() || pretty(animation.type || 'options'),
+      content: box
+    });
+  }
+  if (animation.type === 'node-graph') {
+    groups.push({
+      id: `${key}-node-graph`,
+      label: 'Node graph',
+      content: nodeGraph.box,
+      onShow: () => nodeGraph.sync()
+    });
+  }
+  optionEditors.sync();
+  nodeGraph.sync();
+  return inspectorPropertyGroups(groups);
+}
+
+function textClipTimelineInspector(textIndex) {
+  const clips = config.text_animations || [];
+  const clip = clips[textIndex];
+  const layout = timelineLayout(config.images || []);
+  const selection = { kind: 'text', textIndex };
+  const startInput = numberControl(clip.start, (value) => {
+    clip.start = Math.max(0, value ?? 0);
+  }, {
+    min: '0', max: String(Math.max(0, layout.total - MIN_TIMELINE_DURATION)), step: '0.1',
+    sliderKey: 'text-start',
+    onchange: () => {
+      const duration = Math.max(MIN_TIMELINE_DURATION, Number(clip.duration) || DEFAULT_TEXT_DURATION);
+      clip.start = Math.min(clip.start, Math.max(0, layout.total - duration));
+      renderImages();
+    }
+  });
+  const durationInput = numberControl(clip.duration, (value) => {
+    clip.duration = value ?? DEFAULT_TEXT_DURATION;
+  }, {
+    min: String(MIN_TIMELINE_DURATION), max: String(Math.max(MIN_TIMELINE_DURATION, layout.total)), step: '0.1',
+    sliderKey: 'text-duration',
+    onchange: () => {
+      clip.duration = clampTimelineDuration(Number(clip.duration), layout.total - Math.max(0, Number(clip.start) || 0));
+      renderImages();
+    }
+  });
+  const textInput = h('input', {
+    type: 'text',
+    class: 'input input-sm w-full',
+    value: clip.text || '',
+    placeholder: 'Text to display',
+    autocomplete: 'off',
+    oninput: (event) => { clip.text = event.target.value; },
+    onchange: () => renderImages()
+  });
+  const update = (key, value) => {
+    bindNullable(clip, key, value);
+  };
+  const sizeInput = numberControl(clip.size, (value) => update('size', value), {
+    min: '1', max: '1000', step: '1', placeholder: '48'
+  });
+  const speedInput = numberControl(clip.speed, (value) => update('speed', value), {
+    min: '0.05', max: '10', step: '0.05', placeholder: '0.5'
+  });
+  const strengthInput = numberControl(clip.strength, (value) => update('strength', value), {
+    min: '0', max: '3', step: '0.05', placeholder: '1'
+  });
+  const opacityInput = numberControl(clip.opacity, (value) => update('opacity', value), {
+    min: '0', max: '1', step: '0.05', placeholder: '1'
+  });
+  const letterSpacingInput = numberControl(clip.letter_spacing, (value) => update('letter_spacing', value), {
+    min: '-1000', max: '1000', step: '0.5', placeholder: '0'
+  });
+  const marginInput = numberControl(clip.margin, (value) => update('margin', value), {
+    min: '0', max: '10000', step: '1', placeholder: '24'
+  });
+  const xInput = numberControl(clip.x, (value) => update('x', value), {
+    min: '0', max: '10000', step: '1', placeholder: 'Anchored'
+  });
+  const yInput = numberControl(clip.y, (value) => update('y', value), {
+    min: '0', max: '10000', step: '1', placeholder: 'Anchored'
+  });
+  const colorInput = h('input', {
+    type: 'text', class: 'input input-sm w-full', value: clip.color || '', placeholder: '#ffffff',
+    oninput: (event) => update('color', event.target.value || null)
+  });
+  const colorToInput = h('input', {
+    type: 'text', class: 'input input-sm w-full', value: clip.color_to || '', placeholder: '#ff0000',
+    oninput: (event) => update('color_to', event.target.value || null)
+  });
+  const fonts = [
+    { value: '', label: 'Default (DejaVu Sans)' },
+    ...((isTemplateEditor() ? template.fonts : session.fonts) || []).map((path) => ({ value: path, label: path.split('/').pop() }))
+  ];
+  if (clip.font && !fonts.some((option) => option.value === clip.font)) {
+    fonts.push({ value: clip.font, label: clip.font });
+  }
+  const remove = h('button', {
+    type: 'button',
+    class: 'btn btn-ghost btn-error btn-xs',
+    text: 'Remove text clip',
+    onclick: () => {
+      clips.splice(textIndex, 1);
+      timelineCommit(clips.length ? { kind: 'text', textIndex: Math.min(textIndex, clips.length - 1) } : null);
+    }
+  });
+  const header = timelineInspectorHeader(
+    `Text clip ${textIndex + 1}`,
+    `${formatTimelineSeconds(Number(clip.start) || 0)} · ${formatTimelineSeconds(Number(clip.duration) || DEFAULT_TEXT_DURATION)}`,
+    [remove]
+  );
+  const textGroup = h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
+    field('Text', textInput),
+    field('Start (s)', startInput),
+    field('Duration (s)', durationInput)
+  );
+  const styleGroup = h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
+    field('Primary effect', selectControl([{ value: '', label: 'Default (none)' }, ...TEXT_ANIMATION_KINDS], clip.type ?? null, (value) => update('type', value))),
+    field('Secondary effect', selectControl([{ value: '', label: 'Default (none)' }, ...TEXT_ANIMATION_SECONDARY_EFFECTS], clip.secondary_effect ?? null, (value) => update('secondary_effect', value))),
+    field('Position', selectControl([{ value: '', label: 'Default (center)' }, ...WATERMARK_POSITIONS], clip.position ?? null, (value) => update('position', value))),
+    field('Font', selectControl(fonts, clip.font ?? null, (value) => update('font', value))),
+    field('Speed', speedInput),
+    field('Strength', strengthInput),
+    field('Size (px)', sizeInput),
+    field('Letter spacing', letterSpacingInput),
+    field('Colour', colorInput),
+    field('Second colour', colorToInput),
+    field('Opacity', opacityInput),
+    field('Margin (px)', marginInput),
+    field('X position (px)', xInput),
+    field('Y position (px)', yInput)
+  );
+  const entry = textClipTransitionEditor(clip, 'entry', textIndex);
+  const exit = textClipTransitionEditor(clip, 'exit', textIndex);
+  const groups = [
+    { id: 'text', label: 'Text and timing', content: textGroup },
+    { id: 'style', label: 'Text style', content: styleGroup },
+    { id: 'entry', label: 'Entry effect', content: entry },
+    { id: 'exit', label: 'Exit effect', content: exit }
+  ];
+  return h('div', { class: 'timeline-inspector-content text-timeline-inspector mt-3 border-t border-base-300 pt-3' },
+    header,
+    h('p', {
+      class: 'muted timeline-inspector-hint text-xs text-base-content/60',
+      text: 'Text clips are independent and may overlap. Choose any image transition for the entry and exit, then drag or resize the clip on the Text lane.'
+    }),
+    inspectorPropertyGroups(groups)
+  );
+}
+
 function renderTimelineInspector(images) {
   const selection = normalizeTimelineSelection(images);
   if (!selection) return h('div');
-  const image = images[selection.imageIndex];
   let content;
-  if (selection.kind === 'entry' || selection.kind === 'exit') {
-    content = animationTimelineInspector(image, selection.imageIndex, selection.kind);
-  } else if (selection.kind === 'sub') {
-    content = subTimelineInspector(image, selection.imageIndex, selection.subIndex);
-  } else if (selection.kind === 'motion') {
-    content = motionTimelineInspector(image, selection.imageIndex);
+  if (selection.kind === 'text') {
+    content = textClipTimelineInspector(selection.textIndex);
   } else {
-    content = imageTimelineInspector(image, selection.imageIndex, images);
+    const image = images[selection.imageIndex];
+    if (selection.kind === 'entry' || selection.kind === 'exit') {
+    content = animationTimelineInspector(image, selection.imageIndex, selection.kind);
+    } else if (selection.kind === 'sub') {
+      content = subTimelineInspector(image, selection.imageIndex, selection.subIndex);
+    } else if (selection.kind === 'motion') {
+      content = motionTimelineInspector(image, selection.imageIndex);
+    } else {
+      content = imageTimelineInspector(image, selection.imageIndex, images);
+    }
   }
   return h('div', { class: 'timeline-inspector mt-3 border-t border-base-300 pt-3' }, content);
 }

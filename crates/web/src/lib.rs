@@ -2205,6 +2205,7 @@ fn default_config() -> UserConfig {
         motion: None,
         watermark: None,
         text_animation: None,
+        text_animations: Vec::new(),
         showcase: None,
         images: Vec::new(),
     }
@@ -2366,6 +2367,29 @@ fn sanitize_text_animation(config: &mut UserConfig, directory: &Path) -> Result<
                 bail!("text animation font {name} is missing; upload it again");
             }
             text.font = Some(relative);
+        }
+    }
+    for (index, clip) in config.text_animations.iter_mut().enumerate() {
+        if clip.animation.text.trim().is_empty() {
+            continue;
+        }
+        if let Some(font) = &clip.animation.font {
+            let name = font
+                .file_name()
+                .and_then(|name| name.to_str())
+                .filter(|name| !name.is_empty())
+                .ok_or_else(|| {
+                    anyhow::anyhow!("text animation clip #{} font has no file name", index + 1)
+                })?
+                .to_owned();
+            let relative = PathBuf::from("fonts").join(&name);
+            if !directory.join(&relative).is_file() {
+                bail!(
+                    "text animation clip #{} font {name} is missing; upload it again",
+                    index + 1
+                );
+            }
+            clip.animation.font = Some(relative);
         }
     }
     Ok(())
@@ -3883,6 +3907,41 @@ mod tests {
     }
 
     #[test]
+    fn web_ui_places_and_edits_overlapping_text_timeline_clips() {
+        assert!(INDEX_HTML.contains("const textClips = config.text_animations || [];"));
+        assert!(INDEX_HTML.contains("attachTimelineLane(textLane, 'text', context)"));
+        assert!(INDEX_HTML.contains("function textClipTimelineInspector(textIndex)"));
+        assert!(INDEX_HTML.contains("function textClipTransitionEditor(clip, key, textIndex)"));
+        assert!(INDEX_HTML.contains("field('Effect', typeInput)"));
+        assert!(INDEX_HTML.contains("selectControl(ANIMATION_TYPES, animation.type"));
+        assert!(INDEX_HTML.contains("Text clips are independent and may overlap."));
+        assert!(APP_CSS.contains(".timeline-block.text {"));
+    }
+
+    #[test]
+    fn sanitize_text_animation_clips_resolves_uploaded_fonts_inside_session() {
+        let directory = tempfile::tempdir().unwrap();
+        std::fs::create_dir(directory.path().join("fonts")).unwrap();
+        std::fs::write(directory.path().join("fonts/custom.ttf"), b"font").unwrap();
+        let mut config: UserConfig = toml::from_str(
+            r#"
+                [[text_animations]]
+                text = "title"
+                start = 0.0
+                duration = 1.0
+                font = "../../outside/custom.ttf"
+            "#,
+        )
+        .unwrap();
+
+        sanitize_text_animation(&mut config, directory.path()).unwrap();
+        assert_eq!(
+            config.text_animations[0].animation.font,
+            Some(PathBuf::from("fonts/custom.ttf"))
+        );
+    }
+
+    #[test]
     fn web_ui_uses_tabbed_global_settings_and_animation_inspectors() {
         assert!(INDEX_HTML.contains("class=\"global-settings "));
         assert!(INDEX_HTML.contains("class=\"global-settings-tabs tabs tabs-box"));
@@ -4196,7 +4255,7 @@ mod tests {
         }
     }
     #[test]
-    fn web_ui_groups_multiple_node_property_groups_in_tabs() {
+    fn web_ui_preserves_selected_property_group_across_timeline_selections() {
         assert!(INDEX_HTML.contains("function inspectorPropertyGroups"));
         assert!(INDEX_HTML.contains("property-group-tabs tabs tabs-box"));
         assert!(INDEX_HTML.contains("property-group-tab tab text-xs"));
@@ -4209,8 +4268,10 @@ mod tests {
         );
         assert!(INDEX_HTML.contains("if (!visible.length) return h('div');"));
         assert!(INDEX_HTML.contains("if (visible.length === 1) {"));
-        assert!(INDEX_HTML.contains("const key = timelineView.selection"));
-        assert!(INDEX_HTML.contains("if (propertyGroupState.key !== key) {"));
+        assert!(INDEX_HTML.contains("const propertyGroupState = { index: 0 };"));
+        assert!(INDEX_HTML.contains("let active = propertyGroupState.index;"));
+        assert!(!INDEX_HTML.contains("const key = timelineView.selection"));
+        assert!(!INDEX_HTML.contains("propertyGroupState.index = 0;"));
         assert!(
             INDEX_HTML.contains("!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)")
         );

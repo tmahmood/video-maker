@@ -105,6 +105,9 @@ pub struct UserConfig {
     /// Optional animated text drawn above every frame.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text_animation: Option<TextAnimationConfig>,
+    /// Independent animated text clips placed on the video timeline.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub text_animations: Vec<TextAnimationTrackConfig>,
     /// Optional global grid showcase effect. When present and enabled, it
     /// replaces the normal image timeline with a grid overview followed by a
     /// slow zoom-and-stay sequence on a black background.
@@ -330,6 +333,24 @@ pub struct TextAnimationConfig {
     /// canvas's top edge. Overrides the vertical anchor and margin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub y: Option<f32>,
+}
+
+/// A timed text animation clip placed on the video timeline.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct TextAnimationTrackConfig {
+    /// Start time in seconds from the beginning of the rendered video.
+    pub start: f64,
+    /// How long the text remains on the timeline, in seconds.
+    pub duration: f64,
+    /// Optional entry effect, using the same animation settings as an image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<AnimationConfig>,
+    /// Optional exit effect, using the same animation settings as an image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit: Option<AnimationConfig>,
+    /// Text content and visual animation settings for this clip.
+    #[serde(flatten)]
+    pub animation: TextAnimationConfig,
 }
 
 /// A reusable text animation style that stores how the text is animated and
@@ -1292,6 +1313,32 @@ pub struct ResolvedTextAnimation {
     pub strength: f32,
 }
 
+/// Fully resolved text animation clip, including its timeline and image-style
+/// entry/exit animation settings.
+#[derive(Debug, Clone)]
+pub struct ResolvedTextAnimationClip {
+    /// Start time in seconds from the beginning of the rendered video.
+    pub start: f64,
+    /// Duration in seconds.
+    pub duration: f64,
+    pub entry: ResolvedAnimation,
+    pub exit: ResolvedAnimation,
+    pub animation: ResolvedTextAnimation,
+}
+
+impl ResolvedTextAnimationClip {
+    /// Animation state at `time` seconds on the video timeline.
+    pub fn animation_state(&self, time: f64) -> AnimationState {
+        animation::evaluate(
+            &self.entry,
+            &self.exit,
+            &[],
+            time - self.start,
+            self.duration,
+        )
+    }
+}
+
 /// Fully resolved animation settings.
 #[derive(Debug, Clone)]
 pub struct ResolvedAnimation {
@@ -1523,6 +1570,8 @@ pub struct ResolvedConfig {
     pub watermark: Option<ResolvedWatermark>,
     /// Optional animated text drawn above every frame.
     pub text_animation: Option<ResolvedTextAnimation>,
+    /// Timed text animation clips drawn above the images.
+    pub text_animations: Vec<ResolvedTextAnimationClip>,
     /// Optional global grid showcase effect. When set it replaces the normal
     /// image timeline.
     pub showcase: Option<ResolvedShowcase>,
@@ -1952,6 +2001,7 @@ impl UserConfig {
 
         let watermark = resolve_watermark(self.watermark.as_ref(), &base_dir)?;
         let text_animation = resolve_text_animation(self.text_animation.as_ref(), &base_dir)?;
+        let text_animations = resolve_text_animation_clips(&self.text_animations, &base_dir, app)?;
 
         Ok(ResolvedConfig {
             usrcfg_path,
@@ -1977,6 +2027,7 @@ impl UserConfig {
             global_motion,
             watermark,
             text_animation,
+            text_animations,
             showcase,
             images,
         })
@@ -2097,6 +2148,7 @@ impl UserConfig {
             motion: None,
             watermark: None,
             text_animation: None,
+            text_animations: Vec::new(),
             showcase: None,
             images,
         };
@@ -2867,6 +2919,56 @@ fn resolve_text_animation(
 
     let preset = TextAnimationPreset::from_config(config);
     resolve_text_animation_preset(&config.text, &preset, font, font_name).map(Some)
+}
+
+/// Resolve timeline text clips, validating their time ranges and animation
+/// effects independently so clips can overlap.
+fn resolve_text_animation_clips(
+    clips: &[TextAnimationTrackConfig],
+    base_dir: &Path,
+    app: &AppConfig,
+) -> Result<Vec<ResolvedTextAnimationClip>> {
+    let mut resolved = Vec::with_capacity(clips.len());
+    for (index, clip) in clips.iter().enumerate() {
+        let label = format!("text_animations[{index}]");
+        if !clip.start.is_finite() || clip.start < 0.0 {
+            bail!("{label}.start must be zero or a positive number of seconds");
+        }
+        if !clip.duration.is_finite() || clip.duration <= 0.0 {
+            bail!("{label}.duration must be a positive number of seconds");
+        }
+        if !(clip.start + clip.duration).is_finite() {
+            bail!("{label} end time must be finite");
+        }
+        if clip.animation.text.trim().is_empty() {
+            continue;
+        }
+
+        let animation = resolve_text_animation(Some(&clip.animation), base_dir)?
+            .expect("non-empty timeline text clip should resolve");
+        let entry = resolve_animation(
+            clip.entry.as_ref(),
+            AnimationKind::None,
+            app,
+            clip.duration,
+            &format!("{label}.entry"),
+        )?;
+        let exit = resolve_animation(
+            clip.exit.as_ref(),
+            AnimationKind::None,
+            app,
+            clip.duration,
+            &format!("{label}.exit"),
+        )?;
+        resolved.push(ResolvedTextAnimationClip {
+            start: clip.start,
+            duration: clip.duration,
+            entry,
+            exit,
+            animation,
+        });
+    }
+    Ok(resolved)
 }
 
 /// Validate and resolve the shared animation/style fields with explicit text
@@ -4921,6 +5023,88 @@ mod tests {
             .unwrap()
             .text_animation
             .is_none());
+    }
+
+    #[test]
+    fn timeline_text_animation_clips_resolve_timing_and_entry_exit_effects() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.png"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+        let config: UserConfig = parse_toml(
+            r#"
+                [[images]]
+                path = "a.png"
+
+                [[text_animations]]
+                text = "Opening title"
+                start = 0.5
+                duration = 4.0
+                type = "wave"
+
+                [text_animations.entry]
+                type = "fade"
+                duration = 0.4
+
+                [text_animations.exit]
+                type = "slide"
+                duration = 0.6
+                direction = "left"
+
+                [[text_animations]]
+                text = "Second title"
+                start = 2.0
+                duration = 3.0
+                type = "pulse"
+
+                [text_animations.entry]
+                type = "zoom-in"
+                duration = 0.5
+            "#,
+        )
+        .unwrap();
+
+        let resolved = config.resolve(&app(), &usrcfg_path).unwrap();
+        assert_eq!(resolved.text_animations.len(), 2);
+        assert_eq!(resolved.text_animations[0].start, 0.5);
+        assert_eq!(resolved.text_animations[0].duration, 4.0);
+        assert_eq!(resolved.text_animations[0].animation.text, "Opening title");
+        assert_eq!(
+            resolved.text_animations[0].animation.kind,
+            TextAnimationKind::Wave
+        );
+        assert_eq!(resolved.text_animations[0].entry.kind, AnimationKind::Fade);
+        assert_eq!(resolved.text_animations[0].entry.duration, 0.4);
+        assert_eq!(resolved.text_animations[0].exit.kind, AnimationKind::Slide);
+        assert_eq!(resolved.text_animations[0].exit.direction, Direction::Left);
+        assert_eq!(resolved.text_animations[1].start, 2.0);
+        assert_eq!(resolved.text_animations[1].duration, 3.0);
+        assert_eq!(
+            resolved.text_animations[1].entry.kind,
+            AnimationKind::ZoomIn
+        );
+        assert!((resolved.text_animations[1].entry.duration - 0.5).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn timeline_text_animation_clips_reject_invalid_time_ranges() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.png"), b"x").unwrap();
+        let usrcfg_path = dir.path().join("usrcfg.toml");
+
+        for (start, duration, expected) in [
+            ("-0.1", "1.0", "text_animations[0].start"),
+            ("0.0", "0.0", "text_animations[0].duration"),
+        ] {
+            let config: UserConfig = parse_toml(&format!(
+                "[[images]]\npath = \"a.png\"\n[[text_animations]]\ntext = \"title\"\nstart = {start}\nduration = {duration}\n"
+            ))
+            .unwrap();
+            let error = config
+                .resolve(&app(), &usrcfg_path)
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains(expected), "unexpected error: {error}");
+        }
     }
 
     #[test]

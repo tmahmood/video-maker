@@ -15,8 +15,9 @@ use crate::ffmpeg::{self, VideoEncoder};
 use animation_builder_core::animation::AnimationState;
 use animation_builder_core::app_config::AppConfig;
 use animation_builder_core::config::{
-    easing_function, Direction, Fit, ResolvedConfig, ResolvedEffects, ResolvedImage,
-    ResolvedMotion, ResolvedOutput, ResolvedShowcase, ShowcaseFrameCounts,
+    easing_function, Direction, Fit, ResolvedAnimation, ResolvedConfig, ResolvedEffects,
+    ResolvedImage, ResolvedMotion, ResolvedOutput, ResolvedShowcase, ResolvedTextAnimationClip,
+    ShowcaseFrameCounts,
 };
 use animation_builder_core::text_animation::TextAnimation;
 use animation_builder_core::watermark::Watermark;
@@ -42,6 +43,96 @@ pub struct RenderProgress {
     pub frames: u64,
     pub total_frames: u64,
     pub percent: u8,
+}
+
+struct LoadedTextAnimationClip {
+    start: f64,
+    duration: f64,
+    entry: ResolvedAnimation,
+    exit: ResolvedAnimation,
+    animation: TextAnimation,
+}
+
+struct TimelineTextAnimations {
+    clips: Vec<LoadedTextAnimationClip>,
+    layers: Option<(RgbaImage, RgbaImage)>,
+    transparent_output: ResolvedOutput,
+}
+
+impl TimelineTextAnimations {
+    fn load(config: &ResolvedConfig) -> Result<Self> {
+        let clips = config
+            .text_animations
+            .iter()
+            .enumerate()
+            .map(|(index, clip): (usize, &ResolvedTextAnimationClip)| {
+                Ok(LoadedTextAnimationClip {
+                    start: clip.start,
+                    duration: clip.duration,
+                    entry: clip.entry.clone(),
+                    exit: clip.exit.clone(),
+                    animation: TextAnimation::load(&clip.animation)
+                        .with_context(|| format!("failed to load text animation clip {index}"))?,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let layers = (!clips.is_empty()).then(|| {
+            (
+                RgbaImage::new(config.output.width, config.output.height),
+                RgbaImage::new(config.output.width, config.output.height),
+            )
+        });
+        let transparent_output = ResolvedOutput {
+            background: Rgba([0, 0, 0, 0]),
+            ..config.output.clone()
+        };
+
+        Ok(Self {
+            clips,
+            layers,
+            transparent_output,
+        })
+    }
+
+    fn draw(&mut self, canvas: &mut RgbaImage, time: f64) {
+        let Some((text_layer, animated_layer)) = self.layers.as_mut() else {
+            return;
+        };
+
+        for clip in &self.clips {
+            let local_time = time - clip.start;
+            if local_time < 0.0 || local_time > clip.duration {
+                continue;
+            }
+
+            text_layer
+                .pixels_mut()
+                .for_each(|pixel| *pixel = Rgba([0, 0, 0, 0]));
+            clip.animation.draw(text_layer, local_time);
+            let state = animation_builder_core::animation::evaluate(
+                &clip.entry,
+                &clip.exit,
+                &[],
+                local_time,
+                clip.duration,
+            );
+            render_frame_with_backdrop(
+                animated_layer,
+                text_layer,
+                &state,
+                &self.transparent_output,
+                None,
+            );
+            composite(
+                canvas,
+                animated_layer,
+                0,
+                0,
+                1.0,
+                &AnimationState::default(),
+            );
+        }
+    }
 }
 
 /// Render a validated plan to video.
@@ -122,6 +213,7 @@ where
         .as_ref()
         .map(TextAnimation::load)
         .transpose()?;
+    let mut text_animations = TimelineTextAnimations::load(config)?;
     let mut canvas = RgbaImage::from_pixel(
         config.output.width,
         config.output.height,
@@ -233,6 +325,7 @@ where
         if let Some(text_animation) = &text_animation {
             text_animation.draw(&mut canvas, frame_index as f64 / config.output.fps as f64);
         }
+        text_animations.draw(&mut canvas, frame_index as f64 / config.output.fps as f64);
 
         encoder
             .write_frame(&canvas)
@@ -436,6 +529,7 @@ where
         .as_ref()
         .map(TextAnimation::load)
         .transpose()?;
+    let mut text_animations = TimelineTextAnimations::load(config)?;
 
     let grid = ShowcaseGrid::new(
         config.output.width,
@@ -583,6 +677,7 @@ where
         if let Some(text_animation) = &text_animation {
             text_animation.draw(&mut canvas, frame_index as f64 / config.output.fps as f64);
         }
+        text_animations.draw(&mut canvas, frame_index as f64 / config.output.fps as f64);
 
         encoder
             .write_frame(&canvas)
@@ -2716,6 +2811,7 @@ pub fn render_preview_frame(
     t: f64,
 ) -> Result<RgbaImage> {
     let mut cache = Vec::new();
+    let mut timeline_text_animations = TimelineTextAnimations::load(config)?;
     let watermark = config.watermark.as_ref().map(Watermark::load).transpose()?;
     let text_animation = config
         .text_animation
@@ -2729,6 +2825,7 @@ pub fn render_preview_frame(
         &mut cache,
         watermark.as_ref(),
         text_animation.as_ref(),
+        &mut timeline_text_animations,
     )
 }
 
@@ -2781,6 +2878,7 @@ pub fn render_preview_frames(
     image_index: usize,
     times: &[f64],
 ) -> Result<Vec<RgbaImage>> {
+    let mut timeline_text_animations = TimelineTextAnimations::load(config)?;
     let watermark = config.watermark.as_ref().map(Watermark::load).transpose()?;
     let text_animation = config
         .text_animation
@@ -2797,6 +2895,7 @@ pub fn render_preview_frames(
             &mut cache,
             watermark.as_ref(),
             text_animation.as_ref(),
+            &mut timeline_text_animations,
         )?);
     }
     Ok(frames)
@@ -2809,6 +2908,7 @@ fn render_preview_frame_cached(
     cache: &mut Vec<(usize, PreparedImage)>,
     watermark: Option<&Watermark>,
     text_animation: Option<&TextAnimation>,
+    timeline_text_animations: &mut TimelineTextAnimations,
 ) -> Result<RgbaImage> {
     let image = config
         .images
@@ -2839,6 +2939,14 @@ fn render_preview_frame_cached(
     if let Some(text_animation) = text_animation {
         text_animation.draw(&mut canvas, t);
     }
+    let timeline_time = config
+        .slot_start_frames()
+        .get(image_index)
+        .copied()
+        .unwrap_or_default() as f64
+        / config.output.fps as f64
+        + t;
+    timeline_text_animations.draw(&mut canvas, timeline_time);
     Ok(canvas)
 }
 

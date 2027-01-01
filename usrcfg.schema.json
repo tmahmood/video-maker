@@ -70,6 +70,13 @@
         }
       ]
     },
+    "text_animations": {
+      "description": "Independent animated text clips placed on the video timeline.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TextAnimationTrackConfig"
+      }
+    },
     "transition": {
       "description": "Transitions between image slots. See [`TransitionConfig`].",
       "$ref": "#/$defs/TransitionConfig"
@@ -2977,6 +2984,171 @@
           "type": "string",
           "const": "color-transition"
         }
+      ]
+    },
+    "TextAnimationTrackConfig": {
+      "description": "A timed text animation clip placed on the video timeline.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "Text colour in any CSS colour format. Defaults to `#ffffff`. For\n`color-transition`, this is the starting colour.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "color_to": {
+          "description": "Second colour for the `color-transition` secondary effect; the text\nfades smoothly from `color` to `color_to` and back. Defaults to\n`#ff0000`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "duration": {
+          "description": "How long the text remains on the timeline, in seconds.",
+          "type": "number",
+          "format": "double"
+        },
+        "entry": {
+          "description": "Optional entry effect, using the same animation settings as an image.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimationConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "exit": {
+          "description": "Optional exit effect, using the same animation settings as an image.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnimationConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "font": {
+          "description": "Font file (`.ttf` or `.otf`). Relative paths are resolved against the\nusrcfg directory. Omit to use the embedded DejaVu Sans font.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "letter_spacing": {
+          "description": "Extra space between letters in pixels. Negative values tighten the text.\nDefaults to `0`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "margin": {
+          "description": "Distance from the canvas edges in pixels. Defaults to `24`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "opacity": {
+          "description": "Text opacity from `0.0` to `1.0`. Defaults to `1.0`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "position": {
+          "description": "Where the text sits on the canvas. Defaults to `center`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WatermarkPosition"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "secondary_effect": {
+          "description": "Optional secondary effect applied together with the primary animation:\n`none` or `color-transition`. Defaults to `none`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextAnimationSecondary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "description": "Font size in pixels. Defaults to `48`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "speed": {
+          "description": "Animation speed in cycles per second (`0.05`–`10.0`). Defaults to `0.5`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "start": {
+          "description": "Start time in seconds from the beginning of the rendered video.",
+          "type": "number",
+          "format": "double"
+        },
+        "strength": {
+          "description": "Overall effect strength multiplier (`0.0`–`3.0`). Defaults to `1.0`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "text": {
+          "description": "The text to draw.",
+          "type": "string"
+        },
+        "type": {
+          "description": "Primary animation applied while the text stays visible: `none`, `pulse`,\n`wave`, `bounce`, `shake`, `glow`, `rainbow` or `tron-light-cycle`.\nDefaults to `none`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextAnimationKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "x": {
+          "description": "Absolute horizontal position of the text's left edge in pixels from\nthe canvas's left edge. Overrides the horizontal anchor and margin.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "y": {
+          "description": "Absolute vertical position of the text's top edge in pixels from the\ncanvas's top edge. Overrides the vertical anchor and margin.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        }
+      },
+      "required": [
+        "start",
+        "duration",
+        "text"
       ]
     },
     "TransitionConfig": {

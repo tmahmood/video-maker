@@ -2577,6 +2577,40 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   (`-D warnings`), JavaScript syntax, `git diff --check`, schema sync test, and
   live gallery preview rendering of the glowing Tron outline pass.
 
+### CR-097 — Timeline text animation clips
+
+- **Status:** done (`feature/text-timeline-animations`)
+- **Request:** allow multiple text animations to be placed and overlapped on
+  the video timeline, and give each text clip the same entry/exit effects as
+  image clips.
+- **Design:** add a repeated `[[text_animations]]` config with clip timing,
+  text style, and image-compatible entry/exit animation settings; keep the
+  existing global `[text_animation]` behavior backward-compatible. Render each
+  active text clip as an independently animated transparent layer so overlapping
+  clips and all existing animation kinds compose over the image timeline.
+- **Tasks:**
+  - [x] Add clip config, validation/resolution, and core tests.
+  - [x] Render overlapping timed text clips and cover entry/exit effects.
+  - [x] Add editable text clips to the web timeline and inspector.
+  - [x] Update user docs/schema and run relevant checks.
+- **Verification:** workspace tests (231 tests and 1 doctest), workspace fmt,
+  Clippy (`-D warnings`), JavaScript syntax, schema synchronization and
+  `git diff --check` all pass.
+
+### CR-098 — Preserve inspector tab when selecting animations
+
+- **Status:** done (`feature/text-timeline-animations`; uncommitted, merge pending)
+- **Request:** keep the selected inspector tab when selecting another timeline
+  animation instead of resetting to the first property group.
+- **Implementation:** preserve the selected property-group index across
+  timeline selection changes, falling back to the first group only when the
+  new inspector has fewer groups.
+- **Tasks:**
+  - [x] Add a web UI regression assertion for selection-independent tab state.
+  - [x] Preserve the selected property group across timeline selections.
+- **Verification:** all 36 web tests pass; embedded JavaScript syntax and
+  `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
