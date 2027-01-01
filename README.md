@@ -102,14 +102,21 @@ animation_builder serve --bind 0.0.0.0 --port 8080
 ```
 
 Sessions are stored under `web_sessions/` by default (`--data-dir` changes it).
-The SQLite database keeps the session list, names, usrcfg configurations and
-session templates, and each session gets its own directory for uploaded images,
-`usrcfg.toml` and the rendered video. The UI lets you:
+The SQLite database keeps the session list, names, usrcfg configurations,
+session templates and the text animation gallery, and each session gets its own
+directory for uploaded images, `usrcfg.toml` and the rendered video. The UI lets
+you:
 
 - create, reopen and delete sessions;
 - create reusable session templates with multiple transitions, configure each
   transition's animations, motion, effects and sub-animations, and attach one
   template image that is used on every transition;
+- build a reusable text animation gallery: create, edit, preview and delete
+  named animation styles. A gallery entry stores only the animation and styling
+  fields — never the text or a font — and its preview uses non-saved sample
+  text. Apply any saved animation to the Text animation card of any session or
+  template; this copies its settings while keeping that project's custom text
+  and font;
 - start a new session from a template; the session copies its transitions and
   template image, and the first image you add to that session replaces the
   template image on all transitions at once;
@@ -130,9 +137,10 @@ session templates, and each session gets its own directory for uploaded images,
   selected primary effect (pulse, wave, bounce, shake, glow or rainbow) runs on
   its own timeline, independently of the image animations, optionally combined
   with a secondary colour transition effect; its Text animation card shows a
-  live animated preview and exposes text, primary and secondary effects, speed,
-  strength, size, spacing, colours, opacity, position, margin, coordinates and
-  font controls, with X/Y position sliders shown as percentages of the canvas;
+  live animated preview and exposes a saved-animation picker, text, primary and
+  secondary effects, speed, strength, size, spacing, colours, opacity, position,
+  margin, coordinates and font controls, with X/Y position sliders shown as
+  percentages of the canvas;
 - arrange each image sequence on a timeline: drag or click an effect in the
   palette and drop it onto the Entry/Exit, Sub-effects or Motion lane; drag
   sub-animation and motion blocks to move their windows and drag block edges to
@@ -1121,6 +1129,24 @@ disabled so only the text effect is visible. Animated previews loop one full
 animation cycle at the configured `speed`, distributing frame delays so the
 loop completes the cycle at the right duration without a seam. The overlay is
 also included in animation preview frames and the static preview frame.
+
+### Text animation gallery (web interface)
+
+The web interface's home page includes a reusable text animation gallery. It
+stores named animation styles in the SQLite database and deliberately omits the
+text content and font selection: entries keep only the primary and secondary
+effects, speed, strength, size, letter spacing, colours, opacity, position,
+margin and X/Y coordinates. Gallery previews render with the embedded DejaVu
+Sans font and either sample text or preview text typed in the editor, and that
+preview text is never saved.
+
+Applying a saved animation to a session or template copies its animation and
+styling fields into the selected project while preserving that project's own
+custom `text` and `font`. Because settings are copied rather than linked,
+editing or deleting a gallery entry does not change existing sessions or
+templates. The downloaded or rendered `usrcfg` therefore contains the complete
+concrete `[text_animation]` section with the project's custom text, so the same
+stored animation can be reused on any image-based video with any text.
 
 ### `[effects]` (global)
 
