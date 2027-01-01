@@ -2630,6 +2630,19 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   movement work. The IDE phone preview retained a 1372px CSS layout viewport,
   so the mobile breakpoint was not visually verified.
 
+### CR-100 — Dynamic property editor title
+
+- **Status:** done (`feature/dynamic-property-editor-title`; uncommitted, not merged)
+- **Request:** replace the property editor's static title with the selected
+  timeline item's name.
+- **Implementation:** reuse the selected inspector's existing heading in the
+  movable panel title bar and clear it when the selection closes.
+- **Tasks:**
+  - [x] Reuse the selected inspector heading for the movable panel title.
+  - [x] Add and run a web UI regression test for the dynamic title.
+- **Verification:** all 38 web tests pass; `cargo fmt --check`, embedded
+  JavaScript syntax parsing, `git diff --check`, and a live browser check pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

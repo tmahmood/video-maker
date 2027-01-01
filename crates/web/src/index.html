@@ -395,7 +395,7 @@
       <div id="inspector-panel-bar" class="inspector-panel-bar flex items-center justify-between gap-2 border-b border-base-300 bg-base-200 px-2.5 py-1.5">
         <div class="flex min-w-0 items-center gap-1.5">
           <button type="button" id="inspector-panel-move" class="btn btn-ghost btn-xs inspector-panel-move min-h-7 min-w-7 px-1" aria-label="Move properties panel" title="Drag to move; use arrow keys to reposition">⠿</button>
-          <h2 id="inspector-panel-title" class="card-title m-0 text-sm tracking-wide">Timeline node properties</h2>
+          <h2 id="inspector-panel-title" class="card-title m-0 text-sm tracking-wide" aria-live="polite"></h2>
         </div>
         <button type="button" id="inspector-panel-close" class="btn btn-ghost btn-xs inspector-panel-close min-h-7 min-w-7 px-2" aria-label="Close properties" title="Close properties">✕</button>
       </div>
@@ -3473,7 +3473,17 @@ function timelineCommit(selection) {
 function setInspectorPanelVisible(visible) {
   const panel = $('#inspector-panel');
   if (panel) panel.hidden = !visible;
-  if (!visible) $('#image-inspector')?.replaceChildren();
+  if (!visible) {
+    $('#image-inspector')?.replaceChildren();
+    updateInspectorPanelTitle(null);
+  }
+}
+
+function updateInspectorPanelTitle(inspector) {
+  const title = $('#inspector-panel-title');
+  if (!title) return;
+  const inspectorTitle = inspector?.querySelector('.timeline-inspector-title strong');
+  title.textContent = inspectorTitle?.textContent?.trim() || '';
 }
 
 const inspectorDragState = { pointerId: null, startX: 0, startY: 0, left: 0, top: 0 };
@@ -4731,7 +4741,9 @@ function renderTimelineInspector(images) {
       content = imageTimelineInspector(image, selection.imageIndex, images);
     }
   }
-  return h('div', { class: 'timeline-inspector mt-3 border-t border-base-300 pt-3' }, content);
+  const inspector = h('div', { class: 'timeline-inspector mt-3 border-t border-base-300 pt-3' }, content);
+  updateInspectorPanelTitle(inspector);
+  return inspector;
 }
 
 function scheduleTimelineResize() {

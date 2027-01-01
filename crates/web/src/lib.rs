@@ -4282,6 +4282,18 @@ mod tests {
         assert!(INDEX_HTML.contains("window.innerHeight - bounds.height - margin"));
     }
     #[test]
+    fn web_ui_property_editor_title_tracks_selected_item() {
+        assert!(!INDEX_HTML.contains(">Timeline node properties</h2>"));
+        for marker in [
+            "function updateInspectorPanelTitle(inspector)",
+            "inspector?.querySelector('.timeline-inspector-title strong')",
+            "title.textContent = inspectorTitle?.textContent?.trim() || '';",
+            "updateInspectorPanelTitle(inspector);",
+        ] {
+            assert!(INDEX_HTML.contains(marker), "{marker}");
+        }
+    }
+    #[test]
     fn web_ui_preserves_selected_property_group_across_timeline_selections() {
         assert!(INDEX_HTML.contains("function inspectorPropertyGroups"));
         assert!(INDEX_HTML.contains("property-group-tabs tabs tabs-box"));
