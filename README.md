@@ -134,9 +134,10 @@ you:
   watermark at the clicked canvas point; the X/Y position sliders are shown as
   percentages of the canvas width and height;
 - add an animated text overlay that stays visible above every image while a
-  selected primary effect (pulse, wave, bounce, shake, glow or rainbow) runs on
-  its own timeline, independently of the image animations, optionally combined
-  with a secondary colour transition effect; its Text animation card shows a
+  selected primary effect (pulse, wave, bounce, shake, glow, rainbow or Tron
+  light cycle) runs on its own timeline, independently of the image
+  animations, optionally combined with a secondary colour transition effect;
+  its Text animation card shows a
   live animated preview and exposes a saved-animation picker, text, primary and
   secondary effects, speed, strength, size, spacing, colours, opacity, position,
   margin, coordinates and font controls, with X/Y position sliders shown as
@@ -281,7 +282,7 @@ margin = 24
 # animations and timeline.
 [text_animation]
 text = "Animated title"
-type = "wave"              # primary: none | pulse | wave | bounce | shake | glow | rainbow
+type = "wave"              # primary: none | pulse | wave | bounce | shake | glow | rainbow | tron-light-cycle
 secondary_effect = "color-transition"  # optional secondary: none | color-transition
 speed = 0.5                # cycles per second
 strength = 1.0             # effect strength multiplier
@@ -1089,7 +1090,7 @@ so it always appears on top.
 ```toml
 [text_animation]
 text = "Animated title"
-type = "wave"            # primary: none | pulse | wave | bounce | shake | glow | rainbow
+type = "wave"            # primary: none | pulse | wave | bounce | shake | glow | rainbow | tron-light-cycle
 secondary_effect = "color-transition"  # optional secondary: none | color-transition
 speed = 0.5              # animation cycles per second
 strength = 1.0           # effect strength multiplier
@@ -1108,14 +1109,14 @@ margin = 24
 | Key | Meaning | Default |
 | --- | --- | --- |
 | `text` | Text to draw; an empty value disables the overlay | required |
-| `type` | Primary animation applied while the text stays visible: `none` (static), `pulse` (scale), `wave` (travelling vertical wave), `bounce` (sequential hops), `shake` (jitter), `glow` (pulsing halo), `rainbow` (cycling hue) | `none` |
+| `type` | Primary animation applied while the text stays visible: `none` (static), `pulse` (scale), `wave` (travelling vertical wave), `bounce` (sequential hops), `shake` (jitter), `glow` (pulsing halo), `rainbow` (cycling hue), `tron-light-cycle` (neon outline traced by a glowing light-cycle trail whose head loops around the letter contours) | `none` |
 | `secondary_effect` | Optional secondary effect applied together with `type`: `none` or `color-transition` (smoothly fades from `color` to `color_to` and back) | `none` |
 | `speed` | Animation speed in cycles per second (0.05–10.0) | `0.5` |
 | `strength` | Effect strength multiplier (0.0–3.0) | `1.0` |
 | `font` | `.ttf` or `.otf` file, resolved like image paths | embedded DejaVu Sans |
 | `size` | Font size in pixels (1–1000) | `48` |
 | `letter_spacing` | Extra space between letters in pixels; negative values tighten the text | `0` |
-| `color` | Any CSS colour; starting colour for the `color-transition` secondary effect and used as-is except for `rainbow` | `#ffffff` |
+| `color` | Any CSS colour; starting colour for the `color-transition` secondary effect and used as-is except for `rainbow`. The `tron-light-cycle` effect draws the neon trail and glow in this colour with a brighter white-hot head; cyan tones such as `#00e5ff` give the classic light-cycle look | `#ffffff` |
 | `color_to` | Second colour for the `color-transition` secondary effect | `#ff0000` |
 | `opacity` | `0.0`–`1.0` | `1.0` |
 | `position` | `top-left`, `top-center`, `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`, `bottom-right` | `center` |

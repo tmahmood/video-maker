@@ -2552,6 +2552,31 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   (`-D warnings`), JavaScript syntax, `git diff --check`, and live server checks
   of gallery CRUD/preview endpoints pass.
 
+### CR-096 — Tron light-cycle text animation
+
+- **Status:** done (`feature/tron-light-cycle-text-animation`)
+- **Request:** add a text animation where the text is drawn like a Tron light
+  cycle.
+- **Design:**
+  - Add `TextAnimationKind::TronLightCycle` (`type = "tron-light-cycle"`).
+  - Flatten each glyph's font outline curves into a cached ordered path and
+    animate a glowing light-cycle head around the whole text outline. The trail
+    fades behind the head, wraps seamlessly at the cycle boundary, and uses the
+    configured colour with a white-hot head; `strength` scales the glow radius,
+    stroke width and trail length while `speed` controls the cycle rate.
+  - Expose the effect in the web primary-effect dropdown and gallery editor,
+    include it in the generated usrcfg schema, and document it in README.
+- **Tasks:**
+  - [x] Config enum, docs and resolution coverage.
+  - [x] Outline-path cache, neon trail renderer and renderer tests.
+  - [x] Web UI option, schema, README and PLAN updates.
+  - [x] Run workspace fmt, Clippy, tests, rustdoc, JS syntax and diff checks.
+- **Verification:** 176 unit tests (112 core + 30 render + 34 web), 49
+  integration tests (3 disable-crossfade + 1 node-graph + 41 render-pipeline +
+  4 schema), 1 doctest; workspace fmt, Clippy (`-D warnings`), rustdoc
+  (`-D warnings`), JavaScript syntax, `git diff --check`, schema sync test, and
+  live gallery preview rendering of the glowing Tron outline pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.
