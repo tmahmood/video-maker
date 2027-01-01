@@ -391,12 +391,15 @@
 
     </div>
 
-    <aside id="inspector-panel" class="inspector-panel card fixed bottom-2.5 left-0 right-0 z-60 mx-auto flex max-h-[min(60vh,540px)] w-[min(1100px,calc(100vw-20px))] flex-col overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-2xl max-sm:bottom-0 max-sm:max-h-[78vh] max-sm:w-full max-sm:max-w-none max-sm:rounded-none max-sm:rounded-t-2xl" aria-labelledby="inspector-panel-title" hidden>
-      <div class="inspector-panel-bar flex items-center justify-between gap-2 border-b border-base-300 bg-base-200 px-2.5 py-1.5">
-        <h2 id="inspector-panel-title" class="card-title m-0 text-sm tracking-wide">Timeline node properties</h2>
+    <aside id="inspector-panel" class="inspector-panel card fixed bottom-2.5 left-0 right-0 z-60 mx-auto flex flex-col overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-2xl" aria-labelledby="inspector-panel-title" hidden>
+      <div id="inspector-panel-bar" class="inspector-panel-bar flex items-center justify-between gap-2 border-b border-base-300 bg-base-200 px-2.5 py-1.5">
+        <div class="flex min-w-0 items-center gap-1.5">
+          <button type="button" id="inspector-panel-move" class="btn btn-ghost btn-xs inspector-panel-move min-h-7 min-w-7 px-1" aria-label="Move properties panel" title="Drag to move; use arrow keys to reposition">⠿</button>
+          <h2 id="inspector-panel-title" class="card-title m-0 text-sm tracking-wide">Timeline node properties</h2>
+        </div>
         <button type="button" id="inspector-panel-close" class="btn btn-ghost btn-xs inspector-panel-close min-h-7 min-w-7 px-2" aria-label="Close properties" title="Close properties">✕</button>
       </div>
-      <div id="image-inspector" class="inspector-panel-body min-h-0 flex-1 overflow-y-auto p-3"></div>
+      <div id="image-inspector" class="inspector-panel-body min-h-0 flex-1 overflow-y-auto p-2.5"></div>
     </aside>
   </section>
 </main>
@@ -3473,6 +3476,71 @@ function setInspectorPanelVisible(visible) {
   if (!visible) $('#image-inspector')?.replaceChildren();
 }
 
+const inspectorDragState = { pointerId: null, startX: 0, startY: 0, left: 0, top: 0 };
+
+function setInspectorPanelPosition(left, top) {
+  const panel = $('#inspector-panel');
+  if (!panel) return;
+  const bounds = panel.getBoundingClientRect();
+  const margin = 8;
+  const maxLeft = Math.max(margin, window.innerWidth - bounds.width - margin);
+  const maxTop = Math.max(margin, window.innerHeight - bounds.height - margin);
+  panel.style.left = `${Math.min(maxLeft, Math.max(margin, left))}px`;
+  panel.style.top = `${Math.min(maxTop, Math.max(margin, top))}px`;
+  panel.style.right = 'auto';
+  panel.style.bottom = 'auto';
+  panel.style.margin = '0';
+}
+
+function clampInspectorPanelToViewport() {
+  const panel = $('#inspector-panel');
+  if (!panel?.style.left || panel.hidden) return;
+  const bounds = panel.getBoundingClientRect();
+  setInspectorPanelPosition(bounds.left, bounds.top);
+}
+
+function startInspectorPanelDrag(event) {
+  if (event.button !== 0 || event.target.closest?.('#inspector-panel-close')) return;
+  const panel = $('#inspector-panel');
+  if (!panel || panel.hidden) return;
+  const bounds = panel.getBoundingClientRect();
+  setInspectorPanelPosition(bounds.left, bounds.top);
+  inspectorDragState.pointerId = event.pointerId;
+  inspectorDragState.startX = event.clientX;
+  inspectorDragState.startY = event.clientY;
+  inspectorDragState.left = bounds.left;
+  inspectorDragState.top = bounds.top;
+  if (!event.target.closest?.('#inspector-panel-move')) event.preventDefault();
+}
+
+function moveInspectorPanelDrag(event) {
+  if (inspectorDragState.pointerId !== event.pointerId) return;
+  setInspectorPanelPosition(
+    inspectorDragState.left + event.clientX - inspectorDragState.startX,
+    inspectorDragState.top + event.clientY - inspectorDragState.startY
+  );
+}
+
+function stopInspectorPanelDrag(event) {
+  if (inspectorDragState.pointerId === event.pointerId) inspectorDragState.pointerId = null;
+}
+
+function moveInspectorPanelWithKeyboard(event) {
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home'].includes(event.key)) return;
+  const panel = $('#inspector-panel');
+  if (!panel || panel.hidden) return;
+  event.preventDefault();
+  if (event.key === 'Home') {
+    for (const property of ['left', 'top', 'right', 'bottom', 'margin']) panel.style.removeProperty(property);
+    return;
+  }
+  const bounds = panel.getBoundingClientRect();
+  const step = event.shiftKey ? 48 : 16;
+  const left = bounds.left + (event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0);
+  const top = bounds.top + (event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0);
+  setInspectorPanelPosition(left, top);
+}
+
 function closeInspectorPanel() {
   timelineView.selection = null;
   if (config) renderImages();
@@ -4986,6 +5054,12 @@ async function deleteSession() {
 }
 
 $('#inspector-panel-close').addEventListener('click', closeInspectorPanel);
+$('#inspector-panel-bar').addEventListener('pointerdown', startInspectorPanelDrag);
+window.addEventListener('pointermove', moveInspectorPanelDrag);
+window.addEventListener('pointerup', stopInspectorPanelDrag);
+window.addEventListener('pointercancel', stopInspectorPanelDrag);
+$('#inspector-panel-move').addEventListener('keydown', moveInspectorPanelWithKeyboard);
+window.addEventListener('resize', clampInspectorPanelToViewport);
 $('#timeline').addEventListener('click', (event) => {
   if (timelineView.armed) return;
   if (!event.target.closest?.('.timeline-scroll')) return;

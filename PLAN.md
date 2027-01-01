@@ -2611,6 +2611,25 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
 - **Verification:** all 36 web tests pass; embedded JavaScript syntax and
   `git diff --check` pass.
 
+### CR-099 — Compact and movable property editor
+
+- **Status:** done (`feature/compact-movable-property-editor`; uncommitted)
+- **Request:** make the timeline property editor more compact and allow users
+  to move it out of the way.
+- **Implementation:** reduce the editor's width, height, padding and field
+  spacing; show fields in a responsive multi-column layout; add drag and
+  keyboard movement with viewport clamping.
+- **Tasks:**
+  - [x] Add a draggable title bar and keyboard-accessible move handle.
+  - [x] Compact the panel dimensions and responsive property layout.
+  - [x] Add UI regression assertions for movement and compact layout.
+  - [x] Verify pointer and keyboard movement in the desktop browser.
+  - [x] Run targeted tests, JavaScript syntax checks, formatting and diff checks.
+- **Verification:** all 37 web tests pass; `cargo fmt --check`, inline
+  JavaScript syntax and `git diff --check` pass. Desktop drag and keyboard
+  movement work. The IDE phone preview retained a 1372px CSS layout viewport,
+  so the mobile breakpoint was not visually verified.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

@@ -4215,12 +4215,12 @@ mod tests {
         for marker in [
             "aria-label=\"Close properties\"",
             ">✕</button>",
-            "max-h-[min(60vh,540px)]",
-            "w-[min(1100px,calc(100vw-20px))]",
-            "max-sm:bottom-0 max-sm:max-h-[78vh] max-sm:w-full max-sm:max-w-none",
-            "inspector-panel { animation: inspector-panel-in .18s ease-out; }",
+            "width: min(720px, calc(100vw - 20px));",
+            "max-height: min(58vh, 480px);",
+            "animation: inspector-panel-in .18s ease-out;",
             "@keyframes inspector-panel-in {\n  from { opacity: 0; transform: translateY(18px); }",
             "@media (prefers-reduced-motion: reduce) {\n  .inspector-panel { animation: none; }\n}",
+            ".inspector-panel-bar { cursor: grab; touch-action: none; user-select: none; }",
             ".inspector-panel .field-grid,",
             ".inspector-panel .timeline-inspector-split,",
             ".inspector-panel .node-graph-toolbar {",
@@ -4238,6 +4238,9 @@ mod tests {
         assert!(!INDEX_HTML.contains("timelineView.inspectorOpen"));
         assert!(!INDEX_HTML.contains("timelineCommit(selection, { openInspector"));
         assert!(!INDEX_HTML.contains("sidebar-open"));
+        assert!(APP_CSS
+            .contains("grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));"));
+        assert!(APP_CSS.contains("@media (max-width: 640px)"));
         for marker in [
             "function setInspectorPanelVisible",
             "function closeInspectorPanel",
@@ -4253,6 +4256,30 @@ mod tests {
         ] {
             assert!(INDEX_HTML.contains(marker), "{marker}");
         }
+    }
+    #[test]
+    fn web_ui_property_editor_can_be_moved_with_pointer_and_keyboard() {
+        for marker in [
+            "id=\"inspector-panel-bar\"",
+            "id=\"inspector-panel-move\"",
+            "aria-label=\"Move properties panel\"",
+            "function setInspectorPanelPosition",
+            "function clampInspectorPanelToViewport",
+            "function startInspectorPanelDrag",
+            "function moveInspectorPanelDrag",
+            "function stopInspectorPanelDrag",
+            "function moveInspectorPanelWithKeyboard",
+            "window.addEventListener('pointermove', moveInspectorPanelDrag)",
+            "window.addEventListener('pointerup', stopInspectorPanelDrag)",
+            "window.addEventListener('pointercancel', stopInspectorPanelDrag)",
+            "$('#inspector-panel-move').addEventListener('keydown', moveInspectorPanelWithKeyboard)",
+            "window.addEventListener('resize', clampInspectorPanelToViewport)",
+        ] {
+            assert!(INDEX_HTML.contains(marker), "{marker}");
+        }
+        assert!(INDEX_HTML.contains("['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home']"));
+        assert!(INDEX_HTML.contains("window.innerWidth - bounds.width - margin"));
+        assert!(INDEX_HTML.contains("window.innerHeight - bounds.height - margin"));
     }
     #[test]
     fn web_ui_preserves_selected_property_group_across_timeline_selections() {

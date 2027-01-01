@@ -75,7 +75,16 @@
 .timeline-resize.left::after { right: auto; left: 3px; }
 
 /* Inspector popup */
-.inspector-panel { animation: inspector-panel-in .18s ease-out; }
+.inspector-panel {
+  width: min(720px, calc(100vw - 20px));
+  max-height: min(58vh, 480px);
+  animation: inspector-panel-in .18s ease-out;
+}
+.inspector-panel-bar { cursor: grab; touch-action: none; user-select: none; }
+.inspector-panel-bar:active { cursor: grabbing; }
+.inspector-panel-move { cursor: grab; touch-action: none; }
+.inspector-panel-move:active { cursor: grabbing; }
+.inspector-panel-body { padding: .6rem; }
 @keyframes inspector-panel-in {
   from { opacity: 0; transform: translateY(18px); }
   to { opacity: 1; transform: translateY(0); }
@@ -83,14 +92,23 @@
 @media (prefers-reduced-motion: reduce) {
   .inspector-panel { animation: none; }
 }
-.inspector-panel .timeline-inspector-content { border-top: 0; }
+.inspector-panel .timeline-inspector-content { margin-top: .25rem; padding-top: .25rem; border-top: 0; }
 .inspector-panel .field-grid,
 .inspector-panel .timeline-inspector-split,
-.inspector-panel .node-card .field-grid { grid-template-columns: minmax(0, 1fr); }
-.inspector-panel .node-graph-toolbar { flex-direction: column; align-items: stretch; }
-.inspector-panel .node-graph-toolbar .field { min-width: 0; flex: 0 0 auto; }
-.inspector-panel .node-port-row { grid-template-columns: minmax(0, 1fr); }
+.inspector-panel .node-card .field-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: .45rem;
+}
+.inspector-panel .field { gap: .2rem; font-size: .78rem; }
+.inspector-panel .node-graph-toolbar { flex-direction: row; align-items: flex-end; gap: .4rem; }
+.inspector-panel .node-graph-toolbar .field { min-width: 0; flex: 1 1 140px; }
+.inspector-panel .node-port-row { grid-template-columns: minmax(0, 1fr) minmax(100px, 140px); }
 .inspector-panel .animation-preview-column .anim-preview-frame { max-height: 190px; width: auto; max-width: 100%; margin: 0 auto; }
+
+@media (max-width: 640px) {
+  .inspector-panel { max-height: 78vh; }
+  .inspector-panel .node-port-row { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* Property groups */
 .property-group-panel > .sweep-box,
