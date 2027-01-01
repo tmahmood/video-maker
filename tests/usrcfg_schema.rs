@@ -158,6 +158,9 @@ fn schema_covers_nested_config_and_animation_types() {
     assert!(schema["$defs"]["TextAnimationKind"]
         .to_string()
         .contains("rainbow"));
+    assert!(schema["$defs"]["TextAnimationKind"]
+        .to_string()
+        .contains("tron-light-cycle"));
     assert!(schema["$defs"]["TextAnimationSecondary"]
         .to_string()
         .contains("color-transition"));

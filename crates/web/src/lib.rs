@@ -3044,6 +3044,23 @@ mod tests {
         .unwrap();
         assert_eq!(saved_preview.headers()[header::CONTENT_TYPE], "image/gif");
 
+        let tron_preview = preview_text_animation_preset(Json(TextAnimationPreviewRequest {
+            config: TextAnimationPreset {
+                kind: Some(TextAnimationKind::TronLightCycle),
+                speed: Some(2.0),
+                color: Some("#00e5ff".to_owned()),
+                ..TextAnimationPreset::default()
+            },
+            text: Some("TRON".to_owned()),
+        }))
+        .await
+        .unwrap();
+        assert_eq!(tron_preview.headers()[header::CONTENT_TYPE], "image/gif");
+        let tron_body = axum::body::to_bytes(tron_preview.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert!(tron_body.starts_with(b"GIF"));
+
         let Json(updated) = update_text_animation(
             State(state.clone()),
             AxumPath(created.id.clone()),
@@ -3828,7 +3845,8 @@ mod tests {
         assert!(INDEX_HTML.contains("function renderTextAnimation"));
         assert!(INDEX_HTML.contains("function ensureTextAnimation"));
         assert!(INDEX_HTML.contains("TEXT_ANIMATION_KINDS"));
-        assert!(INDEX_HTML.contains("'pulse', 'wave', 'bounce', 'shake', 'glow', 'rainbow'"));
+        assert!(INDEX_HTML
+            .contains("'pulse', 'wave', 'bounce', 'shake', 'glow', 'rainbow', 'tron-light-cycle'"));
         assert!(INDEX_HTML.contains("scheduleTextAnimationPreviewRefresh(0)"));
         assert!(INDEX_HTML.contains("X position (%)"));
         assert!(INDEX_HTML.contains("Y position (%)"));

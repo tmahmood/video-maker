@@ -5,13 +5,42 @@
 //! composed frame (and after the optional static watermark), using global video
 //! time so it is independent of the image timeline.
 
-use ab_glyph::{point, Font, FontVec, Glyph, GlyphId, PxScale, PxScaleFont, ScaleFont};
+use std::sync::OnceLock;
+
+use ab_glyph::{
+    point, Font, FontVec, Glyph, GlyphId, OutlineCurve, PxScale, PxScaleFont, ScaleFont,
+};
 use anyhow::{anyhow, Result};
 use image::{Rgba, RgbaImage};
 
 use crate::config::{
     ResolvedTextAnimation, TextAnimationKind, TextAnimationSecondary, WatermarkPosition,
 };
+
+/// One flattened line segment of the glyph outline path used by the Tron light
+/// cycle animation, with its cumulative distance along the whole text outline.
+struct TronSegment {
+    a: (f32, f32),
+    b: (f32, f32),
+    start: f32,
+    end: f32,
+}
+
+/// Cached outline path for the Tron light cycle animation, relative to the
+/// text box's top-left corner.
+struct TronPath {
+    segments: Vec<TronSegment>,
+    total_length: f32,
+    width: f32,
+    height: f32,
+}
+
+/// A lit portion of the outline path for one animation frame.
+struct TronFragment {
+    a: (f32, f32),
+    b: (f32, f32),
+    brightness: f32,
+}
 
 /// A loaded text animation, ready to draw onto composed frames.
 pub struct TextAnimation {
@@ -30,6 +59,7 @@ pub struct TextAnimation {
     secondary_effect: TextAnimationSecondary,
     speed: f64,
     strength: f32,
+    tron_path: OnceLock<TronPath>,
 }
 
 impl TextAnimation {
@@ -53,6 +83,7 @@ impl TextAnimation {
             secondary_effect: config.secondary_effect,
             speed: config.speed,
             strength: config.strength,
+            tron_path: OnceLock::new(),
         })
     }
 
@@ -64,6 +95,11 @@ impl TextAnimation {
         let animated_color = self.kind == TextAnimationKind::Rainbow
             || self.secondary_effect == TextAnimationSecondary::ColorTransition;
         if !animated_color && self.color.0[3] == 0 {
+            return;
+        }
+
+        if self.kind == TextAnimationKind::TronLightCycle {
+            self.draw_tron_light_cycle(canvas, time);
             return;
         }
 
@@ -103,6 +139,252 @@ impl TextAnimation {
 
             caret += scaled.h_advance(id) + self.letter_spacing;
             previous = Some(id);
+        }
+    }
+
+    fn tron_path(&self) -> &TronPath {
+        self.tron_path.get_or_init(|| self.build_tron_path())
+    }
+
+    fn build_tron_path(&self) -> TronPath {
+        let font_scale = PxScale::from(self.size);
+        let scaled = self.font.as_scaled(font_scale);
+        let width = self.text_width(&scaled);
+        let ascent = scaled.ascent();
+        let height = ascent - scaled.descent();
+        let h_factor = scaled.h_scale_factor();
+        let v_factor = scaled.v_scale_factor();
+        let mut segments = Vec::new();
+        let mut total_length = 0.0;
+        let mut caret = 0.0;
+        let mut previous = None;
+        for character in self.text.chars() {
+            let id = scaled.glyph_id(character);
+            if let Some(previous) = previous {
+                caret += scaled.kern(previous, id);
+            }
+            if let Some(outline) = self.font.outline(id) {
+                let origin = (caret, ascent);
+                for curve in &outline.curves {
+                    append_tron_curve(
+                        curve,
+                        h_factor,
+                        v_factor,
+                        origin,
+                        &mut segments,
+                        &mut total_length,
+                    );
+                }
+            }
+            caret += scaled.h_advance(id) + self.letter_spacing;
+            previous = Some(id);
+        }
+        TronPath {
+            segments,
+            total_length,
+            width,
+            height,
+        }
+    }
+
+    /// Trace the text outlines with a glowing light-cycle trail. The head
+    /// moves along all glyph contours in order; the trail behind it fades out
+    /// and wraps around at the end of a cycle so the loop is seamless.
+    fn draw_tron_light_cycle(&self, canvas: &mut RgbaImage, time: f64) {
+        let canvas_width = canvas.width();
+        let canvas_height = canvas.height();
+        if canvas_width == 0 || canvas_height == 0 {
+            return;
+        }
+        let path = self.tron_path();
+        if path.segments.is_empty() || path.total_length <= 0.0 {
+            return;
+        }
+        let (origin_x, origin_y) = self.origin(canvas, path.width, path.height);
+        let head_distance = (time * self.speed).rem_euclid(1.0) as f32 * path.total_length;
+        let Some(head) = tron_point_at(&path.segments, head_distance) else {
+            return;
+        };
+        let head_abs = (head.0 + origin_x, head.1 + origin_y);
+        let base_color = self.glyph_color(0, time);
+
+        let strength = self.strength.max(0.0);
+        let trail_length = path.total_length * (0.85 * strength).clamp(0.0, 0.98);
+        let mut fragments = Vec::new();
+        if trail_length > 0.0 {
+            let trail_start = head_distance - trail_length;
+            if trail_start >= 0.0 {
+                collect_tron_fragments(
+                    &path.segments,
+                    trail_start,
+                    head_distance,
+                    head_distance,
+                    path.total_length,
+                    trail_length,
+                    &mut fragments,
+                );
+            } else {
+                collect_tron_fragments(
+                    &path.segments,
+                    0.0,
+                    head_distance,
+                    head_distance,
+                    path.total_length,
+                    trail_length,
+                    &mut fragments,
+                );
+                collect_tron_fragments(
+                    &path.segments,
+                    path.total_length + trail_start,
+                    path.total_length,
+                    head_distance,
+                    path.total_length,
+                    trail_length,
+                    &mut fragments,
+                );
+            }
+        }
+
+        let glow_radius = (self.size * 0.16 * (0.55 + 0.45 * strength)).clamp(2.0, 80.0);
+        let half_width = (self.size * 0.028 * (0.7 + 0.3 * strength.min(2.0))).clamp(0.75, 8.0);
+        let head_radius = (self.size * 0.05 * (0.8 + 0.2 * strength.min(2.0))).clamp(1.5, 12.0);
+        let head_glow_radius = glow_radius * 1.5 + head_radius;
+        let path_margin = glow_radius.ceil() + 2.0;
+
+        let mut min_x = f32::INFINITY;
+        let mut min_y = f32::INFINITY;
+        let mut max_x = f32::NEG_INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        for fragment in &fragments {
+            for point in [fragment.a, fragment.b] {
+                let x = point.0 + origin_x;
+                let y = point.1 + origin_y;
+                min_x = min_x.min(x - path_margin);
+                max_x = max_x.max(x + path_margin);
+                min_y = min_y.min(y - path_margin);
+                max_y = max_y.max(y + path_margin);
+            }
+        }
+        let head_margin = head_glow_radius.ceil() + 2.0;
+        min_x = min_x.min(head_abs.0 - head_margin);
+        max_x = max_x.max(head_abs.0 + head_margin);
+        min_y = min_y.min(head_abs.1 - head_margin);
+        max_y = max_y.max(head_abs.1 + head_margin);
+
+        let cw = canvas_width as f32;
+        let ch = canvas_height as f32;
+        if max_x <= 0.0 || max_y <= 0.0 || min_x >= cw || min_y >= ch {
+            return;
+        }
+        let bx0 = min_x.floor().clamp(0.0, cw - 1.0) as usize;
+        let by0 = min_y.floor().clamp(0.0, ch - 1.0) as usize;
+        let bx1 = max_x.ceil().clamp(0.0, cw - 1.0) as usize;
+        let by1 = max_y.ceil().clamp(0.0, ch - 1.0) as usize;
+        if bx1 < bx0 || by1 < by0 {
+            return;
+        }
+        let width = bx1 - bx0 + 1;
+        let height = by1 - by0 + 1;
+        let mut glow_mask = vec![0.0f32; width * height];
+        let mut core_mask = vec![0.0f32; width * height];
+        let mut head_mask = vec![0.0f32; width * height];
+
+        for fragment in &fragments {
+            let a = (fragment.a.0 + origin_x, fragment.a.1 + origin_y);
+            let b = (fragment.b.0 + origin_x, fragment.b.1 + origin_y);
+            let frag_min_x = (a.0.min(b.0) - glow_radius)
+                .floor()
+                .clamp(bx0 as f32, bx1 as f32) as usize;
+            let frag_max_x = (a.0.max(b.0) + glow_radius)
+                .ceil()
+                .clamp(bx0 as f32, bx1 as f32) as usize;
+            let frag_min_y = (a.1.min(b.1) - glow_radius)
+                .floor()
+                .clamp(by0 as f32, by1 as f32) as usize;
+            let frag_max_y = (a.1.max(b.1) + glow_radius)
+                .ceil()
+                .clamp(by0 as f32, by1 as f32) as usize;
+            for y in frag_min_y..=frag_max_y {
+                let py = y as f32 + 0.5;
+                for x in frag_min_x..=frag_max_x {
+                    let px = x as f32 + 0.5;
+                    let distance = distance_to_segment((px, py), a, b);
+                    let index = (y - by0) * width + (x - bx0);
+                    if distance < glow_radius {
+                        let falloff = (1.0 - distance / glow_radius).clamp(0.0, 1.0);
+                        let glow = falloff.powf(2.2) * fragment.brightness * 0.9;
+                        if glow > glow_mask[index] {
+                            glow_mask[index] = glow;
+                        }
+                    }
+                    if distance < half_width + 0.5 {
+                        let core =
+                            (half_width + 0.5 - distance).clamp(0.0, 1.0) * fragment.brightness;
+                        if core > core_mask[index] {
+                            core_mask[index] = core;
+                        }
+                    }
+                }
+            }
+        }
+
+        let head_min_x = (head_abs.0 - head_glow_radius)
+            .floor()
+            .clamp(bx0 as f32, bx1 as f32) as usize;
+        let head_max_x = (head_abs.0 + head_glow_radius)
+            .ceil()
+            .clamp(bx0 as f32, bx1 as f32) as usize;
+        let head_min_y = (head_abs.1 - head_glow_radius)
+            .floor()
+            .clamp(by0 as f32, by1 as f32) as usize;
+        let head_max_y = (head_abs.1 + head_glow_radius)
+            .ceil()
+            .clamp(by0 as f32, by1 as f32) as usize;
+        for y in head_min_y..=head_max_y {
+            let py = y as f32 + 0.5;
+            for x in head_min_x..=head_max_x {
+                let px = x as f32 + 0.5;
+                let dx = px - head_abs.0;
+                let dy = py - head_abs.1;
+                let distance = (dx * dx + dy * dy).sqrt();
+                let index = (y - by0) * width + (x - bx0);
+                if distance < head_glow_radius {
+                    let falloff = (1.0 - distance / head_glow_radius).clamp(0.0, 1.0);
+                    let glow = falloff.powf(2.0);
+                    if glow > glow_mask[index] {
+                        glow_mask[index] = glow;
+                    }
+                }
+                if distance < head_radius + 0.75 {
+                    let core = (head_radius + 0.75 - distance).clamp(0.0, 1.0);
+                    if core > head_mask[index] {
+                        head_mask[index] = core;
+                    }
+                }
+            }
+        }
+
+        let white = Rgba([255, 255, 255, base_color.0[3]]);
+        let core_color = lerp_color(base_color, white, 0.35);
+        let head_color = lerp_color(base_color, white, 0.85);
+        for local_y in 0..height {
+            for local_x in 0..width {
+                let index = local_y * width + local_x;
+                let x = (bx0 + local_x) as u32;
+                let y = (by0 + local_y) as u32;
+                let glow = glow_mask[index];
+                if glow > 0.002 {
+                    blend(canvas, x, y, glow.min(1.0), base_color, self.opacity);
+                }
+                let core = core_mask[index];
+                if core > 0.002 {
+                    blend(canvas, x, y, core.min(1.0), core_color, self.opacity);
+                }
+                let head_core = head_mask[index];
+                if head_core > 0.002 {
+                    blend(canvas, x, y, head_core.min(1.0), head_color, self.opacity);
+                }
+            }
         }
     }
 
@@ -293,6 +575,159 @@ impl TextAnimation {
     }
 }
 
+/// Transform and flatten one glyph outline curve into short line segments.
+fn append_tron_curve(
+    curve: &OutlineCurve,
+    h_factor: f32,
+    v_factor: f32,
+    origin: (f32, f32),
+    segments: &mut Vec<TronSegment>,
+    total_length: &mut f32,
+) {
+    let map = |point: ab_glyph::Point| {
+        (
+            point.x * h_factor + origin.0,
+            -point.y * v_factor + origin.1,
+        )
+    };
+    match curve {
+        OutlineCurve::Line(p0, p1) => {
+            append_tron_line(map(*p0), map(*p1), segments, total_length);
+        }
+        OutlineCurve::Quad(p0, p1, p2) => {
+            let p0 = map(*p0);
+            let p1 = map(*p1);
+            let p2 = map(*p2);
+            let approximate = point_distance(p0, p1) + point_distance(p1, p2);
+            let steps = ((approximate / 2.5).ceil() as usize).clamp(4, 48);
+            let mut previous = p0;
+            for step in 1..=steps {
+                let t = step as f32 / steps as f32;
+                let inverse = 1.0 - t;
+                let point = (
+                    inverse * inverse * p0.0 + 2.0 * inverse * t * p1.0 + t * t * p2.0,
+                    inverse * inverse * p0.1 + 2.0 * inverse * t * p1.1 + t * t * p2.1,
+                );
+                append_tron_line(previous, point, segments, total_length);
+                previous = point;
+            }
+        }
+        OutlineCurve::Cubic(p0, p1, p2, p3) => {
+            let p0 = map(*p0);
+            let p1 = map(*p1);
+            let p2 = map(*p2);
+            let p3 = map(*p3);
+            let approximate =
+                point_distance(p0, p1) + point_distance(p1, p2) + point_distance(p2, p3);
+            let steps = ((approximate / 2.5).ceil() as usize).clamp(6, 64);
+            let mut previous = p0;
+            for step in 1..=steps {
+                let t = step as f32 / steps as f32;
+                let inverse = 1.0 - t;
+                let point = (
+                    inverse * inverse * inverse * p0.0
+                        + 3.0 * inverse * inverse * t * p1.0
+                        + 3.0 * inverse * t * t * p2.0
+                        + t * t * t * p3.0,
+                    inverse * inverse * inverse * p0.1
+                        + 3.0 * inverse * inverse * t * p1.1
+                        + 3.0 * inverse * t * t * p2.1
+                        + t * t * t * p3.1,
+                );
+                append_tron_line(previous, point, segments, total_length);
+                previous = point;
+            }
+        }
+    }
+}
+
+fn append_tron_line(
+    a: (f32, f32),
+    b: (f32, f32),
+    segments: &mut Vec<TronSegment>,
+    total_length: &mut f32,
+) {
+    let length = point_distance(a, b);
+    if length <= 0.05 {
+        return;
+    }
+    let start = *total_length;
+    let end = start + length;
+    segments.push(TronSegment { a, b, start, end });
+    *total_length = end;
+}
+
+fn point_distance(a: (f32, f32), b: (f32, f32)) -> f32 {
+    let dx = a.0 - b.0;
+    let dy = a.1 - b.1;
+    (dx * dx + dy * dy).sqrt()
+}
+
+fn tron_segment_point(segment: &TronSegment, distance: f32) -> (f32, f32) {
+    let span = (segment.end - segment.start).max(f32::EPSILON);
+    let progress = ((distance - segment.start) / span).clamp(0.0, 1.0);
+    (
+        segment.a.0 + (segment.b.0 - segment.a.0) * progress,
+        segment.a.1 + (segment.b.1 - segment.a.1) * progress,
+    )
+}
+
+fn tron_point_at(segments: &[TronSegment], distance: f32) -> Option<(f32, f32)> {
+    let segment = segments
+        .iter()
+        .find(|segment| distance <= segment.end)
+        .or_else(|| segments.last())?;
+    Some(tron_segment_point(segment, distance))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_tron_fragments(
+    segments: &[TronSegment],
+    range_start: f32,
+    range_end: f32,
+    head_distance: f32,
+    total_length: f32,
+    trail_length: f32,
+    fragments: &mut Vec<TronFragment>,
+) {
+    if range_end <= range_start {
+        return;
+    }
+    for segment in segments {
+        let start = segment.start.max(range_start);
+        let end = segment.end.min(range_end);
+        if end <= start {
+            continue;
+        }
+        let middle = (start + end) * 0.5;
+        let behind = (head_distance - middle).rem_euclid(total_length);
+        let fade = (1.0 - behind / trail_length).clamp(0.0, 1.0);
+        let brightness = fade.powf(1.5);
+        if brightness < 0.01 {
+            continue;
+        }
+        fragments.push(TronFragment {
+            a: tron_segment_point(segment, start),
+            b: tron_segment_point(segment, end),
+            brightness,
+        });
+    }
+}
+
+fn distance_to_segment(point: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
+    let vx = b.0 - a.0;
+    let vy = b.1 - a.1;
+    let length_squared = vx * vx + vy * vy;
+    let progress = if length_squared > 0.0 {
+        (((point.0 - a.0) * vx + (point.1 - a.1) * vy) / length_squared).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let dx = point.0 - (a.0 + vx * progress);
+    let dy = point.1 - (a.1 + vy * progress);
+    (dx * dx + dy * dy).sqrt()
+}
+
 /// Linearly interpolate two RGBA colours; `progress` is clamped to `0..=1`.
 fn lerp_color(from: Rgba<u8>, to: Rgba<u8>, progress: f64) -> Rgba<u8> {
     let progress = progress.clamp(0.0, 1.0) as f32;
@@ -405,6 +840,7 @@ mod tests {
             TextAnimationKind::Shake,
             TextAnimationKind::Glow,
             TextAnimationKind::Rainbow,
+            TextAnimationKind::TronLightCycle,
         ] {
             let mut first = canvas();
             let mut second = canvas();
@@ -419,6 +855,53 @@ mod tests {
         animation(|config| config.kind = TextAnimationKind::None).draw(&mut first, 0.0);
         animation(|config| config.kind = TextAnimationKind::None).draw(&mut second, 0.31);
         assert_eq!(first, second);
+    }
+
+    #[test]
+    fn tron_light_cycle_traces_a_moving_glowing_outline_with_a_bright_head() {
+        let draw = |time| {
+            let mut image = canvas();
+            animation(|config| {
+                config.kind = TextAnimationKind::TronLightCycle;
+                config.color = Rgba([0, 255, 255, 255]);
+                config.size = 48.0;
+                config.speed = 1.0;
+                config.strength = 1.0;
+            })
+            .draw(&mut image, time);
+            image
+        };
+        let start = draw(0.0);
+        let quarter = draw(0.25);
+        assert!(painted(&start) > 100);
+        assert_ne!(start, quarter, "the light-cycle trail should move");
+        assert!(
+            start
+                .pixels()
+                .any(|pixel| pixel.0[0] < 120 && pixel.0[1] > 120 && pixel.0[2] > 120),
+            "the trail should use the configured neon colour"
+        );
+        assert!(
+            start
+                .pixels()
+                .any(|pixel| pixel.0[0] > 180 && pixel.0[1] > 220 && pixel.0[2] > 220),
+            "the light-cycle head should have a bright core"
+        );
+
+        let no_trail = {
+            let mut image = canvas();
+            animation(|config| {
+                config.kind = TextAnimationKind::TronLightCycle;
+                config.strength = 0.0;
+            })
+            .draw(&mut image, 0.0);
+            image
+        };
+        assert!(painted(&no_trail) > 0);
+        assert!(
+            painted(&no_trail) < painted(&start),
+            "zero strength should keep only the moving head"
+        );
     }
 
     #[test]

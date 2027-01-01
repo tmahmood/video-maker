@@ -274,7 +274,8 @@ pub struct TextAnimationConfig {
     /// The text to draw.
     pub text: String,
     /// Primary animation applied while the text stays visible: `none`, `pulse`,
-    /// `wave`, `bounce`, `shake`, `glow` or `rainbow`. Defaults to `none`.
+    /// `wave`, `bounce`, `shake`, `glow`, `rainbow` or `tron-light-cycle`.
+    /// Defaults to `none`.
     #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<TextAnimationKind>,
     /// Optional secondary effect applied together with the primary animation:
@@ -340,7 +341,8 @@ pub struct TextAnimationConfig {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct TextAnimationPreset {
     /// Primary animation applied while the text stays visible: `none`, `pulse`,
-    /// `wave`, `bounce`, `shake`, `glow` or `rainbow`. Defaults to `none`.
+    /// `wave`, `bounce`, `shake`, `glow`, `rainbow` or `tron-light-cycle`.
+    /// Defaults to `none`.
     #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<TextAnimationKind>,
     /// Optional secondary effect applied together with the primary animation:
@@ -489,6 +491,9 @@ pub enum TextAnimationKind {
     Glow,
     /// Cycle the text colour smoothly through the rainbow.
     Rainbow,
+    /// Draw the text as a neon outline traced by a glowing light-cycle trail
+    /// that loops around the letter contours.
+    TronLightCycle,
 }
 
 /// Optional secondary text effect combined with the primary animation.
@@ -2282,7 +2287,7 @@ impl UserConfig {
 # Optional animated text drawn above every frame, independent of the images:
 #   [text_animation]
 #   text = \"Animated title\"
-#   type = \"wave\"           # primary: none | pulse | wave | bounce | shake | glow | rainbow
+#   type = \"wave\"           # primary: none | pulse | wave | bounce | shake | glow | rainbow | tron-light-cycle
 #   secondary_effect = \"color-transition\"  # optional secondary: none | color-transition
 #   speed = 0.5              # animation cycles per second
 #   strength = 1.0           # effect strength multiplier
@@ -4895,6 +4900,11 @@ mod tests {
         assert!(resolve("letter_spacing = 2000").is_err());
         std::fs::write(dir.path().join("bad.ttf"), b"not a font").unwrap();
         assert!(resolve("font = \"bad.ttf\"").is_err());
+        let tron = resolve("type = \"tron-light-cycle\"").unwrap();
+        assert_eq!(
+            tron.text_animation.unwrap().kind,
+            TextAnimationKind::TronLightCycle
+        );
 
         let config: UserConfig = parse_toml(
             r#"

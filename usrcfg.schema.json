@@ -2888,7 +2888,7 @@
           "type": "string"
         },
         "type": {
-          "description": "Primary animation applied while the text stays visible: `none`, `pulse`,\n`wave`, `bounce`, `shake`, `glow` or `rainbow`. Defaults to `none`.",
+          "description": "Primary animation applied while the text stays visible: `none`, `pulse`,\n`wave`, `bounce`, `shake`, `glow`, `rainbow` or `tron-light-cycle`.\nDefaults to `none`.",
           "anyOf": [
             {
               "$ref": "#/$defs/TextAnimationKind"
@@ -2956,6 +2956,11 @@
           "description": "Cycle the text colour smoothly through the rainbow.",
           "type": "string",
           "const": "rainbow"
+        },
+        {
+          "description": "Draw the text as a neon outline traced by a glowing light-cycle trail\nthat loops around the letter contours.",
+          "type": "string",
+          "const": "tron-light-cycle"
         }
       ]
     },
