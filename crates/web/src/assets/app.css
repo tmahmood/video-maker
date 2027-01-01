@@ -95,6 +95,12 @@
 .property-group-panel > .node-graph-editor { margin-top: 0; padding-top: 0; border-top: 0; }
 .property-group-panel > .sweep-box > h4 { display: none; }
 
+/* Text animation gallery */
+.text-animation-gallery-grid { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.text-animation-gallery-preview { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; }
+.text-animation-preset-picker { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; }
+.text-animation-preset-picker .field { flex: 1 1 220px; }
+
 /* Animation preview */
 .anim-preview-frame { display: block; max-width: 100%; }
 

@@ -331,6 +331,145 @@ pub struct TextAnimationConfig {
     pub y: Option<f32>,
 }
 
+/// A reusable text animation style that stores how the text is animated and
+/// styled, but not the text itself or a font file.
+///
+/// Gallery presets are resolved with the embedded font and can be applied to
+/// any [`TextAnimationConfig`] while keeping that animation's custom `text` and
+/// `font`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TextAnimationPreset {
+    /// Primary animation applied while the text stays visible: `none`, `pulse`,
+    /// `wave`, `bounce`, `shake`, `glow` or `rainbow`. Defaults to `none`.
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<TextAnimationKind>,
+    /// Optional secondary effect applied together with the primary animation:
+    /// `none` or `color-transition`. Defaults to `none`.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        alias = "secondary",
+        alias = "secondary_animation"
+    )]
+    pub secondary_effect: Option<TextAnimationSecondary>,
+    /// Animation speed in cycles per second (`0.05`–`10.0`). Defaults to `0.5`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed: Option<f64>,
+    /// Overall effect strength multiplier (`0.0`–`3.0`). Defaults to `1.0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strength: Option<f32>,
+    /// Font size in pixels. Defaults to `48`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<f32>,
+    /// Extra space between letters in pixels. Negative values tighten the text.
+    /// Defaults to `0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letter_spacing: Option<f32>,
+    /// Text colour in any CSS colour format. Defaults to `#ffffff`. For
+    /// `color-transition`, this is the starting colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// Second colour for the `color-transition` secondary effect; the text
+    /// fades smoothly from `color` to `color_to` and back. Defaults to
+    /// `#ff0000`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_to: Option<String>,
+    /// Text opacity from `0.0` to `1.0`. Defaults to `1.0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<f32>,
+    /// Where the text sits on the canvas. Defaults to `center`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<WatermarkPosition>,
+    /// Distance from the canvas edges in pixels. Defaults to `24`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub margin: Option<f32>,
+    /// Absolute horizontal position of the text's left edge in pixels from
+    /// the canvas's left edge. Overrides the horizontal anchor and margin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<f32>,
+    /// Absolute vertical position of the text's top edge in pixels from the
+    /// canvas's top edge. Overrides the vertical anchor and margin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<f32>,
+}
+
+impl TextAnimationPreset {
+    /// Capture the animation and style settings of `config`, omitting its
+    /// `text` and `font`.
+    pub fn from_config(config: &TextAnimationConfig) -> Self {
+        Self {
+            kind: config.kind,
+            secondary_effect: config.secondary_effect,
+            speed: config.speed,
+            strength: config.strength,
+            size: config.size,
+            letter_spacing: config.letter_spacing,
+            color: config.color.clone(),
+            color_to: config.color_to.clone(),
+            opacity: config.opacity,
+            position: config.position,
+            margin: config.margin,
+            x: config.x,
+            y: config.y,
+        }
+    }
+
+    /// Apply this preset to `config`, replacing its animation and style
+    /// settings while preserving its custom `text` and `font`.
+    pub fn apply_to(&self, config: &mut TextAnimationConfig) {
+        config.kind = self.kind;
+        config.secondary_effect = self.secondary_effect;
+        config.speed = self.speed;
+        config.strength = self.strength;
+        config.size = self.size;
+        config.letter_spacing = self.letter_spacing;
+        config.color = self.color.clone();
+        config.color_to = self.color_to.clone();
+        config.opacity = self.opacity;
+        config.position = self.position;
+        config.margin = self.margin;
+        config.x = self.x;
+        config.y = self.y;
+    }
+
+    /// Build a full text animation config from this preset and custom `text`.
+    pub fn to_config(&self, text: impl Into<String>) -> TextAnimationConfig {
+        let mut config = TextAnimationConfig {
+            text: text.into(),
+            kind: None,
+            secondary_effect: None,
+            speed: None,
+            strength: None,
+            font: None,
+            size: None,
+            letter_spacing: None,
+            color: None,
+            color_to: None,
+            opacity: None,
+            position: None,
+            margin: None,
+            x: None,
+            y: None,
+        };
+        self.apply_to(&mut config);
+        config
+    }
+
+    /// Validate and resolve this preset with the embedded font and custom
+    /// `text`.
+    pub fn resolve(&self, text: &str) -> Result<ResolvedTextAnimation> {
+        if text.trim().is_empty() {
+            bail!("text animation text must not be empty");
+        }
+        resolve_text_animation_preset(
+            text,
+            self,
+            std::sync::Arc::new(crate::watermark::default_font().to_vec()),
+            "embedded DejaVu Sans".to_owned(),
+        )
+    }
+}
+
 /// Continuous text animation applied while the text remains visible.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
@@ -2721,46 +2860,58 @@ fn resolve_text_animation(
         ),
     };
 
-    let size = config.size.unwrap_or(48.0);
+    let preset = TextAnimationPreset::from_config(config);
+    resolve_text_animation_preset(&config.text, &preset, font, font_name).map(Some)
+}
+
+/// Validate and resolve the shared animation/style fields with explicit text
+/// and font data.
+fn resolve_text_animation_preset(
+    text: &str,
+    preset: &TextAnimationPreset,
+    font: std::sync::Arc<Vec<u8>>,
+    font_name: String,
+) -> Result<ResolvedTextAnimation> {
+    let size = preset.size.unwrap_or(48.0);
     if !size.is_finite() || !(1.0..=1000.0).contains(&size) {
         bail!("text_animation.size must be between 1 and 1000 pixels");
     }
-    let letter_spacing = config.letter_spacing.unwrap_or(0.0);
+    let letter_spacing = preset.letter_spacing.unwrap_or(0.0);
     if !letter_spacing.is_finite() || letter_spacing.abs() > 1000.0 {
         bail!("text_animation.letter_spacing must be between -1000 and 1000 pixels");
     }
-    let color_value = config.color.as_deref().unwrap_or("#ffffff");
+    let color_value = preset.color.as_deref().unwrap_or("#ffffff");
     let color = parse_color(color_value)
         .with_context(|| format!("invalid text_animation colour {color_value:?}"))?;
-    let color_to_value = config.color_to.as_deref().unwrap_or("#ff0000");
+    let color_to_value = preset.color_to.as_deref().unwrap_or("#ff0000");
     let color_to = parse_color(color_to_value)
         .with_context(|| format!("invalid text_animation.color_to colour {color_to_value:?}"))?;
-    let opacity = config.opacity.unwrap_or(1.0);
+    let opacity = preset.opacity.unwrap_or(1.0);
     if !opacity.is_finite() || !(0.0..=1.0).contains(&opacity) {
         bail!("text_animation.opacity must be between 0 and 1");
     }
-    let margin = config.margin.unwrap_or(24.0);
+    let margin = preset.margin.unwrap_or(24.0);
     if !margin.is_finite() || !(0.0..=10000.0).contains(&margin) {
         bail!("text_animation.margin must be between 0 and 10000 pixels");
     }
-    for (name, value) in [("x", config.x), ("y", config.y)] {
+    for (name, value) in [("x", preset.x), ("y", preset.y)] {
         if let Some(value) = value {
             if !value.is_finite() || !(0.0..=10000.0).contains(&value) {
                 bail!("text_animation.{name} must be between 0 and 10000 pixels");
             }
         }
     }
-    let speed = config.speed.unwrap_or(0.5);
+    let speed = preset.speed.unwrap_or(0.5);
     if !speed.is_finite() || !(0.05..=10.0).contains(&speed) {
         bail!("text_animation.speed must be between 0.05 and 10 cycles per second");
     }
-    let strength = config.strength.unwrap_or(1.0);
+    let strength = preset.strength.unwrap_or(1.0);
     if !strength.is_finite() || !(0.0..=3.0).contains(&strength) {
         bail!("text_animation.strength must be between 0 and 3");
     }
 
-    Ok(Some(ResolvedTextAnimation {
-        text: config.text.clone(),
+    Ok(ResolvedTextAnimation {
+        text: text.to_owned(),
         font,
         font_name,
         size,
@@ -2768,15 +2919,15 @@ fn resolve_text_animation(
         color,
         color_to,
         opacity,
-        position: config.position.unwrap_or(WatermarkPosition::Center),
+        position: preset.position.unwrap_or(WatermarkPosition::Center),
         margin,
-        x: config.x,
-        y: config.y,
-        kind: config.kind.unwrap_or_default(),
-        secondary_effect: config.secondary_effect.unwrap_or_default(),
+        x: preset.x,
+        y: preset.y,
+        kind: preset.kind.unwrap_or_default(),
+        secondary_effect: preset.secondary_effect.unwrap_or_default(),
         speed,
         strength,
-    }))
+    })
 }
 
 /// Resolve a continuous motion section. Unspecified parameters take
@@ -4760,6 +4911,110 @@ mod tests {
             .unwrap()
             .text_animation
             .is_none());
+    }
+
+    #[test]
+    fn text_animation_presets_omit_text_and_font_and_keep_custom_text_when_applied() {
+        let source = parse_toml::<UserConfig>(
+            r##"
+                [[images]]
+                path = "a.png"
+
+                [text_animation]
+                text = "Secret title"
+                font = "fonts/custom.ttf"
+                type = "wave"
+                secondary_effect = "color-transition"
+                speed = 1.5
+                strength = 2.0
+                size = 64
+                letter_spacing = 2.0
+                color = "#00ff00"
+                color_to = "#0000ff"
+                opacity = 0.75
+                position = "top-left"
+                margin = 12
+                x = 30
+                y = 40
+            "##,
+        )
+        .unwrap()
+        .text_animation
+        .unwrap();
+        let preset = TextAnimationPreset::from_config(&source);
+        let serialized = serde_json::to_value(&preset).unwrap();
+        assert!(serialized.get("text").is_none());
+        assert!(serialized.get("font").is_none());
+        assert_eq!(serialized["type"], "wave");
+        assert_eq!(serialized["color_to"], "#0000ff");
+
+        let mut target = TextAnimationConfig {
+            text: "Custom caption".to_owned(),
+            kind: Some(TextAnimationKind::Glow),
+            secondary_effect: Some(TextAnimationSecondary::None),
+            speed: Some(0.25),
+            strength: Some(1.0),
+            font: Some(PathBuf::from("fonts/other.ttf")),
+            size: Some(24.0),
+            letter_spacing: Some(0.0),
+            color: Some("#ffffff".to_owned()),
+            color_to: Some("#ff0000".to_owned()),
+            opacity: Some(1.0),
+            position: Some(WatermarkPosition::Center),
+            margin: Some(24.0),
+            x: None,
+            y: None,
+        };
+        preset.apply_to(&mut target);
+        assert_eq!(target.text, "Custom caption");
+        assert_eq!(target.font, Some(PathBuf::from("fonts/other.ttf")));
+        assert_eq!(target.kind, Some(TextAnimationKind::Wave));
+        assert_eq!(
+            target.secondary_effect,
+            Some(TextAnimationSecondary::ColorTransition)
+        );
+        assert_eq!(target.speed, Some(1.5));
+        assert_eq!(target.strength, Some(2.0));
+        assert_eq!(target.size, Some(64.0));
+        assert_eq!(target.letter_spacing, Some(2.0));
+        assert_eq!(target.color.as_deref(), Some("#00ff00"));
+        assert_eq!(target.color_to.as_deref(), Some("#0000ff"));
+        assert_eq!(target.opacity, Some(0.75));
+        assert_eq!(target.position, Some(WatermarkPosition::TopLeft));
+        assert_eq!(target.margin, Some(12.0));
+        assert_eq!(target.x, Some(30.0));
+        assert_eq!(target.y, Some(40.0));
+
+        let resolved = preset.resolve("Any video text").unwrap();
+        assert_eq!(resolved.text, "Any video text");
+        assert_eq!(resolved.kind, TextAnimationKind::Wave);
+        assert_eq!(resolved.font_name, "embedded DejaVu Sans");
+        assert_eq!(resolved.color, Rgba([0, 255, 0, 255]));
+        assert!(preset.resolve("   ").is_err());
+
+        let built = preset.to_config("Built custom text");
+        assert_eq!(built.text, "Built custom text");
+        assert_eq!(built.font, None);
+        assert_eq!(built.kind, Some(TextAnimationKind::Wave));
+        assert_eq!(built.speed, Some(1.5));
+
+        let invalid = TextAnimationPreset {
+            speed: Some(0.0),
+            ..TextAnimationPreset::default()
+        };
+        assert!(invalid.resolve("Preview").is_err());
+
+        let cleared = TextAnimationPreset {
+            kind: Some(TextAnimationKind::Pulse),
+            ..TextAnimationPreset::default()
+        };
+        cleared.apply_to(&mut target);
+        assert_eq!(target.text, "Custom caption");
+        assert_eq!(target.font, Some(PathBuf::from("fonts/other.ttf")));
+        assert_eq!(target.kind, Some(TextAnimationKind::Pulse));
+        assert_eq!(target.speed, None);
+        assert_eq!(target.size, None);
+        assert_eq!(target.color, None);
     }
 
     #[test]

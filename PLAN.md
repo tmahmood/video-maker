@@ -2518,6 +2518,40 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
 - **Verification:** workspace tests, fmt, Clippy (`-D warnings`), rustdoc
   (`-D warnings`), JavaScript syntax and `git diff --check` pass.
 
+### CR-095 — Text animation gallery
+
+- **Status:** done (`feature/text-animation-gallery`)
+- **Request:** add a text animation gallery where users can create different
+  text animations. The program stores only how the animation happens, not the
+  text, and the animations can be used on any image-based video with custom
+  texts.
+- **Design:**
+  - Add a reusable `TextAnimationPreset` in core containing only animation and
+    styling fields (primary/secondary effects, speed, strength, size, letter
+    spacing, colours, opacity, position, margin, X/Y); it has no `text` or
+    `font` fields. `from_config` captures a session's style, `apply_to` updates
+    a `TextAnimationConfig` while preserving its custom text and font, and
+    `resolve` renders with the embedded font for gallery previews.
+  - Store gallery entries by name in a `text_animations` SQLite table with
+    `/api/text-animations` CRUD endpoints and a preview endpoint. Requests that
+    include extra text/font fields are validated only for the stored style and
+    never persist those fields.
+  - Add a home-page gallery with live previews, create/edit/delete controls,
+    and a non-saved preview-text input. Add a saved-animation picker in the
+    session/template Text animation card that applies a preset while keeping
+    custom text and font.
+- **Tasks:**
+  - [x] Core preset type, conversion helpers, resolution and unit tests.
+  - [x] SQLite table, CRUD/preview API handlers and web API tests.
+  - [x] Gallery and saved-animation picker UI with live preview.
+  - [x] README and PLAN updates.
+  - [x] Run workspace fmt, Clippy, tests, rustdoc, JS syntax and diff checks.
+- **Verification:** 175 unit tests (111 core + 30 render + 34 web), 49
+  integration tests (3 disable-crossfade + 1 node-graph + 41 render-pipeline +
+  4 schema), 1 doctest; workspace fmt, Clippy (`-D warnings`), rustdoc
+  (`-D warnings`), JavaScript syntax, `git diff --check`, and live server checks
+  of gallery CRUD/preview endpoints pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

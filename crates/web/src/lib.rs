@@ -29,9 +29,11 @@ use tokio_util::io::ReaderStream;
 
 use animation_builder_core::app_config::AppConfig;
 use animation_builder_core::config::{
-    AnimationConfig, AnimationKind, ImageConfig, OutputConfig, TransitionConfig, UserConfig,
+    AnimationConfig, AnimationKind, ImageConfig, OutputConfig, TextAnimationKind,
+    TextAnimationPreset, TextAnimationSecondary, TransitionConfig, UserConfig,
     SUPPORTED_IMAGE_EXTENSIONS, SUPPORTED_OUTPUT_EXTENSIONS,
 };
+use animation_builder_core::text_animation::TextAnimation;
 use animation_builder_render::Engine;
 
 const INDEX_HTML: &str = include_str!("index.html");
@@ -108,7 +110,16 @@ impl AppState {
                     updated_at INTEGER NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS templates_updated_at
-                    ON templates(updated_at DESC);",
+                    ON templates(updated_at DESC);
+                CREATE TABLE IF NOT EXISTS text_animations (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    config_json TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS text_animations_updated_at
+                    ON text_animations(updated_at DESC);",
             )
             .context("failed to create web session tables")?;
         // Older databases predate session templates.
@@ -244,6 +255,24 @@ fn router(state: AppState) -> Router {
         .route(
             "/api/templates/{id}/text-animation-preview",
             post(preview_text_animation_template),
+        )
+        .route(
+            "/api/text-animations",
+            get(list_text_animations).post(create_text_animation),
+        )
+        .route(
+            "/api/text-animations/preview",
+            post(preview_text_animation_preset),
+        )
+        .route(
+            "/api/text-animations/{id}",
+            get(get_text_animation)
+                .put(update_text_animation)
+                .delete(delete_text_animation),
+        )
+        .route(
+            "/api/text-animations/{id}/preview",
+            get(preview_saved_text_animation),
         )
         .layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES))
         .with_state(state)
@@ -530,6 +559,71 @@ impl Template {
             fonts: session_fonts(&directory),
         }
     }
+}
+
+/// A saved text animation style. It deliberately stores no text or font; the
+/// style is applied to custom text when used in a session or template.
+#[derive(Debug, Clone)]
+struct StoredTextAnimation {
+    id: String,
+    name: String,
+    config: TextAnimationPreset,
+    created_at: i64,
+    updated_at: i64,
+}
+
+#[derive(Serialize)]
+struct TextAnimationDetail {
+    id: String,
+    name: String,
+    config: TextAnimationPreset,
+    preview_url: String,
+    created_at: i64,
+    updated_at: i64,
+}
+
+impl StoredTextAnimation {
+    fn detail(&self) -> TextAnimationDetail {
+        TextAnimationDetail {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            config: self.config.clone(),
+            preview_url: format!(
+                "/api/text-animations/{}/preview?v={}",
+                self.id, self.updated_at
+            ),
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct CreateTextAnimation {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    config: TextAnimationPreset,
+}
+
+#[derive(Deserialize)]
+struct UpdateTextAnimation {
+    #[serde(default)]
+    name: Option<String>,
+    config: TextAnimationPreset,
+}
+
+#[derive(Deserialize)]
+struct TextAnimationPreviewRequest {
+    config: TextAnimationPreset,
+    #[serde(default)]
+    text: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct TextAnimationPreviewQuery {
+    #[serde(default)]
+    text: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1027,6 +1121,211 @@ async fn delete_template(
     }
     let _ = std::fs::remove_dir_all(directory);
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn list_text_animations(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<TextAnimationDetail>>, ApiError> {
+    let connection = state.db()?;
+    let mut statement = connection.prepare(
+        "SELECT id, name, config_json, created_at, updated_at
+         FROM text_animations ORDER BY updated_at DESC LIMIT 200",
+    )?;
+    let rows = statement.query_map([], row_to_text_animation)?;
+    let mut animations = Vec::new();
+    for row in rows {
+        animations.push(row?.detail());
+    }
+    Ok(Json(animations))
+}
+
+async fn create_text_animation(
+    State(state): State<AppState>,
+    Json(payload): Json<CreateTextAnimation>,
+) -> Result<Json<TextAnimationDetail>, ApiError> {
+    validate_text_animation_preset(&payload.config).map_err(bad_config)?;
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let name = payload
+        .name
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "Untitled text animation".to_owned());
+    let now = unix_timestamp();
+    let config_json = serde_json::to_string(&payload.config)?;
+    {
+        let connection = state.db()?;
+        connection.execute(
+            "INSERT INTO text_animations
+                (id, name, config_json, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![id, name, config_json, now, now],
+        )?;
+    }
+    let animation = StoredTextAnimation {
+        id,
+        name,
+        config: payload.config,
+        created_at: now,
+        updated_at: now,
+    };
+    Ok(Json(animation.detail()))
+}
+
+async fn get_text_animation(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Result<Json<TextAnimationDetail>, ApiError> {
+    let animation = load_text_animation(&state, &id)?;
+    Ok(Json(animation.detail()))
+}
+
+async fn update_text_animation(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Json(payload): Json<UpdateTextAnimation>,
+) -> Result<Json<TextAnimationDetail>, ApiError> {
+    validate_text_animation_preset(&payload.config).map_err(bad_config)?;
+    let mut animation = load_text_animation(&state, &id)?;
+    if let Some(name) = payload.name {
+        let name = name.trim();
+        if !name.is_empty() {
+            animation.name = name.to_owned();
+        }
+    }
+    animation.config = payload.config;
+    animation.updated_at = unix_timestamp();
+    let config_json = serde_json::to_string(&animation.config)?;
+    {
+        let connection = state.db()?;
+        connection.execute(
+            "UPDATE text_animations
+             SET name = ?1, config_json = ?2, updated_at = ?3
+             WHERE id = ?4",
+            params![
+                animation.name,
+                config_json,
+                animation.updated_at,
+                animation.id
+            ],
+        )?;
+    }
+    Ok(Json(animation.detail()))
+}
+
+async fn delete_text_animation(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Result<StatusCode, ApiError> {
+    let connection = state.db()?;
+    let removed = connection.execute("DELETE FROM text_animations WHERE id = ?1", params![id])?;
+    if removed == 0 {
+        return Err(ApiError::not_found("text animation not found"));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn preview_text_animation_preset(
+    Json(payload): Json<TextAnimationPreviewRequest>,
+) -> Result<Response, ApiError> {
+    let bytes = tokio::task::spawn_blocking(move || {
+        render_text_animation_gallery_preview_gif(&payload.config, payload.text.as_deref())
+    })
+    .await
+    .map_err(|error| ApiError::internal(format!("text animation preview task failed: {error}")))?
+    .map_err(bad_config)?;
+    gif_response(bytes)
+}
+
+async fn preview_saved_text_animation(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Query(query): Query<TextAnimationPreviewQuery>,
+) -> Result<Response, ApiError> {
+    let animation = load_text_animation(&state, &id)?;
+    let bytes = tokio::task::spawn_blocking(move || {
+        render_text_animation_gallery_preview_gif(&animation.config, query.text.as_deref())
+    })
+    .await
+    .map_err(|error| ApiError::internal(format!("text animation preview task failed: {error}")))?
+    .map_err(bad_config)?;
+    gif_response(bytes)
+}
+
+fn load_text_animation(state: &AppState, id: &str) -> Result<StoredTextAnimation, ApiError> {
+    let connection = state.db()?;
+    connection
+        .query_row(
+            "SELECT id, name, config_json, created_at, updated_at
+             FROM text_animations WHERE id = ?1",
+            params![id],
+            row_to_text_animation,
+        )
+        .optional()?
+        .ok_or_else(|| ApiError::not_found("text animation not found"))
+}
+
+fn row_to_text_animation(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredTextAnimation> {
+    let config_json: String = row.get(2)?;
+    let config = serde_json::from_str(&config_json).map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(2, Type::Text, Box::new(error))
+    })?;
+    Ok(StoredTextAnimation {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        config,
+        created_at: row.get(3)?,
+        updated_at: row.get(4)?,
+    })
+}
+
+fn validate_text_animation_preset(config: &TextAnimationPreset) -> Result<()> {
+    config.resolve("Sample text").map(|_| ())
+}
+
+fn render_text_animation_gallery_preview_gif(
+    config: &TextAnimationPreset,
+    text: Option<&str>,
+) -> Result<Vec<u8>> {
+    let text = text
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or("Sample text");
+    let resolved = config.resolve(text)?;
+    let animation = TextAnimation::load(&resolved)?;
+    let background = text_animation_preview_background(320, 180);
+    let animated = resolved.kind != TextAnimationKind::None
+        || resolved.secondary_effect == TextAnimationSecondary::ColorTransition;
+    if animated {
+        let (times, delays) = text_animation_preview_timing(resolved.speed);
+        let frames: Vec<RgbaImage> = times
+            .iter()
+            .map(|&time| {
+                let mut frame = background.clone();
+                animation.draw(&mut frame, time);
+                frame
+            })
+            .collect();
+        encode_preview_gif_with_delays(&frames, &delays)
+    } else {
+        let mut frame = background;
+        animation.draw(&mut frame, 0.0);
+        encode_preview_gif_with_delays(&[frame], &[1000])
+    }
+}
+
+fn text_animation_preview_background(width: u32, height: u32) -> RgbaImage {
+    RgbaImage::from_fn(width, height, |x, y| {
+        let tx = x as f32 / width.max(1) as f32;
+        let ty = y as f32 / height.max(1) as f32;
+        let stripe = if ((x / 24) + (y / 24)) % 2 == 0 {
+            1.0
+        } else {
+            0.94
+        };
+        let red = ((22.0 + 28.0 * tx + 12.0 * (1.0 - ty)) * stripe) as u8;
+        let green = ((34.0 + 26.0 * ty + 14.0 * tx) * stripe) as u8;
+        let blue = ((56.0 + 48.0 * (1.0 - tx) + 22.0 * ty) * stripe) as u8;
+        image::Rgba([red, green, blue, 255])
+    })
 }
 
 async fn upload_template_image(
@@ -2674,6 +2973,126 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn text_animation_gallery_stores_only_animation_fields_and_previews_custom_text() {
+        let (_directory, state) = test_state();
+        let payload: CreateTextAnimation = serde_json::from_value(serde_json::json!({
+            "name": "Bouncing title",
+            "config": {
+                "type": "bounce",
+                "secondary_effect": "color-transition",
+                "speed": 1.25,
+                "strength": 1.5,
+                "size": 64,
+                "letter_spacing": 2.0,
+                "color": "#00ff00",
+                "color_to": "#0000ff",
+                "opacity": 0.8,
+                "position": "top-center",
+                "margin": 12,
+                "x": 30,
+                "y": 40,
+                "text": "MUST NOT BE STORED",
+                "font": "fonts/custom.ttf"
+            }
+        }))
+        .unwrap();
+        let Json(created) = create_text_animation(State(state.clone()), Json(payload))
+            .await
+            .unwrap();
+        assert_eq!(created.name, "Bouncing title");
+        let serialized = serde_json::to_value(&created).unwrap();
+        assert!(serialized["config"].get("text").is_none());
+        assert!(serialized["config"].get("font").is_none());
+        assert_eq!(serialized["config"]["type"], "bounce");
+        assert_eq!(serialized["config"]["secondary_effect"], "color-transition");
+        assert_eq!(serialized["config"]["color_to"], "#0000ff");
+        assert!(serialized["preview_url"]
+            .as_str()
+            .unwrap()
+            .starts_with("/api/text-animations/"));
+
+        let Json(list) = list_text_animations(State(state.clone())).await.unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, created.id);
+        let Json(fetched) = get_text_animation(State(state.clone()), AxumPath(created.id.clone()))
+            .await
+            .unwrap();
+        assert_eq!(fetched.name, "Bouncing title");
+        assert_eq!(fetched.config.kind, Some(TextAnimationKind::Bounce));
+
+        let preview = preview_text_animation_preset(Json(TextAnimationPreviewRequest {
+            config: created.config.clone(),
+            text: Some("Any custom caption".to_owned()),
+        }))
+        .await
+        .unwrap();
+        assert_eq!(preview.headers()[header::CONTENT_TYPE], "image/gif");
+        assert_eq!(preview.headers()[header::CACHE_CONTROL], "no-store");
+        let preview_body = axum::body::to_bytes(preview.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert!(preview_body.starts_with(b"GIF"));
+
+        let saved_preview = preview_saved_text_animation(
+            State(state.clone()),
+            AxumPath(created.id.clone()),
+            Query(TextAnimationPreviewQuery {
+                text: Some("Another custom caption".to_owned()),
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(saved_preview.headers()[header::CONTENT_TYPE], "image/gif");
+
+        let Json(updated) = update_text_animation(
+            State(state.clone()),
+            AxumPath(created.id.clone()),
+            Json(UpdateTextAnimation {
+                name: Some("Renamed animation".to_owned()),
+                config: TextAnimationPreset {
+                    kind: Some(TextAnimationKind::Pulse),
+                    speed: Some(2.0),
+                    ..TextAnimationPreset::default()
+                },
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(updated.name, "Renamed animation");
+        assert_eq!(updated.config.kind, Some(TextAnimationKind::Pulse));
+        assert_eq!(updated.config.speed, Some(2.0));
+        assert_eq!(updated.config.color, None);
+        let updated_json = serde_json::to_value(&updated).unwrap();
+        assert!(updated_json["config"].get("text").is_none());
+        assert!(updated_json["config"].get("font").is_none());
+
+        let invalid = CreateTextAnimation {
+            name: None,
+            config: TextAnimationPreset {
+                speed: Some(0.0),
+                ..TextAnimationPreset::default()
+            },
+        };
+        let error = create_text_animation(State(state.clone()), Json(invalid))
+            .await
+            .err()
+            .expect("invalid preset should be rejected");
+        assert_eq!(error.status, StatusCode::BAD_REQUEST);
+
+        let status = delete_text_animation(State(state.clone()), AxumPath(created.id.clone()))
+            .await
+            .unwrap();
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let missing = get_text_animation(State(state.clone()), AxumPath(created.id))
+            .await
+            .err()
+            .expect("deleted animation should not be found");
+        assert_eq!(missing.status, StatusCode::NOT_FOUND);
+        let Json(empty) = list_text_animations(State(state)).await.unwrap();
+        assert!(empty.is_empty());
+    }
+
+    #[tokio::test]
     async fn text_animation_preview_endpoints_render_gifs_for_sessions_and_templates() {
         let (_directory, state) = test_state();
         let Json(session) = create_session(
@@ -3420,6 +3839,29 @@ mod tests {
         assert!(INDEX_HTML.contains("TEXT_ANIMATION_SECONDARY_EFFECTS"));
         assert!(INDEX_HTML.contains("Primary effect"));
         assert!(INDEX_HTML.contains("Secondary effect"));
+    }
+
+    #[test]
+    fn web_ui_has_text_animation_gallery_that_stores_styles_not_text() {
+        assert!(INDEX_HTML.contains("id=\"text-animation-gallery-card\""));
+        assert!(INDEX_HTML.contains("id=\"new-text-animation\""));
+        assert!(INDEX_HTML.contains("id=\"text-animations\""));
+        assert!(INDEX_HTML.contains("id=\"gallery-editor\""));
+        assert!(INDEX_HTML.contains("id=\"gallery-preview-text\""));
+        assert!(INDEX_HTML.contains("Preview text (not saved)"));
+        assert!(INDEX_HTML.contains("Only the animation and styling are stored — never the text"));
+        assert!(INDEX_HTML.contains("id=\"text-animation-preset\""));
+        assert!(INDEX_HTML.contains("id=\"apply-text-animation-preset\""));
+        assert!(INDEX_HTML.contains("/api/text-animations"));
+        assert!(INDEX_HTML.contains("function loadTextAnimations"));
+        assert!(INDEX_HTML.contains("function saveTextAnimationGalleryEntry"));
+        assert!(INDEX_HTML.contains("function refreshTextAnimationGalleryPreview"));
+        assert!(INDEX_HTML.contains("function applySelectedTextAnimationPreset"));
+        assert!(INDEX_HTML.contains("TEXT_ANIMATION_PRESET_FIELDS"));
+        assert!(INDEX_HTML.contains("for (const key of TEXT_ANIMATION_PRESET_FIELDS)"));
+        assert!(INDEX_HTML.contains("animation.text = text;"));
+        assert!(INDEX_HTML.contains("bindNullable(animation, 'font', font);"));
+        assert!(APP_CSS.contains(".text-animation-gallery-grid"));
     }
 
     #[test]

@@ -37,6 +37,79 @@
       <button id="new-session" class="btn btn-primary btn-sm">+ New session</button>
       <button id="new-template" class="btn btn-outline btn-sm">+ New template</button>
     </div>
+    <div class="card card-border mb-3 border-base-300 bg-base-200" id="text-animation-gallery-card">
+      <div class="card-body p-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="min-w-0">
+            <h2 class="card-title text-base">Text animation gallery</h2>
+            <p class="muted m-0 text-xs text-base-content/60">Reusable text animation styles. Only the animation and styling are stored — never the text — so each animation can be applied to any video with custom text.</p>
+          </div>
+          <button type="button" id="new-text-animation" class="btn btn-outline btn-sm">+ New text animation</button>
+        </div>
+        <div id="gallery-editor" class="card card-border mt-3 border-base-300 bg-base-100" hidden>
+          <div class="card-body p-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 id="gallery-editor-title" class="card-title m-0 text-sm">New text animation</h3>
+              <button type="button" id="close-gallery-editor" class="btn btn-ghost btn-xs">Close</button>
+            </div>
+            <p class="muted m-0 text-xs text-base-content/60">The preview text below is only used to preview this animation and is not saved.</p>
+            <div class="watermark-panel grid grid-cols-2 items-start gap-3 max-[1100px]:grid-cols-1">
+              <div id="gallery-preview" class="watermark-preview m-0">
+                <div id="gallery-preview-stage" class="watermark-preview-stage relative overflow-hidden rounded-box border border-base-300 bg-neutral leading-none" hidden>
+                  <img id="gallery-preview-image" class="block h-auto w-full select-none" alt="Saved text animation preview." draggable="false">
+                </div>
+                <p id="gallery-preview-empty" class="muted watermark-preview-empty m-0 text-sm text-base-content/60">Rendering preview…</p>
+                <span id="gallery-preview-status" class="status watermark-preview-status block min-h-0 text-xs text-base-content/60"></span>
+              </div>
+              <div class="grid grid-cols-2 gap-2 max-[560px]:grid-cols-1">
+                <label class="field flex min-w-0 flex-col gap-1">
+                  <span class="text-xs text-base-content/60">Name</span>
+                  <input id="gallery-name" class="input input-sm w-full" type="text" maxlength="120" placeholder="Untitled text animation" autocomplete="off">
+                </label>
+                <label class="field flex min-w-0 flex-col gap-1">
+                  <span class="text-xs text-base-content/60">Preview text (not saved)</span>
+                  <input id="gallery-preview-text" class="input input-sm w-full" type="text" value="Sample text" autocomplete="off">
+                </label>
+                <label class="field flex min-w-0 flex-col gap-1">
+                  <span class="text-xs text-base-content/60">Primary effect</span>
+                  <select id="gallery-type" class="select select-sm w-full"></select>
+                </label>
+                <label class="field flex min-w-0 flex-col gap-1">
+                  <span class="text-xs text-base-content/60">Secondary effect</span>
+                  <select id="gallery-secondary" class="select select-sm w-full"></select>
+                </label>
+                <div id="gallery-speed-field"></div>
+                <div id="gallery-strength-field"></div>
+                <div id="gallery-size-field"></div>
+                <div id="gallery-letter-spacing-field"></div>
+                <label class="field flex min-w-0 flex-col gap-1">
+                  <span class="text-xs text-base-content/60">Colour</span>
+                  <input id="gallery-color" class="input input-sm w-full" type="text" placeholder="#ffffff">
+                </label>
+                <label class="field flex min-w-0 flex-col gap-1">
+                  <span class="text-xs text-base-content/60">Second colour</span>
+                  <input id="gallery-color-to" class="input input-sm w-full" type="text" placeholder="#ff0000">
+                </label>
+                <div id="gallery-opacity-field"></div>
+                <label class="field flex min-w-0 flex-col gap-1">
+                  <span class="text-xs text-base-content/60">Position</span>
+                  <select id="gallery-position" class="select select-sm w-full"></select>
+                </label>
+                <div id="gallery-margin-field"></div>
+                <div id="gallery-x-field"></div>
+                <div id="gallery-y-field"></div>
+              </div>
+            </div>
+            <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
+              <button type="button" id="save-text-animation" class="btn btn-primary btn-sm">Save animation</button>
+              <button type="button" id="cancel-text-animation" class="btn btn-ghost btn-sm">Cancel</button>
+              <span id="gallery-editor-status" class="status min-h-6 text-sm text-base-content/60"></span>
+            </div>
+          </div>
+        </div>
+        <div id="text-animations" class="text-animation-gallery-grid mt-2.5"></div>
+      </div>
+    </div>
     <div class="card card-border mb-3 border-base-300 bg-base-200">
       <div class="card-body p-3">
         <h2 class="card-title text-base">Templates</h2>
@@ -225,6 +298,13 @@
                         <span id="text-animation-preview-status" class="status watermark-preview-status block min-h-0 text-xs text-base-content/60"></span>
                       </div>
                       <div class="grid grid-cols-2 gap-2 max-[560px]:grid-cols-1">
+                        <div class="text-animation-preset-picker">
+                          <label class="field flex min-w-0 flex-1 flex-col gap-1">
+                            <span class="text-xs text-base-content/60">Saved animation</span>
+                            <select id="text-animation-preset" class="select select-sm w-full"></select>
+                          </label>
+                          <button type="button" id="apply-text-animation-preset" class="btn btn-ghost btn-sm">Apply animation</button>
+                        </div>
                         <label class="field flex min-w-0 flex-col gap-1">
                           <span class="text-xs text-base-content/60">Text</span>
                           <input id="text-animation-text" class="input input-sm w-full" type="text" placeholder="No animated text" autocomplete="off">
@@ -349,6 +429,10 @@ const MOTION_KINDS = ['ken-burns', 'float', 'wave', 'ripple', 'lens', 'shimmer']
 const MODES = ['pulse', 'in', 'out'];
 const TEXT_ANIMATION_KINDS = ['none', 'pulse', 'wave', 'bounce', 'shake', 'glow', 'rainbow'];
 const TEXT_ANIMATION_SECONDARY_EFFECTS = ['none', 'color-transition'];
+const TEXT_ANIMATION_PRESET_FIELDS = [
+  'type', 'secondary_effect', 'speed', 'strength', 'size', 'letter_spacing',
+  'color', 'color_to', 'opacity', 'position', 'margin', 'x', 'y'
+];
 const WATERMARK_POSITIONS = [
   'top-left', 'top-center', 'top-right',
   'center-left', 'center', 'center-right',
@@ -360,6 +444,16 @@ let template = null;
 let editorMode = 'session';
 let config = null;
 let busy = false;
+let textAnimations = [];
+let galleryEditor = null;
+let galleryPreviewText = 'Sample text';
+let galleryPreviewTimer = null;
+const galleryPreviewState = {
+  objectUrl: null,
+  renderedKey: null,
+  pendingKey: null,
+  requestId: 0
+};
 const animationPreviews = new Set();
 const animationPreviewVisibility = new Map();
 let animationPreviewRefreshTimer = null;
@@ -1853,13 +1947,16 @@ function showHome() {
   editorMode = 'session';
   config = null;
   timelineView.selection = null;
+  closeTextAnimationGalleryEditor();
   resetWatermarkPreview();
+  resetTextAnimationPreview();
   $('#editor').hidden = true;
   $('#home').hidden = false;
   $('#header-note').textContent = '';
   $('#back').hidden = true;
   $('#editor-actions').hidden = true;
   setRenderProgress(false);
+  loadTextAnimations();
   loadTemplates();
   loadSessions();
 }
@@ -1869,6 +1966,367 @@ function showEditor() {
   $('#editor').hidden = false;
   $('#back').hidden = false;
   $('#editor-actions').hidden = false;
+}
+
+function renderTextAnimationPresetSelect() {
+  const select = $('#text-animation-preset');
+  if (!select) return;
+  const current = select.value;
+  select.replaceChildren();
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = textAnimations.length ? 'Select saved animation…' : 'No saved animations yet';
+  select.append(placeholder);
+  for (const item of textAnimations) {
+    const option = document.createElement('option');
+    option.value = item.id;
+    option.textContent = item.name;
+    select.append(option);
+  }
+  if (current && textAnimations.some((item) => item.id === current)) select.value = current;
+  const apply = $('#apply-text-animation-preset');
+  if (apply) apply.disabled = !textAnimations.length;
+}
+
+function renderTextAnimationGalleryList() {
+  const target = $('#text-animations');
+  if (!target) return;
+  if (!textAnimations.length) {
+    target.replaceChildren(h('div', {
+      class: 'empty p-6 text-center text-sm text-base-content/60',
+      text: 'No text animations yet. Create one to reuse its animation with custom text.'
+    }));
+    return;
+  }
+  const cards = textAnimations.map((item) => {
+    const preset = item.config || {};
+    const type = preset.type && preset.type !== 'none' ? pretty(preset.type) : 'Static';
+    const secondary = preset.secondary_effect && preset.secondary_effect !== 'none'
+      ? ` + ${pretty(preset.secondary_effect)}`
+      : '';
+    const speed = Number.isFinite(Number(preset.speed)) ? ` · ${Number(preset.speed)} cycles/s` : '';
+    const meta = `${type}${secondary}${speed} · ${formatTime(item.updated_at)}`;
+    return h('div', { class: 'session card card-border border-base-300 bg-base-200 overflow-hidden' },
+      h('img', {
+        class: 'text-animation-gallery-preview',
+        src: item.preview_url,
+        alt: `${item.name} preview`,
+        loading: 'lazy'
+      }),
+      h('div', { class: 'card-body gap-2 p-2.5' },
+        h('div', { class: 'min-w-0' },
+          h('div', { class: 'name font-semibold', text: item.name }),
+          h('div', { class: 'muted text-xs text-base-content/60', text: meta })
+        ),
+        h('div', { class: 'icon-actions flex flex-none flex-wrap gap-1' },
+          h('button', {
+            type: 'button',
+            class: 'btn btn-ghost btn-xs',
+            text: 'Edit',
+            onclick: () => openTextAnimationGalleryEditor(item.id)
+          }),
+          h('button', {
+            type: 'button',
+            class: 'btn btn-ghost btn-error btn-xs',
+            text: '✕',
+            title: 'Delete text animation',
+            onclick: () => deleteTextAnimationEntry(item.id)
+          })
+        )
+      )
+    );
+  });
+  target.replaceChildren(...cards);
+}
+
+async function loadTextAnimations() {
+  const target = $('#text-animations');
+  if (target) {
+    target.replaceChildren(h('div', {
+      class: 'empty p-6 text-center text-sm text-base-content/60',
+      text: 'Loading text animations…'
+    }));
+  }
+  try {
+    textAnimations = await api('/api/text-animations');
+    renderTextAnimationPresetSelect();
+    renderTextAnimationGalleryList();
+  } catch (error) {
+    textAnimations = [];
+    renderTextAnimationPresetSelect();
+    if (target) {
+      target.replaceChildren(h('div', {
+        class: 'empty p-6 text-center text-sm text-base-content/60',
+        text: error.message
+      }));
+    }
+  }
+}
+
+function resetGalleryPreview() {
+  const state = galleryPreviewState;
+  state.requestId++;
+  state.pendingKey = null;
+  state.renderedKey = null;
+  if (state.objectUrl) {
+    URL.revokeObjectURL(state.objectUrl);
+    state.objectUrl = null;
+  }
+  const image = $('#gallery-preview-image');
+  if (image) image.removeAttribute('src');
+  const stage = $('#gallery-preview-stage');
+  if (stage) stage.hidden = true;
+  const empty = $('#gallery-preview-empty');
+  if (empty) {
+    empty.textContent = 'Rendering preview…';
+    empty.hidden = false;
+  }
+  const status = $('#gallery-preview-status');
+  if (status) setStatus(status, '');
+}
+
+function scheduleTextAnimationGalleryPreviewRefresh(delay = 200) {
+  clearTimeout(galleryPreviewTimer);
+  galleryPreviewTimer = setTimeout(() => {
+    galleryPreviewTimer = null;
+    refreshTextAnimationGalleryPreview();
+  }, delay);
+}
+
+async function refreshTextAnimationGalleryPreview() {
+  if (!galleryEditor) return;
+  const stage = $('#gallery-preview-stage');
+  const image = $('#gallery-preview-image');
+  const empty = $('#gallery-preview-empty');
+  const status = $('#gallery-preview-status');
+  if (!stage || !image || !empty || !status) return;
+  const payload = {
+    config: structuredClone(galleryEditor.config),
+    text: galleryPreviewText
+  };
+  const state = galleryPreviewState;
+  const key = JSON.stringify(payload);
+  if (state.objectUrl && key === state.renderedKey) {
+    stage.hidden = false;
+    empty.hidden = true;
+    setStatus(status, '');
+    return;
+  }
+  if (state.pendingKey === key) return;
+
+  const request = ++state.requestId;
+  state.pendingKey = key;
+  if (!state.objectUrl) {
+    empty.textContent = 'Rendering preview…';
+    empty.hidden = false;
+  }
+  setStatus(status, state.objectUrl ? 'Updating preview…' : 'Rendering preview…');
+  try {
+    const response = await fetch('/api/text-animations/preview', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!response.ok) {
+      let message = `${response.status} ${response.statusText}`;
+      try {
+        const data = await response.json();
+        if (data.error) message = data.error;
+      } catch (_) { /* not JSON */ }
+      throw new Error(message);
+    }
+    const blob = await response.blob();
+    if (request !== state.requestId || !galleryEditor) return;
+    if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+    state.objectUrl = URL.createObjectURL(blob);
+    state.renderedKey = key;
+    state.pendingKey = null;
+    image.src = state.objectUrl;
+    stage.hidden = false;
+    empty.hidden = true;
+    setStatus(status, '');
+  } catch (error) {
+    if (request !== state.requestId) return;
+    state.pendingKey = null;
+    stage.hidden = !state.objectUrl;
+    if (!state.objectUrl) {
+      empty.textContent = 'Unable to render preview.';
+      empty.hidden = false;
+    }
+    setStatus(status, error.message, 'error');
+  }
+}
+
+function renderTextAnimationGalleryEditor() {
+  if (!galleryEditor) return;
+  const config = galleryEditor.config;
+  $('#gallery-name').value = galleryEditor.name || '';
+  $('#gallery-preview-text').value = galleryPreviewText;
+  $('#gallery-name').oninput = (event) => {
+    if (galleryEditor) galleryEditor.name = event.target.value;
+  };
+  $('#gallery-preview-text').oninput = (event) => {
+    galleryPreviewText = event.target.value;
+    scheduleTextAnimationGalleryPreviewRefresh();
+  };
+
+  const update = (key, value) => {
+    bindNullable(config, key, value);
+    scheduleTextAnimationGalleryPreviewRefresh();
+  };
+  const fillSelect = (selector, options, value, key) => {
+    const select = $(selector);
+    select.replaceChildren();
+    for (const option of options) {
+      const item = document.createElement('option');
+      item.value = typeof option === 'string' ? option : option.value;
+      item.textContent = typeof option === 'string' ? pretty(option) : option.label;
+      if ((value ?? '') === item.value) item.selected = true;
+      select.append(item);
+    }
+    select.onchange = () => update(key, select.value || null);
+  };
+
+  fillSelect('#gallery-type', [{ value: '', label: 'Default (none)' }, ...TEXT_ANIMATION_KINDS], config.type, 'type');
+  fillSelect('#gallery-secondary', [{ value: '', label: 'Default (none)' }, ...TEXT_ANIMATION_SECONDARY_EFFECTS], config.secondary_effect, 'secondary_effect');
+  fillSelect('#gallery-position', [{ value: '', label: 'Default (center)' }, ...WATERMARK_POSITIONS], config.position, 'position');
+
+  mountSliderField('gallery-speed-field', 'Speed (cycles/s)', config.speed ?? null, (value) => update('speed', value), {
+    min: 0.05, max: 10, step: 0.05, placeholder: '0.5', defaultValue: 0.5, id: 'gallery-speed'
+  });
+  mountSliderField('gallery-strength-field', 'Strength', config.strength ?? null, (value) => update('strength', value), {
+    min: 0, max: 3, step: 0.05, placeholder: '1', defaultValue: 1, id: 'gallery-strength'
+  });
+  mountSliderField('gallery-size-field', 'Size (px)', config.size ?? null, (value) => update('size', value), {
+    min: 1, max: 1000, step: 1, placeholder: '48', defaultValue: 48, id: 'gallery-size'
+  });
+  mountSliderField('gallery-letter-spacing-field', 'Letter spacing', config.letter_spacing ?? null, (value) => update('letter_spacing', value), {
+    min: -1000, max: 1000, step: 0.5, placeholder: '0', defaultValue: 0, id: 'gallery-letter-spacing'
+  });
+  mountSliderField('gallery-opacity-field', 'Opacity', config.opacity ?? null, (value) => update('opacity', value), {
+    min: 0, max: 1, step: 0.05, placeholder: '1', defaultValue: 1, id: 'gallery-opacity'
+  });
+  mountSliderField('gallery-margin-field', 'Margin (px)', config.margin ?? null, (value) => update('margin', value), {
+    min: 0, max: 10000, step: 1, placeholder: '24', defaultValue: 24, id: 'gallery-margin'
+  });
+  mountSliderField('gallery-x-field', 'X position (px)', config.x ?? null, (value) => update('x', value), {
+    min: 0, max: 10000, step: 1, placeholder: 'Auto', id: 'gallery-x'
+  });
+  mountSliderField('gallery-y-field', 'Y position (px)', config.y ?? null, (value) => update('y', value), {
+    min: 0, max: 10000, step: 1, placeholder: 'Auto', id: 'gallery-y'
+  });
+
+  const color = $('#gallery-color');
+  color.value = config.color ?? '';
+  color.oninput = (event) => update('color', event.target.value || null);
+  const colorTo = $('#gallery-color-to');
+  colorTo.value = config.color_to ?? '';
+  colorTo.oninput = (event) => update('color_to', event.target.value || null);
+}
+
+async function openTextAnimationGalleryEditor(id = null) {
+  try {
+    let item = null;
+    if (id) item = await api(`/api/text-animations/${encodeURIComponent(id)}`);
+    galleryEditor = {
+      id: item?.id ?? null,
+      name: item?.name ?? '',
+      config: structuredClone(item?.config ?? { type: 'pulse' })
+    };
+    galleryPreviewText = 'Sample text';
+    const editor = $('#gallery-editor');
+    $('#gallery-editor-title').textContent = item ? 'Edit text animation' : 'New text animation';
+    editor.hidden = false;
+    setStatus($('#gallery-editor-status'), '');
+    resetGalleryPreview();
+    renderTextAnimationGalleryEditor();
+    scheduleTextAnimationGalleryPreviewRefresh(0);
+    editor.scrollIntoView({ block: 'nearest' });
+  } catch (error) {
+    setStatus($('#home-status'), error.message, 'error');
+  }
+}
+
+function closeTextAnimationGalleryEditor() {
+  galleryEditor = null;
+  clearTimeout(galleryPreviewTimer);
+  galleryPreviewTimer = null;
+  resetGalleryPreview();
+  const editor = $('#gallery-editor');
+  if (editor) editor.hidden = true;
+  const name = $('#gallery-name');
+  if (name) name.value = '';
+  const status = $('#gallery-editor-status');
+  if (status) setStatus(status, '');
+}
+
+async function saveTextAnimationGalleryEntry() {
+  if (!galleryEditor) return;
+  const status = $('#gallery-editor-status');
+  const name = $('#gallery-name').value.trim();
+  if (!name) {
+    setStatus(status, 'Enter a name for this text animation.', 'error');
+    $('#gallery-name').focus();
+    return;
+  }
+  const button = $('#save-text-animation');
+  button.disabled = true;
+  setStatus(status, 'Saving…');
+  try {
+    const payload = JSON.stringify({
+      name,
+      config: structuredClone(galleryEditor.config)
+    });
+    const saved = galleryEditor.id
+      ? await api(`/api/text-animations/${encodeURIComponent(galleryEditor.id)}`, { method: 'PUT', body: payload })
+      : await api('/api/text-animations', { method: 'POST', body: payload });
+    closeTextAnimationGalleryEditor();
+    await loadTextAnimations();
+    setStatus($('#home-status'), `Saved “${saved.name}”.`, 'ok');
+  } catch (error) {
+    setStatus(status, error.message, 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function deleteTextAnimationEntry(id) {
+  const item = textAnimations.find((entry) => entry.id === id);
+  if (!confirm(`Delete “${item?.name || 'this text animation'}”? Sessions and templates already using it are not affected.`)) return;
+  try {
+    await api(`/api/text-animations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (galleryEditor?.id === id) closeTextAnimationGalleryEditor();
+    await loadTextAnimations();
+    setStatus($('#home-status'), 'Text animation deleted.', 'ok');
+  } catch (error) {
+    setStatus($('#home-status'), error.message, 'error');
+  }
+}
+
+function applySelectedTextAnimationPreset() {
+  if (!config) return;
+  const select = $('#text-animation-preset');
+  const item = textAnimations.find((entry) => entry.id === select?.value);
+  if (!item) {
+    setStatus($('#status'), 'Choose a saved text animation first.', 'error');
+    return;
+  }
+  const animation = ensureTextAnimation();
+  const text = typeof animation.text === 'string' ? animation.text : '';
+  const font = animation.font;
+  for (const key of TEXT_ANIMATION_PRESET_FIELDS) {
+    bindNullable(animation, key, item.config?.[key]);
+  }
+  animation.text = text;
+  bindNullable(animation, 'font', font);
+  renderTextAnimation();
+  scheduleTextAnimationPreviewRefresh(0);
+  if (!text.trim()) {
+    $('#text-animation-text').focus();
+    setStatus($('#status'), `Applied “${item.name}”. Enter custom text to use it.`, 'ok');
+  } else {
+    setStatus($('#status'), `Applied “${item.name}”. Save to keep it.`, 'ok');
+  }
 }
 
 async function loadTemplates() {
@@ -1923,6 +2381,7 @@ async function openTemplate(id) {
     resetWatermarkPreview();
     showEditor();
     renderEditor();
+    loadTextAnimations();
   } catch (error) {
     setStatus($('#home-status'), error.message, 'error');
   }
@@ -2001,6 +2460,7 @@ async function openSession(id) {
     resetWatermarkPreview();
     showEditor();
     renderEditor();
+    loadTextAnimations();
   } catch (error) {
     setStatus($('#home-status'), error.message, 'error');
   }
@@ -2709,6 +3169,7 @@ function renderTextAnimation() {
     if ((textAnimation.font ?? '') === option.value) item.selected = true;
     font.append(item);
   }
+  renderTextAnimationPresetSelect();
 }
 
 function renderGlobalEffects() {
@@ -4320,6 +4781,11 @@ for (const tab of document.querySelectorAll('.global-settings-subtab')) {
 }
 $('#new-session').addEventListener('click', createSession);
 $('#new-template').addEventListener('click', createTemplate);
+$('#new-text-animation').addEventListener('click', () => openTextAnimationGalleryEditor());
+$('#close-gallery-editor').addEventListener('click', closeTextAnimationGalleryEditor);
+$('#cancel-text-animation').addEventListener('click', closeTextAnimationGalleryEditor);
+$('#save-text-animation').addEventListener('click', saveTextAnimationGalleryEntry);
+$('#apply-text-animation-preset').addEventListener('click', applySelectedTextAnimationPreset);
 $('#back').addEventListener('click', showHome);
 $('#save').addEventListener('click', () => save());
 $('#render').addEventListener('click', renderVideo);
@@ -4395,6 +4861,7 @@ for (const [id, key] of [['out-background', 'background'], ['out-path', 'path']]
   });
 }
 
+loadTextAnimations();
 loadTemplates();
 loadSessions();
 </script>
