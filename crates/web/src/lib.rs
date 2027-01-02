@@ -1674,23 +1674,38 @@ fn render_text_animation_preview_gif(
                 == animation_builder_core::config::TextAnimationSecondary::ColorTransition
     });
     let frames = if animated {
-        let speed = resolved
-            .text_animation
-            .as_ref()
-            .map(|text| text.speed)
-            .unwrap_or(0.5);
-        let (times, delays) = text_animation_preview_timing(speed);
-        let loop_ms: u32 = delays.iter().sum();
-        // Keep the still image valid for the whole animation cycle so late
-        // preview frames are not clamped back to the image's own duration.
-        resolved.images[0].duration = f64::from(loop_ms) / 1000.0;
-        let rendered =
-            animation_builder_render::render::render_preview_frames(&resolved, 0, &times)?;
-        let rendered: Vec<RgbaImage> = rendered
-            .into_iter()
-            .map(|frame| shrink_preview_frame(frame, PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT))
-            .collect();
-        encode_preview_gif_with_delays(&rendered, &delays)?
+        let text = resolved.text_animation.as_ref().unwrap();
+        if text.kind == animation_builder_core::config::TextAnimationKind::Typewriter {
+            let duration = typewriter_preview_duration(text.text.chars().count(), text.speed);
+            resolved.images[0].duration = duration;
+            let times = preview_sample_times(0.0, duration);
+            let rendered =
+                animation_builder_render::render::render_preview_frames(&resolved, 0, &times)?;
+            let rendered: Vec<RgbaImage> = rendered
+                .into_iter()
+                .map(|frame| shrink_preview_frame(frame, PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT))
+                .collect();
+            let delay_ms = preview_delay_ms(duration, rendered.len());
+            encode_preview_gif(&rendered, delay_ms)?
+        } else {
+            let speed = resolved
+                .text_animation
+                .as_ref()
+                .map(|text| text.speed)
+                .unwrap_or(0.5);
+            let (times, delays) = text_animation_preview_timing(speed);
+            let loop_ms: u32 = delays.iter().sum();
+            // Keep the still image valid for the whole animation cycle so late
+            // preview frames are not clamped back to the image's own duration.
+            resolved.images[0].duration = f64::from(loop_ms) / 1000.0;
+            let rendered =
+                animation_builder_render::render::render_preview_frames(&resolved, 0, &times)?;
+            let rendered: Vec<RgbaImage> = rendered
+                .into_iter()
+                .map(|frame| shrink_preview_frame(frame, PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT))
+                .collect();
+            encode_preview_gif_with_delays(&rendered, &delays)?
+        }
     } else {
         let duration = resolved.images[0].duration.clamp(0.5, 2.5);
         let times = preview_sample_times(0.0, duration);
@@ -1746,6 +1761,15 @@ fn text_animation_preview_timing(speed: f64) -> (Vec<f64>, Vec<u32>) {
         elapsed_ms += u64::from(*delay);
     }
     (times, delays)
+}
+
+fn typewriter_preview_duration(character_count: usize, speed: f64) -> f64 {
+    let reveal_duration = if speed.is_finite() && speed > 0.0 {
+        character_count as f64 / speed
+    } else {
+        0.0
+    };
+    reveal_duration + 0.5
 }
 
 fn render_watermark_preview_png(
@@ -3435,6 +3459,13 @@ mod tests {
     }
 
     #[test]
+    fn typewriter_preview_duration_uses_character_rate_and_holds_completed_text() {
+        assert_eq!(typewriter_preview_duration(10, 5.0), 2.5);
+        assert_eq!(typewriter_preview_duration(0, 5.0), 0.5);
+        assert_eq!(typewriter_preview_duration(10, 0.0), 0.5);
+    }
+
+    #[test]
     fn encoded_preview_gif_preserves_per_frame_delays() {
         use image::codecs::gif::GifDecoder;
         use image::AnimationDecoder;
@@ -3870,7 +3901,10 @@ mod tests {
         assert!(INDEX_HTML.contains("function ensureTextAnimation"));
         assert!(INDEX_HTML.contains("TEXT_ANIMATION_KINDS"));
         assert!(INDEX_HTML
-            .contains("'pulse', 'wave', 'bounce', 'shake', 'glow', 'rainbow', 'tron-light-cycle'"));
+            .contains("'pulse', 'wave', 'bounce', 'shake', 'glow', 'rainbow', 'tron-light-cycle', 'typewriter'"));
+        assert!(INDEX_HTML.contains("function textAnimationSpeedLabel(kind)"));
+        assert!(INDEX_HTML.contains("'Speed (characters/s)'"));
+        assert!(INDEX_HTML.contains("function textAnimationSpeedDefault(kind)"));
         assert!(INDEX_HTML.contains("scheduleTextAnimationPreviewRefresh(0)"));
         assert!(INDEX_HTML.contains("X position (%)"));
         assert!(INDEX_HTML.contains("Y position (%)"));

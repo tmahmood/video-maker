@@ -430,8 +430,14 @@ const FITS = ['contain', 'cover', 'stretch'];
 const DIRECTIONS = ['left', 'right', 'up', 'down'];
 const MOTION_KINDS = ['ken-burns', 'float', 'wave', 'ripple', 'lens', 'shimmer'];
 const MODES = ['pulse', 'in', 'out'];
-const TEXT_ANIMATION_KINDS = ['none', 'pulse', 'wave', 'bounce', 'shake', 'glow', 'rainbow', 'tron-light-cycle'];
+const TEXT_ANIMATION_KINDS = ['none', 'pulse', 'wave', 'bounce', 'shake', 'glow', 'rainbow', 'tron-light-cycle', 'typewriter'];
 const TEXT_ANIMATION_SECONDARY_EFFECTS = ['none', 'color-transition'];
+function textAnimationSpeedLabel(kind) {
+  return kind === 'typewriter' ? 'Speed (characters/s)' : 'Speed (cycles/s)';
+}
+function textAnimationSpeedDefault(kind) {
+  return kind === 'typewriter' ? 5 : 0.5;
+}
 const TEXT_ANIMATION_PRESET_FIELDS = [
   'type', 'secondary_effect', 'speed', 'strength', 'size', 'letter_spacing',
   'color', 'color_to', 'opacity', 'position', 'margin', 'x', 'y'
@@ -2180,15 +2186,19 @@ function renderTextAnimationGalleryEditor() {
       if ((value ?? '') === item.value) item.selected = true;
       select.append(item);
     }
-    select.onchange = () => update(key, select.value || null);
+    select.onchange = () => {
+      update(key, select.value || null);
+      if (key === 'type') renderTextAnimationGalleryEditor();
+    };
   };
 
   fillSelect('#gallery-type', [{ value: '', label: 'Default (none)' }, ...TEXT_ANIMATION_KINDS], config.type, 'type');
   fillSelect('#gallery-secondary', [{ value: '', label: 'Default (none)' }, ...TEXT_ANIMATION_SECONDARY_EFFECTS], config.secondary_effect, 'secondary_effect');
   fillSelect('#gallery-position', [{ value: '', label: 'Default (center)' }, ...WATERMARK_POSITIONS], config.position, 'position');
 
-  mountSliderField('gallery-speed-field', 'Speed (cycles/s)', config.speed ?? null, (value) => update('speed', value), {
-    min: 0.05, max: 10, step: 0.05, placeholder: '0.5', defaultValue: 0.5, id: 'gallery-speed'
+  const speedDefault = textAnimationSpeedDefault(config.type);
+  mountSliderField('gallery-speed-field', textAnimationSpeedLabel(config.type), config.speed ?? null, (value) => update('speed', value), {
+    min: 0.05, max: 10, step: 0.05, placeholder: String(speedDefault), defaultValue: speedDefault, id: 'gallery-speed'
   });
   mountSliderField('gallery-strength-field', 'Strength', config.strength ?? null, (value) => update('strength', value), {
     min: 0, max: 3, step: 0.05, placeholder: '1', defaultValue: 1, id: 'gallery-strength'
@@ -3094,8 +3104,9 @@ function renderTextAnimation() {
   const update = (key, value) => {
     bindNullable(ensureTextAnimation(), key, value);
   };
-  mountSliderField('text-animation-speed-field', 'Speed (cycles/s)', textAnimation.speed ?? null, (value) => update('speed', value), {
-    min: 0.05, max: 10, step: 0.05, placeholder: '0.5', defaultValue: 0.5, id: 'text-animation-speed'
+  const speedDefault = textAnimationSpeedDefault(textAnimation.type);
+  mountSliderField('text-animation-speed-field', textAnimationSpeedLabel(textAnimation.type), textAnimation.speed ?? null, (value) => update('speed', value), {
+    min: 0.05, max: 10, step: 0.05, placeholder: String(speedDefault), defaultValue: speedDefault, id: 'text-animation-speed'
   });
   mountSliderField('text-animation-strength-field', 'Strength', textAnimation.strength ?? null, (value) => update('strength', value), {
     min: 0, max: 3, step: 0.05, placeholder: '1', defaultValue: 1, id: 'text-animation-strength'
@@ -4632,7 +4643,7 @@ function textClipTimelineInspector(textIndex) {
     min: '1', max: '1000', step: '1', placeholder: '48'
   });
   const speedInput = numberControl(clip.speed, (value) => update('speed', value), {
-    min: '0.05', max: '10', step: '0.05', placeholder: '0.5'
+    min: '0.05', max: '10', step: '0.05', placeholder: String(textAnimationSpeedDefault(clip.type))
   });
   const strengthInput = numberControl(clip.strength, (value) => update('strength', value), {
     min: '0', max: '3', step: '0.05', placeholder: '1'
@@ -4687,11 +4698,11 @@ function textClipTimelineInspector(textIndex) {
     field('Duration (s)', durationInput)
   );
   const styleGroup = h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
-    field('Primary effect', selectControl([{ value: '', label: 'Default (none)' }, ...TEXT_ANIMATION_KINDS], clip.type ?? null, (value) => update('type', value))),
+    field('Primary effect', selectControl([{ value: '', label: 'Default (none)' }, ...TEXT_ANIMATION_KINDS], clip.type ?? null, (value) => { update('type', value); renderImages(); })),
     field('Secondary effect', selectControl([{ value: '', label: 'Default (none)' }, ...TEXT_ANIMATION_SECONDARY_EFFECTS], clip.secondary_effect ?? null, (value) => update('secondary_effect', value))),
     field('Position', selectControl([{ value: '', label: 'Default (center)' }, ...WATERMARK_POSITIONS], clip.position ?? null, (value) => update('position', value))),
     field('Font', selectControl(fonts, clip.font ?? null, (value) => update('font', value))),
-    field('Speed', speedInput),
+    field(textAnimationSpeedLabel(clip.type), speedInput),
     field('Strength', strengthInput),
     field('Size (px)', sizeInput),
     field('Letter spacing', letterSpacingInput),
@@ -5199,6 +5210,7 @@ for (const [id, key] of [
 ]) {
   $(`#${id}`).addEventListener('change', (event) => {
     bindNullable(ensureTextAnimation(), key, event.target.value || null);
+    if (id === 'text-animation-type') renderTextAnimation();
   });
 }
 $('#text-animation-color').addEventListener('input', (event) => {

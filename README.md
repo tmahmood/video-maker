@@ -134,9 +134,10 @@ you:
   watermark at the clicked canvas point; the X/Y position sliders are shown as
   percentages of the canvas width and height;
 - add an animated text overlay that stays visible above every image while a
-  selected primary effect (pulse, wave, bounce, shake, glow, rainbow or Tron
-  light cycle) runs on its own timeline, independently of the image
-  animations, optionally combined with a secondary colour transition effect;
+  selected primary effect (pulse, wave, bounce, shake, glow, rainbow, Tron
+  light cycle or a typewriter reveal) runs on its own timeline, independently
+  of the image animations, optionally combined with a secondary colour
+  transition effect;
   its Text animation card shows a
   live animated preview and exposes a saved-animation picker, text, primary and
   secondary effects, speed, strength, size, spacing, colours, opacity, position,
@@ -285,9 +286,9 @@ margin = 24
 # animations and timeline.
 [text_animation]
 text = "Animated title"
-type = "wave"              # primary: none | pulse | wave | bounce | shake | glow | rainbow | tron-light-cycle
+type = "wave"              # primary: none | pulse | wave | bounce | shake | glow | rainbow | tron-light-cycle | typewriter
 secondary_effect = "color-transition"  # optional secondary: none | color-transition
-speed = 0.5                # cycles per second
+speed = 0.5                # cycles per second; characters per second for typewriter
 strength = 1.0             # effect strength multiplier
 size = 48                  # pixels
 letter_spacing = 0
@@ -1111,9 +1112,9 @@ so it always appears on top.
 ```toml
 [text_animation]
 text = "Animated title"
-type = "wave"            # primary: none | pulse | wave | bounce | shake | glow | rainbow | tron-light-cycle
+type = "wave"            # primary: none | pulse | wave | bounce | shake | glow | rainbow | tron-light-cycle | typewriter
 secondary_effect = "color-transition"  # optional secondary: none | color-transition
-speed = 0.5              # animation cycles per second
+speed = 0.5              # cycles/s; characters/s for typewriter (default 5)
 strength = 1.0           # effect strength multiplier
 font = "fonts/MyFont.ttf" # optional; .ttf or .otf
 size = 48
@@ -1130,9 +1131,9 @@ margin = 24
 | Key | Meaning | Default |
 | --- | --- | --- |
 | `text` | Text to draw; an empty value disables the overlay | required |
-| `type` | Primary animation applied while the text stays visible: `none` (static), `pulse` (scale), `wave` (travelling vertical wave), `bounce` (sequential hops), `shake` (jitter), `glow` (pulsing halo), `rainbow` (cycling hue), `tron-light-cycle` (neon outline traced by a glowing light-cycle trail whose head loops around the letter contours) | `none` |
+| `type` | Primary animation applied while the text stays visible: `none` (static), `pulse` (scale), `wave` (travelling vertical wave), `bounce` (sequential hops), `shake` (jitter), `glow` (pulsing halo), `rainbow` (cycling hue), `tron-light-cycle` (neon outline traced by a glowing light-cycle trail whose head loops around the letter contours), `typewriter` (reveals one character at a time, then holds the complete text) | `none` |
 | `secondary_effect` | Optional secondary effect applied together with `type`: `none` or `color-transition` (smoothly fades from `color` to `color_to` and back) | `none` |
-| `speed` | Animation speed in cycles per second (0.05–10.0) | `0.5` |
+| `speed` | Animation speed in cycles per second (0.05–10.0), or characters per second for `typewriter` | `0.5` (`5.0` for `typewriter`) |
 | `strength` | Effect strength multiplier (0.0–3.0) | `1.0` |
 | `font` | `.ttf` or `.otf` file, resolved like image paths | embedded DejaVu Sans |
 | `size` | Font size in pixels (1–1000) | `48` |
@@ -1147,9 +1148,11 @@ margin = 24
 
 The Text animation card in the web interface shows a live animated preview
 over the selected image, rendered with the image animations and motion
-disabled so only the text effect is visible. Animated previews loop one full
+disabled so only the text effect is visible. Periodic previews loop one full
 animation cycle at the configured `speed`, distributing frame delays so the
-loop completes the cycle at the right duration without a seam. The overlay is
+loop completes the cycle at the right duration without a seam. A `typewriter`
+preview reveals the full text at the configured character rate and holds it
+briefly before looping. The overlay is
 also included in animation preview frames and the static preview frame.
 
 ### `[[text_animations]]` — timed text clips

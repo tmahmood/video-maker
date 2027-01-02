@@ -124,6 +124,137 @@ fn timeline_text_clips_overlap_and_follow_entry_and_clip_timing() {
 }
 
 #[test]
+fn typewriter_reveals_text_one_character_at_a_time_and_holds_the_result() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 160, 90, [0, 0, 0]);
+    let path = dir.path().join("usrcfg.toml");
+    std::fs::write(
+        &path,
+        r##"
+        [output]
+        width = 160
+        height = 90
+        fps = 10
+        background = "#000000"
+
+        [[images]]
+        path = "a.png"
+        duration = 3.0
+        fit = "stretch"
+
+        [images.entry]
+        type = "none"
+
+        [images.exit]
+        type = "none"
+
+        [text_animation]
+        text = "TYPE"
+        type = "typewriter"
+        speed = 2.0
+        position = "top-left"
+        x = 10.0
+        y = 10.0
+        size = 24.0
+        "##,
+    )
+    .unwrap();
+
+    let config = animation_builder::UserConfig::load(&path).unwrap();
+    let mut without_text = config.clone();
+    without_text.text_animation = None;
+    let mut static_text = config.clone();
+    static_text.text_animation.as_mut().unwrap().kind =
+        Some(animation_builder::TextAnimationKind::None);
+    let engine = Engine::with_defaults();
+
+    let before_first_character = engine.preview_frame(&config, &path, 0, 0.49).unwrap();
+    assert_eq!(
+        before_first_character,
+        engine.preview_frame(&without_text, &path, 0, 0.49).unwrap()
+    );
+
+    let one_character = engine.preview_frame(&config, &path, 0, 0.5).unwrap();
+    let two_characters = engine.preview_frame(&config, &path, 0, 1.0).unwrap();
+    assert_ne!(one_character, before_first_character);
+    assert_ne!(two_characters, one_character);
+
+    let completed = engine.preview_frame(&config, &path, 0, 2.0).unwrap();
+    assert_eq!(
+        completed,
+        engine.preview_frame(&static_text, &path, 0, 2.0).unwrap()
+    );
+}
+
+#[test]
+fn typewriter_text_clip_starts_revealing_at_its_timeline_position() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 160, 90, [0, 0, 0]);
+    let path = dir.path().join("usrcfg.toml");
+    std::fs::write(
+        &path,
+        r##"
+        [output]
+        width = 160
+        height = 90
+        fps = 10
+        background = "#000000"
+
+        [[images]]
+        path = "a.png"
+        duration = 4.0
+        fit = "stretch"
+
+        [images.entry]
+        type = "none"
+
+        [images.exit]
+        type = "none"
+
+        [[text_animations]]
+        text = "TYPE"
+        start = 0.5
+        duration = 3.0
+        type = "typewriter"
+        speed = 2.0
+        position = "top-left"
+        x = 10.0
+        y = 10.0
+        size = 24.0
+
+        [text_animations.entry]
+        type = "none"
+
+        [text_animations.exit]
+        type = "none"
+        "##,
+    )
+    .unwrap();
+
+    let config = animation_builder::UserConfig::load(&path).unwrap();
+    let mut without_clip = config.clone();
+    without_clip.text_animations.clear();
+    let mut static_text = config.clone();
+    static_text.text_animations[0].animation.kind =
+        Some(animation_builder::TextAnimationKind::None);
+    let engine = Engine::with_defaults();
+
+    let before_first_character = engine.preview_frame(&config, &path, 0, 0.99).unwrap();
+    assert_eq!(
+        before_first_character,
+        engine.preview_frame(&without_clip, &path, 0, 0.99).unwrap()
+    );
+    let one_character = engine.preview_frame(&config, &path, 0, 1.0).unwrap();
+    let two_characters = engine.preview_frame(&config, &path, 0, 1.5).unwrap();
+    assert_ne!(one_character, before_first_character);
+    assert_ne!(two_characters, one_character);
+    assert_eq!(
+        engine.preview_frame(&config, &path, 0, 2.5).unwrap(),
+        engine.preview_frame(&static_text, &path, 0, 2.5).unwrap()
+    );
+}
+
+#[test]
 fn bevel_is_applied_from_global_and_image_effects_in_preview() {
     let dir = tempfile::tempdir().unwrap();
     make_sized_image(&dir.path().join("a.png"), 40, 40, [128, 128, 128]);

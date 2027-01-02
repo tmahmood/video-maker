@@ -2657,6 +2657,25 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
 - **Verification:** all 38 web tests pass; `cargo fmt --check`, embedded
   JavaScript syntax parsing and `git diff --check` pass.
 
+### CR-102 — Typewriter text animation
+
+- **Status:** done (`feature/typewriter-text-animation`; uncommitted, not merged)
+- **Request:** add a typewriter text animation that reveals characters over
+  time and can be used by global text overlays and timeline clips.
+- **Implementation:** add `type = "typewriter"`; use `speed` as characters per
+  second, defaulting to `5.0`, then hold the completed text. Keep existing
+  periodic animation behavior and speed defaults unchanged.
+- **Tasks:**
+  - [x] Add core type, sequential reveal and config coverage.
+  - [x] Expose the effect and character-rate setting in web editors.
+  - [x] Add global render and preview-duration regression coverage.
+  - [x] Update schema and documentation.
+  - [x] Verify targeted and workspace tests, Clippy, formatting, JavaScript
+    syntax and diff checks.
+- **Verification:** `cargo test --workspace` passes (236 tests and one
+  doctest); Clippy with `-D warnings`, formatting, JavaScript syntax, schema
+  synchronization and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

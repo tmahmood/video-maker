@@ -103,6 +103,15 @@ impl TextAnimation {
             return;
         }
 
+        let visible_character_count = if self.kind == TextAnimationKind::Typewriter {
+            (time.max(0.0) * self.speed).floor() as usize
+        } else {
+            usize::MAX
+        };
+        if visible_character_count == 0 {
+            return;
+        }
+
         let phase = std::f64::consts::TAU * self.speed * time;
         let pulse_scale = match self.kind {
             TextAnimationKind::Pulse => {
@@ -122,7 +131,7 @@ impl TextAnimation {
 
         let mut caret = left;
         let mut previous = None;
-        for (index, character) in self.text.chars().enumerate() {
+        for (index, character) in self.text.chars().take(visible_character_count).enumerate() {
             let id = scaled.glyph_id(character);
             if let Some(previous) = previous {
                 caret += scaled.kern(previous, id);
@@ -855,6 +864,30 @@ mod tests {
         animation(|config| config.kind = TextAnimationKind::None).draw(&mut first, 0.0);
         animation(|config| config.kind = TextAnimationKind::None).draw(&mut second, 0.31);
         assert_eq!(first, second);
+    }
+
+    #[test]
+    fn typewriter_reveals_characters_at_its_configured_rate() {
+        let draw = |time| {
+            let mut image = canvas();
+            animation(|config| {
+                config.kind = TextAnimationKind::Typewriter;
+                config.speed = 2.0;
+            })
+            .draw(&mut image, time);
+            image
+        };
+        let before_first_character = draw(0.49);
+        let one_character = draw(0.5);
+        let two_characters = draw(1.0);
+        let complete = draw(2.5);
+        let mut static_text = canvas();
+        animation(|config| config.kind = TextAnimationKind::None).draw(&mut static_text, 2.5);
+
+        assert_eq!(before_first_character, canvas());
+        assert_ne!(one_character, before_first_character);
+        assert_ne!(two_characters, one_character);
+        assert_eq!(complete, static_text);
     }
 
     #[test]

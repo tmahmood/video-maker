@@ -277,7 +277,8 @@ pub struct TextAnimationConfig {
     /// The text to draw.
     pub text: String,
     /// Primary animation applied while the text stays visible: `none`, `pulse`,
-    /// `wave`, `bounce`, `shake`, `glow`, `rainbow` or `tron-light-cycle`.
+    /// `wave`, `bounce`, `shake`, `glow`, `rainbow`, `tron-light-cycle` or
+    /// `typewriter`.
     /// Defaults to `none`.
     #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<TextAnimationKind>,
@@ -290,7 +291,8 @@ pub struct TextAnimationConfig {
         alias = "secondary_animation"
     )]
     pub secondary_effect: Option<TextAnimationSecondary>,
-    /// Animation speed in cycles per second (`0.05`–`10.0`). Defaults to `0.5`.
+    /// Animation speed in cycles per second (`0.05`–`10.0`), or characters per
+    /// second for `typewriter`. Defaults to `0.5` (or `5.0` for `typewriter`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speed: Option<f64>,
     /// Overall effect strength multiplier (`0.0`–`3.0`). Defaults to `1.0`.
@@ -362,7 +364,8 @@ pub struct TextAnimationTrackConfig {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct TextAnimationPreset {
     /// Primary animation applied while the text stays visible: `none`, `pulse`,
-    /// `wave`, `bounce`, `shake`, `glow`, `rainbow` or `tron-light-cycle`.
+    /// `wave`, `bounce`, `shake`, `glow`, `rainbow`, `tron-light-cycle` or
+    /// `typewriter`.
     /// Defaults to `none`.
     #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<TextAnimationKind>,
@@ -375,7 +378,8 @@ pub struct TextAnimationPreset {
         alias = "secondary_animation"
     )]
     pub secondary_effect: Option<TextAnimationSecondary>,
-    /// Animation speed in cycles per second (`0.05`–`10.0`). Defaults to `0.5`.
+    /// Animation speed in cycles per second (`0.05`–`10.0`), or characters per
+    /// second for `typewriter`. Defaults to `0.5` (or `5.0` for `typewriter`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speed: Option<f64>,
     /// Overall effect strength multiplier (`0.0`–`3.0`). Defaults to `1.0`.
@@ -515,6 +519,8 @@ pub enum TextAnimationKind {
     /// Draw the text as a neon outline traced by a glowing light-cycle trail
     /// that loops around the letter contours.
     TronLightCycle,
+    /// Reveal one character at a time, then leave the full text visible.
+    Typewriter,
 }
 
 /// Optional secondary text effect combined with the primary animation.
@@ -3008,9 +3014,21 @@ fn resolve_text_animation_preset(
             }
         }
     }
-    let speed = preset.speed.unwrap_or(0.5);
+    let kind = preset.kind.unwrap_or_default();
+    let speed = preset
+        .speed
+        .unwrap_or(if kind == TextAnimationKind::Typewriter {
+            5.0
+        } else {
+            0.5
+        });
     if !speed.is_finite() || !(0.05..=10.0).contains(&speed) {
-        bail!("text_animation.speed must be between 0.05 and 10 cycles per second");
+        let unit = if kind == TextAnimationKind::Typewriter {
+            "characters per second"
+        } else {
+            "cycles per second"
+        };
+        bail!("text_animation.speed must be between 0.05 and 10 {unit}");
     }
     let strength = preset.strength.unwrap_or(1.0);
     if !strength.is_finite() || !(0.0..=3.0).contains(&strength) {
@@ -3030,7 +3048,7 @@ fn resolve_text_animation_preset(
         margin,
         x: preset.x,
         y: preset.y,
-        kind: preset.kind.unwrap_or_default(),
+        kind,
         secondary_effect: preset.secondary_effect.unwrap_or_default(),
         speed,
         strength,
@@ -5007,6 +5025,10 @@ mod tests {
             tron.text_animation.unwrap().kind,
             TextAnimationKind::TronLightCycle
         );
+        let typewriter = resolve("type = \"typewriter\"").unwrap();
+        let typewriter = typewriter.text_animation.unwrap();
+        assert_eq!(typewriter.kind, TextAnimationKind::Typewriter);
+        assert_eq!(typewriter.speed, 5.0);
 
         let config: UserConfig = parse_toml(
             r#"
