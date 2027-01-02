@@ -2643,6 +2643,20 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
 - **Verification:** all 38 web tests pass; `cargo fmt --check`, embedded
   JavaScript syntax parsing, `git diff --check`, and a live browser check pass.
 
+### CR-101 — Remove duplicate property editor heading
+
+- **Status:** done (`feature/remove-duplicate-inspector-heading`; uncommitted, not merged)
+- **Request:** avoid repeating the selected item's heading inside the editor
+  when it is already shown in the movable panel title bar.
+- **Implementation:** keep the selected heading as inspector metadata for the
+  panel title while retaining the editor subtitle and actions.
+- **Tasks:**
+  - [x] Remove the duplicate visible heading from inspector content.
+  - [x] Add regression coverage for the panel title and absent inner heading.
+  - [x] Run targeted tests, JavaScript syntax, formatting and diff checks.
+- **Verification:** all 38 web tests pass; `cargo fmt --check`, embedded
+  JavaScript syntax parsing and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

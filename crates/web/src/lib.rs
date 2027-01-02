@@ -4282,16 +4282,20 @@ mod tests {
         assert!(INDEX_HTML.contains("window.innerHeight - bounds.height - margin"));
     }
     #[test]
-    fn web_ui_property_editor_title_tracks_selected_item() {
+    fn web_ui_property_editor_title_tracks_selected_item_without_duplicate_heading() {
         assert!(!INDEX_HTML.contains(">Timeline node properties</h2>"));
         for marker in [
             "function updateInspectorPanelTitle(inspector)",
-            "inspector?.querySelector('.timeline-inspector-title strong')",
-            "title.textContent = inspectorTitle?.textContent?.trim() || '';",
+            "inspector?.querySelector('[data-inspector-title]')?.dataset.inspectorTitle",
+            "title.textContent = inspectorTitle?.trim() || '';",
+            "'data-inspector-title': title",
             "updateInspectorPanelTitle(inspector);",
         ] {
             assert!(INDEX_HTML.contains(marker), "{marker}");
         }
+        assert!(
+            !INDEX_HTML.contains("h('strong', { class: 'text-sm font-semibold', text: title })")
+        );
     }
     #[test]
     fn web_ui_preserves_selected_property_group_across_timeline_selections() {
