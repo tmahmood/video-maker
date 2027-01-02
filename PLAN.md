@@ -2579,7 +2579,7 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
 
 ### CR-097 — Timeline text animation clips
 
-- **Status:** done (`feature/text-timeline-animations`)
+- **Status:** done (merged to `main` in `623bdc0`)
 - **Request:** allow multiple text animations to be placed and overlapped on
   the video timeline, and give each text clip the same entry/exit effects as
   image clips.
@@ -2599,7 +2599,7 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
 
 ### CR-098 — Preserve inspector tab when selecting animations
 
-- **Status:** done (`feature/text-timeline-animations`; uncommitted, merge pending)
+- **Status:** done (merged to `main` in `623bdc0`)
 - **Request:** keep the selected inspector tab when selecting another timeline
   animation instead of resetting to the first property group.
 - **Implementation:** preserve the selected property-group index across
@@ -2613,7 +2613,7 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
 
 ### CR-099 — Compact and movable property editor
 
-- **Status:** done (`feature/compact-movable-property-editor`; uncommitted)
+- **Status:** done (merged to `main` in `623bdc0`)
 - **Request:** make the timeline property editor more compact and allow users
   to move it out of the way.
 - **Implementation:** reduce the editor's width, height, padding and field
@@ -2632,7 +2632,7 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
 
 ### CR-100 — Dynamic property editor title
 
-- **Status:** done (`feature/dynamic-property-editor-title`; uncommitted, not merged)
+- **Status:** done (merged to `main` in `623bdc0`)
 - **Request:** replace the property editor's static title with the selected
   timeline item's name.
 - **Implementation:** reuse the selected inspector's existing heading in the
@@ -2645,7 +2645,7 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
 
 ### CR-101 — Remove duplicate property editor heading
 
-- **Status:** done (`feature/remove-duplicate-inspector-heading`; uncommitted, not merged)
+- **Status:** done (merged to `main` in `623bdc0`)
 - **Request:** avoid repeating the selected item's heading inside the editor
   when it is already shown in the movable panel title bar.
 - **Implementation:** keep the selected heading as inspector metadata for the
@@ -2659,7 +2659,7 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
 
 ### CR-102 — Typewriter text animation
 
-- **Status:** done (`feature/typewriter-text-animation`; uncommitted, not merged)
+- **Status:** done (merged to `main` in `623bdc0`)
 - **Request:** add a typewriter text animation that reveals characters over
   time and can be used by global text overlays and timeline clips.
 - **Implementation:** add `type = "typewriter"`; use `speed` as characters per
@@ -2678,7 +2678,7 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
 
 ### CR-103 — Drawn-path text animation
 
-- **Status:** done (`feature/text-path-animation`; not merged)
+- **Status:** done (merged to `main` in `623bdc0`)
 - **Request:** add a text animation where the user draws a path in the web UI;
   letters travel along that path and finally settle in their actual text
   positions.
@@ -2716,7 +2716,7 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
 
 ### CR-104 — Text shadow, outline, glow and gradient effects
 
-- **Status:** done (`feature/text-styling-effects`; not merged)
+- **Status:** done (merged to `main` in `623bdc0`)
 - **Request:** add text shadow and more styling effects to make text look nicer
   everywhere it is rendered.
 - **Implementation:**
@@ -2757,7 +2757,7 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
 
 ### CR-105 — Confetti motion effect
 
-- **Status:** done (`feature/confetti-motion-effect`)
+- **Status:** done (merged to `main` in `623bdc0`)
 - **Request:** add a colourful falling-confetti effect to continuous image
   motion, with configurable count, size and palette.
 - **Implementation:** add deterministic seeded pieces that fall, sway and
