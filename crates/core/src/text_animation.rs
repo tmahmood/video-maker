@@ -17,6 +17,7 @@ use crate::config::{
     ResolvedTextAnimation, TextAnimationKind, TextAnimationPathPoint, TextAnimationSecondary,
     WatermarkPosition,
 };
+use crate::text_style::{blend, draw_placed_glyphs, ExtraGlow, PlacedGlyph, ResolvedTextStyle};
 
 /// Fraction of the path animation timeline over which letter starts are spread.
 const PATH_STAGGER: f64 = 0.55;
@@ -69,6 +70,7 @@ pub struct TextAnimation {
     speed: f64,
     strength: f32,
     path: Vec<TextAnimationPathPoint>,
+    style: ResolvedTextStyle,
     tron_path: OnceLock<TronPath>,
 }
 
@@ -94,6 +96,7 @@ impl TextAnimation {
             speed: config.speed,
             strength: config.strength,
             path: config.path.clone(),
+            style: config.style.clone(),
             tron_path: OnceLock::new(),
         })
     }
@@ -105,7 +108,7 @@ impl TextAnimation {
         }
         let animated_color = self.kind == TextAnimationKind::Rainbow
             || self.secondary_effect == TextAnimationSecondary::ColorTransition;
-        if !animated_color && self.color.0[3] == 0 {
+        if self.style.is_empty() && !animated_color && self.color.0[3] == 0 {
             return;
         }
 
@@ -145,6 +148,8 @@ impl TextAnimation {
         let baseline = top + ascent;
 
         let glow_radius = self.glow_radius(phase);
+        let styled = !self.style.is_empty();
+        let mut placements = Vec::new();
 
         let mut caret = left;
         let mut previous = None;
@@ -197,13 +202,38 @@ impl TextAnimation {
             }
             let color = self.glyph_color(index, time);
 
-            if glow_radius > 0.25 {
-                self.draw_glow(&scaled, font_scale, id, x, y, color, glow_radius, canvas);
+            if styled {
+                placements.push(PlacedGlyph {
+                    id,
+                    position: (x, y),
+                    color,
+                    opacity: glyph_opacity,
+                });
+            } else {
+                if glow_radius > 0.25 {
+                    self.draw_glow(&scaled, font_scale, id, x, y, color, glow_radius, canvas);
+                }
+                self.draw_glyph(&scaled, font_scale, id, x, y, color, glyph_opacity, canvas);
             }
-            self.draw_glyph(&scaled, font_scale, id, x, y, color, glyph_opacity, canvas);
 
             caret += advance + self.letter_spacing;
             previous = Some(id);
+        }
+        if styled && !placements.is_empty() {
+            let extra_glow = (glow_radius > 0.25).then(|| ExtraGlow {
+                radius: glow_radius,
+                opacity: 0.07 * self.strength.clamp(0.0, 1.5),
+            });
+            draw_placed_glyphs(
+                canvas,
+                &self.font,
+                font_scale,
+                &placements,
+                &self.style,
+                self.color,
+                extra_glow,
+                self.opacity,
+            );
         }
     }
 
@@ -884,32 +914,6 @@ fn hsv_to_rgb(hue: f64, saturation: f64, value: f64) -> (f64, f64, f64) {
     }
 }
 
-/// Alpha-composite one antialiased glyph sample onto the canvas.
-fn blend(canvas: &mut RgbaImage, x: u32, y: u32, coverage: f32, color: Rgba<u8>, opacity: f32) {
-    if x >= canvas.width() || y >= canvas.height() {
-        return;
-    }
-    let source_alpha = coverage.clamp(0.0, 1.0) * opacity * (color.0[3] as f32 / 255.0);
-    if source_alpha <= 0.0 {
-        return;
-    }
-
-    let pixel = canvas.get_pixel_mut(x, y);
-    let destination_alpha = pixel.0[3] as f32 / 255.0;
-    let inverse = 1.0 - source_alpha;
-    let output_alpha = source_alpha + destination_alpha * inverse;
-    if output_alpha <= 0.0 {
-        return;
-    }
-    for channel in 0..3 {
-        let value = (color.0[channel] as f32 * source_alpha
-            + pixel.0[channel] as f32 * destination_alpha * inverse)
-            / output_alpha;
-        pixel.0[channel] = value.round().clamp(0.0, 255.0) as u8;
-    }
-    pixel.0[3] = (output_alpha * 255.0).round().clamp(0.0, 255.0) as u8;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -935,6 +939,7 @@ mod tests {
             speed: 1.0,
             strength: 1.0,
             path: Vec::new(),
+            style: ResolvedTextStyle::default(),
         };
         overrides(&mut config);
         TextAnimation::load(&config).unwrap()
@@ -1163,6 +1168,84 @@ mod tests {
                 .map(|(_, _, pixel)| pixel.0)
         };
         assert_ne!(color_of(&first), color_of(&second));
+    }
+
+    #[test]
+    fn shared_text_style_layers_change_animated_text_rendering() {
+        use crate::text_style::{
+            ResolvedTextGlow, ResolvedTextGradient, ResolvedTextOutline, ResolvedTextShadow,
+        };
+
+        let render = |style: ResolvedTextStyle| {
+            let mut image = canvas();
+            animation(|config| config.style = style).draw(&mut image, 0.25);
+            image
+        };
+        let base = render(ResolvedTextStyle::default());
+        let shadow = render(ResolvedTextStyle {
+            shadow: Some(ResolvedTextShadow {
+                color: Rgba([255, 0, 0, 255]),
+                offset_x: 3.0,
+                offset_y: 3.0,
+                blur: 1.0,
+                opacity: 0.8,
+            }),
+            ..ResolvedTextStyle::default()
+        });
+        let outline = render(ResolvedTextStyle {
+            outline: Some(ResolvedTextOutline {
+                color: Rgba([0, 0, 255, 255]),
+                width: 2.0,
+            }),
+            ..ResolvedTextStyle::default()
+        });
+        let glow = render(ResolvedTextStyle {
+            glow: Some(ResolvedTextGlow {
+                color: None,
+                radius: 8.0,
+                opacity: 0.8,
+            }),
+            ..ResolvedTextStyle::default()
+        });
+        let gradient = render(ResolvedTextStyle {
+            gradient: Some(ResolvedTextGradient {
+                color: Rgba([0, 255, 0, 255]),
+                direction: crate::config::GradientDirection::Horizontal,
+            }),
+            ..ResolvedTextStyle::default()
+        });
+        for (name, styled) in [
+            ("shadow", &shadow),
+            ("outline", &outline),
+            ("glow", &glow),
+            ("gradient", &gradient),
+        ] {
+            assert_ne!(&base, styled, "{name} should change rendering");
+        }
+
+        // Styled text still combines with the animated glow effect.
+        let mut styled_glow = canvas();
+        animation(|config| {
+            config.kind = TextAnimationKind::Glow;
+            config.style.outline = Some(ResolvedTextOutline {
+                color: Rgba([255, 255, 255, 255]),
+                width: 1.0,
+            });
+        })
+        .draw(&mut styled_glow, 0.25);
+        assert!(painted(&styled_glow) > 100);
+
+        // Transparent fill can still show an outline.
+        let mut outlined = canvas();
+        animation(|config| {
+            config.color = Rgba([255, 255, 255, 0]);
+            config.style.outline = Some(ResolvedTextOutline {
+                color: Rgba([255, 255, 255, 255]),
+                width: 2.0,
+            });
+        })
+        .draw(&mut outlined, 0.0);
+        assert!(painted(&outlined) > 0);
     }
 
     #[test]

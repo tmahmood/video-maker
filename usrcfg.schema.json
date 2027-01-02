@@ -1015,6 +1015,26 @@
         }
       ]
     },
+    "GradientDirection": {
+      "description": "Direction of a two-colour text gradient fill.",
+      "oneOf": [
+        {
+          "description": "Left to right.",
+          "type": "string",
+          "const": "horizontal"
+        },
+        {
+          "description": "Top to bottom.",
+          "type": "string",
+          "const": "vertical"
+        },
+        {
+          "description": "Top-left to bottom-right.",
+          "type": "string",
+          "const": "diagonal"
+        }
+      ]
+    },
     "GraphNodeConfig": {
       "description": "One node in a [`NodeGraphConfig`].\n\nEffect nodes accept the same tuning fields as [`AnimationConfig`]; a graph\nnode's `inputs` map connects ports such as `reveal` or math `a`/`b`/`c` to\nother node IDs. `transform` nodes use the `opacity`, `scale`, `rotation`,\n`offset_x` and `offset_y` ports, falling back to their same-named fields.",
       "type": "object",
@@ -2820,6 +2840,47 @@
             "null"
           ]
         },
+        "glow_color": {
+          "description": "Glow colour in any CSS colour format. Omit to follow the fill colour.\nSetting any glow field enables the glow.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "glow_opacity": {
+          "description": "Glow opacity from `0.0` to `1.0`. Defaults to `0.6`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "glow_radius": {
+          "description": "Glow halo radius in pixels (`0` disables the glow). Defaults to `12`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "gradient_color": {
+          "description": "Second gradient-fill colour in any CSS colour format. The fill blends\nfrom the text `color` to this colour; omit for a solid fill.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gradient_direction": {
+          "description": "Direction of the gradient fill. Defaults to `vertical`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GradientDirection"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "letter_spacing": {
           "description": "Extra space between letters in pixels. Negative values tighten the text.\nDefaults to `0`.",
           "type": [
@@ -2838,6 +2899,21 @@
         },
         "opacity": {
           "description": "Text opacity from `0.0` to `1.0`. Defaults to `1.0`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "outline_color": {
+          "description": "Outline colour in any CSS colour format. Setting any outline field\nenables the outline. Defaults to `#000000`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outline_width": {
+          "description": "Outline width in pixels (`0` disables the outline). Defaults to `2`.",
           "type": [
             "number",
             "null"
@@ -2875,6 +2951,45 @@
               "type": "null"
             }
           ]
+        },
+        "shadow_blur": {
+          "description": "Drop-shadow blur radius in pixels. `0` draws a sharp shadow. Defaults\nto `4`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "shadow_color": {
+          "description": "Drop-shadow colour in any CSS colour format. Setting any shadow field\nenables the shadow. Defaults to `#000000`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "shadow_offset_x": {
+          "description": "Horizontal drop-shadow offset in pixels (negative moves left). Defaults\nto `2`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "shadow_offset_y": {
+          "description": "Vertical drop-shadow offset in pixels (negative moves up). Defaults to\n`2`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "shadow_opacity": {
+          "description": "Drop-shadow opacity from `0.0` to `1.0`. Defaults to `0.7`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
         },
         "size": {
           "description": "Font size in pixels. Defaults to `48`.",
@@ -3078,6 +3193,47 @@
             "null"
           ]
         },
+        "glow_color": {
+          "description": "Glow colour in any CSS colour format. Omit to follow the fill colour.\nSetting any glow field enables the glow.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "glow_opacity": {
+          "description": "Glow opacity from `0.0` to `1.0`. Defaults to `0.6`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "glow_radius": {
+          "description": "Glow halo radius in pixels (`0` disables the glow). Defaults to `12`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "gradient_color": {
+          "description": "Second gradient-fill colour in any CSS colour format. The fill blends\nfrom the text `color` to this colour; omit for a solid fill.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gradient_direction": {
+          "description": "Direction of the gradient fill. Defaults to `vertical`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GradientDirection"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "letter_spacing": {
           "description": "Extra space between letters in pixels. Negative values tighten the text.\nDefaults to `0`.",
           "type": [
@@ -3096,6 +3252,21 @@
         },
         "opacity": {
           "description": "Text opacity from `0.0` to `1.0`. Defaults to `1.0`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "outline_color": {
+          "description": "Outline colour in any CSS colour format. Setting any outline field\nenables the outline. Defaults to `#000000`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outline_width": {
+          "description": "Outline width in pixels (`0` disables the outline). Defaults to `2`.",
           "type": [
             "number",
             "null"
@@ -3133,6 +3304,45 @@
               "type": "null"
             }
           ]
+        },
+        "shadow_blur": {
+          "description": "Drop-shadow blur radius in pixels. `0` draws a sharp shadow. Defaults\nto `4`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "shadow_color": {
+          "description": "Drop-shadow colour in any CSS colour format. Setting any shadow field\nenables the shadow. Defaults to `#000000`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "shadow_offset_x": {
+          "description": "Horizontal drop-shadow offset in pixels (negative moves left). Defaults\nto `2`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "shadow_offset_y": {
+          "description": "Vertical drop-shadow offset in pixels (negative moves up). Defaults to\n`2`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "shadow_opacity": {
+          "description": "Drop-shadow opacity from `0.0` to `1.0`. Defaults to `0.7`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
         },
         "size": {
           "description": "Font size in pixels. Defaults to `48`.",
@@ -3322,6 +3532,47 @@
             "null"
           ]
         },
+        "glow_color": {
+          "description": "Glow colour in any CSS colour format. Omit to follow the fill colour.\nSetting any glow field enables the glow.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "glow_opacity": {
+          "description": "Glow opacity from `0.0` to `1.0`. Defaults to `0.6`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "glow_radius": {
+          "description": "Glow halo radius in pixels (`0` disables the glow). Defaults to `12`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "gradient_color": {
+          "description": "Second gradient-fill colour in any CSS colour format. The fill blends\nfrom the text `color` to this colour; omit for a solid fill.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gradient_direction": {
+          "description": "Direction of the gradient fill. Defaults to `vertical`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GradientDirection"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "letter_spacing": {
           "description": "Extra space between letters in pixels. Negative values tighten the text.\nDefaults to `0`.",
           "type": [
@@ -3346,6 +3597,21 @@
           ],
           "format": "float"
         },
+        "outline_color": {
+          "description": "Outline colour in any CSS colour format. Setting any outline field\nenables the outline. Defaults to `#000000`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outline_width": {
+          "description": "Outline width in pixels (`0` disables the outline). Defaults to `2`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
         "position": {
           "description": "Where the text sits on the canvas. Defaults to `bottom-right`.",
           "anyOf": [
@@ -3356,6 +3622,45 @@
               "type": "null"
             }
           ]
+        },
+        "shadow_blur": {
+          "description": "Drop-shadow blur radius in pixels. `0` draws a sharp shadow. Defaults\nto `4`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "shadow_color": {
+          "description": "Drop-shadow colour in any CSS colour format. Setting any shadow field\nenables the shadow. Defaults to `#000000`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "shadow_offset_x": {
+          "description": "Horizontal drop-shadow offset in pixels (negative moves left). Defaults\nto `2`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "shadow_offset_y": {
+          "description": "Vertical drop-shadow offset in pixels (negative moves up). Defaults to\n`2`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "shadow_opacity": {
+          "description": "Drop-shadow opacity from `0.0` to `1.0`. Defaults to `0.7`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
         },
         "size": {
           "description": "Font size in pixels. Defaults to `32`.",

@@ -129,10 +129,11 @@ you:
 - adjust numeric settings with sliders that show a live value readout; optional
   fields follow their config default when untouched and have a reset button;
 - add an optional text watermark with position, size, letter spacing, colour,
-  opacity, margin, and an embedded or uploaded font; its Watermark card shows
-  a live static-image preview, and clicking the preview repositions the
-  watermark at the clicked canvas point; the X/Y position sliders are shown as
-  percentages of the canvas width and height;
+  opacity, margin, text effects (drop shadow, outline, glow and gradient fill),
+  and an embedded or uploaded font; its Watermark card shows a live
+  static-image preview, and clicking the preview repositions the watermark at
+  the clicked canvas point; the X/Y position sliders are shown as percentages
+  of the canvas width and height;
 - add an animated text overlay that stays visible above every image while a
   selected primary effect (pulse, wave, bounce, shake, glow, rainbow, Tron
   light cycle, a typewriter reveal or a drawn path) runs on its own timeline,
@@ -141,8 +142,8 @@ you:
   its Text animation card shows a
   live animated preview and exposes a saved-animation picker, text, primary and
   secondary effects, speed, strength, size, spacing, colours, opacity, position,
-  margin, coordinates and font controls, with X/Y position sliders shown as
-  percentages of the canvas;
+  margin, coordinates, font and text-effect controls, with X/Y position sliders
+  shown as percentages of the canvas;
 - arrange each image sequence on a timeline: drag or click an effect in the
   palette and drop it onto the Entry/Exit, Sub-effects or Motion lane; drag
   sub-animation and motion blocks to move their windows and drag block edges to
@@ -185,8 +186,8 @@ you:
   border width/colour and seed) and the shimmer options (band width, blur sigma
   and angle);
 - add multiple independent text clips to the timeline, move and resize them,
-  overlap them, and configure each clip's text style plus image-compatible
-  entry and exit effects;
+  overlap them, and configure each clip's text style and text effects plus
+  image-compatible entry and exit effects;
 - build and edit `node-graph` animations for entries, exits and sub-animations:
   add, remove and rename scalar, state, effect and merge nodes; connect ports
   and state sources; choose the output node; load presets for every built-in
@@ -281,6 +282,18 @@ color = "#ffffff"
 opacity = 0.8
 margin = 24
 # font = "fonts/MyFont.ttf" # optional; embedded DejaVu Sans by default
+shadow_color = "#000000"   # optional drop shadow; any shadow key enables it
+shadow_offset_x = 2
+shadow_offset_y = 2
+shadow_blur = 4
+shadow_opacity = 0.7
+# outline_color = "#000000" # optional outline; outline_width = 0 disables it
+# outline_width = 2
+# glow_color = "#00ffff"    # optional glow; omit colour to follow the fill
+# glow_radius = 12
+# glow_opacity = 0.6
+# gradient_color = "#8ab4ff" # optional two-colour fill; direction is
+# gradient_direction = "vertical" # horizontal | vertical | diagonal
 
 # Optional animated text drawn above every frame, independent of the image
 # animations and timeline.
@@ -300,6 +313,9 @@ margin = 24
 # x = 100                  # optional absolute coordinates
 # y = 40
 # font = "fonts/MyFont.ttf" # optional; embedded DejaVu Sans by default
+# Text effects work here too: shadow_color, shadow_offset_x, shadow_offset_y,
+# shadow_blur, shadow_opacity, outline_color, outline_width, glow_color,
+# glow_radius, glow_opacity, gradient_color, gradient_direction
 
 # Independent text clips can overlap and have their own image-style transitions.
 [[text_animations]]
@@ -1088,7 +1104,9 @@ margin = 24
 | `margin` | Distance from the canvas edges in pixels | `24` |
 | `x` | Absolute X coordinate of the text's left edge in pixels from the canvas's left edge (0–10000); overrides the horizontal anchor and margin | anchored |
 | `y` | Absolute Y coordinate of the text's top edge in pixels from the canvas's top edge (0–10000); overrides the vertical anchor and margin | anchored |
-| `path` | Ordered polyline points for `type = "path"`: `x` and `y` are normalized from `0.0` to `1.0` across the canvas width and height. Requires at least two points; up to 2048 are accepted | required for `path` |
+
+All shared [text styling effects](#text-styling-effects) are also accepted in
+`[watermark]`.
 
 Setting `x` and `y` positions the watermark's top-left corner directly. Either
 coordinate can be used on its own: the other axis keeps following `position`
@@ -1100,6 +1118,51 @@ corresponding canvas position.
 The embedded font is DejaVu Sans (see `assets/fonts/LICENSE-DejaVu.txt`). The
 watermark is drawn after all image compositing, so it stays sharp and identical
 for the whole video. It is also included in preview frames.
+
+### Text styling effects
+
+The same optional effect keys can be added to `[watermark]`, `[text_animation]`,
+`[[text_animations]]`, timeline text clip inspectors, and text animation gallery
+presets. They are flattened at the top level of those sections (no nested
+table). With no effect keys set, text renders exactly as plain text.
+
+```toml
+[watermark]
+text = "Styled title"
+color = "#ffffff"
+shadow_color = "#000000"
+shadow_offset_x = 3
+shadow_offset_y = 3
+shadow_blur = 5
+shadow_opacity = 0.75
+outline_color = "#102030"
+outline_width = 2
+glow_color = "#00d5ff"
+glow_radius = 14
+glow_opacity = 0.55
+gradient_color = "#ff66cc"
+gradient_direction = "vertical"  # horizontal | vertical | diagonal
+```
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `shadow_color` | Any CSS colour for the drop shadow. Setting any `shadow_*` field enables the shadow | `#000000` |
+| `shadow_offset_x` | Horizontal shadow offset in pixels (`-1000`–`1000`; negative moves left) | `2` |
+| `shadow_offset_y` | Vertical shadow offset in pixels (`-1000`–`1000`; negative moves up) | `2` |
+| `shadow_blur` | Shadow blur radius in pixels (`0`–`200`; `0` is a sharp shadow) | `4` |
+| `shadow_opacity` | Shadow opacity (`0.0`–`1.0`) | `0.7` |
+| `outline_color` | Any CSS colour for the outline. Setting any `outline_*` field enables it | `#000000` |
+| `outline_width` | Outline width in pixels (`0`–`200`; `0` disables the outline) | `2` |
+| `glow_color` | Any CSS colour for the persistent glow halo. Omit to follow the fill colour. Setting any `glow_*` field enables the glow | fill colour |
+| `glow_radius` | Glow halo radius in pixels (`0`–`200`; `0` disables the glow) | `12` |
+| `glow_opacity` | Glow opacity (`0.0`–`1.0`) | `0.6` |
+| `gradient_color` | Second colour for a vertical/horizontal/diagonal gradient fill blending from the text `color`. Omit for a solid fill | off |
+| `gradient_direction` | Gradient direction: `horizontal`, `vertical` or `diagonal` | `vertical` |
+
+Effects are composited in the order shadow → glow → outline → fill. Because
+every text section shares the same renderer, shadows, outlines, glows and
+gradients behave the same on static watermarks, animated text overlays and
+timeline clips.
 
 ### `[text_animation]` — animated text over every frame
 
@@ -1148,6 +1211,11 @@ margin = 24
 | `x` | Absolute X coordinate of the text's left edge in pixels from the canvas's left edge (0–10000); overrides the horizontal anchor and margin | anchored |
 | `y` | Absolute Y coordinate of the text's top edge in pixels from the canvas's top edge (0–10000); overrides the vertical anchor and margin | anchored |
 
+All shared [text styling effects](#text-styling-effects) are also accepted in
+`[text_animation]`. The `glow` animation effect can be combined with a
+persistent `glow_radius` style; `rainbow` and `color-transition` still animate
+the fill colour used by the other layers and gradients.
+
 The Text animation card in the web interface shows a live animated preview
 over the selected image, rendered with the image animations and motion
 disabled so only the text effect is visible. Periodic previews loop one full
@@ -1169,7 +1237,8 @@ independent and may overlap; each active clip is rendered above the image and
 other text layers. Existing `[text_animation]` remains the continuous,
 whole-video overlay and can be used alongside these clips.
 
-The text style and animation keys are the same as `[text_animation]`. Optional
+The text style, animation and effect keys are the same as `[text_animation]`
+(including the shared text styling effects). Optional
 `[text_animations.entry]` and `[text_animations.exit]` tables use the same
 animation types and options as `[images.entry]` and `[images.exit]`, including
 `node-graph`; choose `type = "none"` to disable either transition. The web
@@ -1183,9 +1252,10 @@ The web interface's home page includes a reusable text animation gallery. It
 stores named animation styles in the SQLite database and deliberately omits the
 text content and font selection: entries keep only the primary and secondary
 effects, speed, strength, size, letter spacing, colours, opacity, position,
-margin, X/Y coordinates and any drawn `path` points. Gallery previews render with the embedded DejaVu
-Sans font and either sample text or preview text typed in the editor, and that
-preview text is never saved.
+margin, X/Y coordinates, any drawn `path` points, and all shared text styling
+effects (shadow, outline, glow and gradient). Gallery previews render with the
+embedded DejaVu Sans font and either sample text or preview text typed in the
+editor, and that preview text is never saved.
 
 Applying a saved animation to a session or template copies its animation and
 styling fields into the selected project while preserving that project's own

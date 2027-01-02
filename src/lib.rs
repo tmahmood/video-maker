@@ -40,7 +40,8 @@
 //! See the crate README for a complete example of both files.
 
 pub use animation_builder_core::{
-    animation, app_config, config, effects, logging, motion, node_graph, text_animation, watermark,
+    animation, app_config, config, effects, logging, motion, node_graph, text_animation,
+    text_style, watermark,
 };
 pub use animation_builder_render::{ffmpeg, render, Engine};
 pub use animation_builder_web as web;
@@ -52,16 +53,18 @@ use anyhow::Result;
 pub use animation_builder_core::app_config::AppConfig;
 pub use animation_builder_core::config::{
     AnimationConfig, AnimationKind, CarouselConfig, CrossfadeConfig, Direction, Easing,
-    EffectsConfig, Fit, ImageConfig, InitOptions, InitReport, MotionConfig, MotionKind,
-    OutputConfig, ResolvedAnimation, ResolvedConfig, ResolvedMotion, ResolvedShowcase,
+    EffectsConfig, Fit, GradientDirection, ImageConfig, InitOptions, InitReport, MotionConfig,
+    MotionKind, OutputConfig, ResolvedAnimation, ResolvedConfig, ResolvedMotion, ResolvedShowcase,
     ResolvedSubAnimation, ResolvedTextAnimation, ResolvedTransition, ResolvedWatermark,
     RippleCount, ShowcaseConfig, ShowcaseFrameCounts, SubAnimationConfig, SubAnimationMode,
     TextAnimationConfig, TextAnimationKind, TextAnimationPathPoint, TextAnimationPreset,
-    TextAnimationSecondary, TransitionConfig, UserConfig, WatermarkConfig, WatermarkPosition,
+    TextAnimationSecondary, TextStyleConfig, TransitionConfig, UserConfig, WatermarkConfig,
+    WatermarkPosition,
 };
 pub use animation_builder_core::node_graph::{
     builtin_preset, GraphNodeConfig, GraphNodeKind, MathOp, NodeGraphConfig,
 };
+pub use animation_builder_core::text_style::ResolvedTextStyle;
 pub use animation_builder_render::render::{render_preview_frame, save_preview_png, RenderReport};
 pub use animation_builder_web::{serve as serve_web, WebOptions};
 

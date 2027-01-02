@@ -2714,6 +2714,47 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   Clippy with `-D warnings`, rustdoc with `-D warnings`, `cargo fmt --check`,
   embedded JavaScript syntax checking and `git diff --check` pass.
 
+### CR-104 — Text shadow, outline, glow and gradient effects
+
+- **Status:** done (`feature/text-styling-effects`; not merged)
+- **Request:** add text shadow and more styling effects to make text look nicer
+  everywhere it is rendered.
+- **Implementation:**
+  - Add a shared `TextStyleConfig` flattened into `[watermark]`,
+    `[text_animation]`, `[[text_animations]]` and gallery presets with optional
+    drop shadow (`shadow_color`, `shadow_offset_x`, `shadow_offset_y`,
+    `shadow_blur`, `shadow_opacity`), outline (`outline_color`,
+    `outline_width`), persistent glow (`glow_color`, `glow_radius`,
+    `glow_opacity`) and two-colour gradient fill (`gradient_color`,
+    `gradient_direction`: `horizontal`, `vertical`, `diagonal`). Setting any
+    field in an effect group enables it; omitting every field preserves the
+    legacy plain-text output and fast path.
+  - Validate ranges and CSS colours in `resolve_text_style` for both watermarks
+    and animated text, expose resolved layers through `ResolvedTextStyle`, and
+    keep all style fields in preset capture/apply/roundtrip and web gallery
+    preset fields.
+  - Add a shared deterministic CPU compositor in `text_style.rs` that renders
+    shadow, persistent/animated glow, dilation-based outline and antialiased
+    gradient fill in a text-sized tile, with canvas clipping and opacity.
+  - Add Text effects controls to the Watermark, Text animation, gallery editor
+    and timeline text clip inspector, exposing all style fields.
+  - Update README, generated `usrcfg.schema.json`, public re-exports and
+    regression tests.
+- **Tasks:**
+  - [x] Add shared config/resolved style types, validation, flattening and
+    preset support.
+  - [x] Implement shared styled glyph renderer and integrate watermarks and
+    animated text while preserving the unstyled path.
+  - [x] Wire all style fields into web editors and gallery presets.
+  - [x] Update schema, README and public exports.
+  - [x] Add core, web, schema and render pipeline coverage.
+  - [x] Run formatting, Clippy, full workspace tests, rustdoc, JavaScript
+    syntax and diff checks.
+- **Verification:** `cargo test --workspace` passes (247 tests and one doctest);
+  Clippy with `-D warnings`, rustdoc with `-D warnings`, `cargo fmt --check`,
+  embedded JavaScript syntax checking, schema synchronization and
+  `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

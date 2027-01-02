@@ -177,6 +177,43 @@ fn schema_covers_nested_config_and_animation_types() {
     assert!(schema["$defs"]["WatermarkPosition"]
         .to_string()
         .contains("bottom-right"));
+    for object in [
+        &schema["$defs"]["WatermarkConfig"],
+        &schema["$defs"]["TextAnimationConfig"],
+        &schema["$defs"]["TextAnimationTrackConfig"],
+    ] {
+        for property in [
+            "shadow_color",
+            "shadow_offset_x",
+            "shadow_offset_y",
+            "shadow_blur",
+            "shadow_opacity",
+            "outline_color",
+            "outline_width",
+            "glow_color",
+            "glow_radius",
+            "glow_opacity",
+            "gradient_color",
+            "gradient_direction",
+        ] {
+            assert!(
+                object["properties"][property].is_object(),
+                "missing text style property {property}"
+            );
+            assert!(
+                !object["required"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|required| required == property),
+                "text style property {property} must be optional"
+            );
+        }
+    }
+    let directions = schema["$defs"]["GradientDirection"].to_string();
+    for direction in ["horizontal", "vertical", "diagonal"] {
+        assert!(directions.contains(direction));
+    }
 }
 
 #[test]

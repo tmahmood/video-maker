@@ -624,6 +624,84 @@ fn watermark_is_on_every_frame_and_respects_its_options() {
 }
 
 #[test]
+fn text_style_effects_render_for_watermarks_and_animated_text() {
+    let dir = tempfile::tempdir().unwrap();
+    make_sized_image(&dir.path().join("a.png"), 160, 90, [20, 20, 20]);
+    let path = dir.path().join("usrcfg.toml");
+    let render = |watermark_style: &str, animation_style: &str| {
+        std::fs::write(
+            &path,
+            format!(
+                r##"
+                [output]
+                width = 160
+                height = 90
+                background = "#000000"
+
+                [[images]]
+                path = "a.png"
+                duration = 0.5
+                fit = "stretch"
+                [images.entry]
+                type = "none"
+                [images.exit]
+                type = "none"
+
+                [watermark]
+                text = "FX"
+                size = 26
+                position = "top-left"
+                x = 4
+                y = 4
+                color = "#ffffff"
+                {watermark_style}
+
+                [text_animation]
+                text = "FX"
+                type = "none"
+                size = 26
+                position = "bottom-right"
+                x = 60
+                y = 50
+                color = "#ffffff"
+                {animation_style}
+            "##,
+            ),
+        )
+        .unwrap();
+        let config = animation_builder::UserConfig::load(&path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &path, 0, 0.1)
+            .unwrap()
+    };
+
+    let base = render("", "");
+    let effects = [
+        ("shadow", "shadow_color = \"#ff0000\"\nshadow_offset_x = 3\nshadow_offset_y = 3\nshadow_blur = 2\nshadow_opacity = 0.9"),
+        ("outline", "outline_color = \"#0000ff\"\noutline_width = 2"),
+        ("glow", "glow_color = \"#00ff00\"\nglow_radius = 6\nglow_opacity = 0.7"),
+        ("gradient", "gradient_color = \"#ff00ff\"\ngradient_direction = \"horizontal\""),
+    ];
+    for (name, style) in effects {
+        let styled_watermark = render(style, "");
+        assert_ne!(
+            base, styled_watermark,
+            "watermark {name} style should change the rendered frame"
+        );
+        assert_eq!(
+            styled_watermark,
+            render(style, ""),
+            "watermark {name} style should render deterministically"
+        );
+        let styled_animation = render("", style);
+        assert_ne!(
+            base, styled_animation,
+            "animated text {name} style should change the rendered frame"
+        );
+    }
+}
+
+#[test]
 fn liquid_transitions_render_entry_exit_and_options() {
     let dir = tempfile::tempdir().unwrap();
     make_image(&dir.path().join("a.png"), [255, 0, 0]);

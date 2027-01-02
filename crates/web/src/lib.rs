@@ -3026,6 +3026,7 @@ mod tests {
             margin: Some(2.0),
             x,
             y,
+            style: Default::default(),
         }
     }
 
@@ -3049,6 +3050,7 @@ mod tests {
             x: None,
             y: None,
             path: None,
+            style: Default::default(),
         }
     }
 
@@ -3071,6 +3073,18 @@ mod tests {
                 "margin": 12,
                 "x": 30,
                 "y": 40,
+                "shadow_color": "#010203",
+                "shadow_offset_x": -3,
+                "shadow_offset_y": 4,
+                "shadow_blur": 5,
+                "shadow_opacity": 0.5,
+                "outline_color": "#aabbcc",
+                "outline_width": 1.5,
+                "glow_color": "#00ffff",
+                "glow_radius": 8,
+                "glow_opacity": 0.4,
+                "gradient_color": "#0000ff",
+                "gradient_direction": "horizontal",
                 "text": "MUST NOT BE STORED",
                 "font": "fonts/custom.ttf"
             }
@@ -3086,6 +3100,15 @@ mod tests {
         assert_eq!(serialized["config"]["type"], "bounce");
         assert_eq!(serialized["config"]["secondary_effect"], "color-transition");
         assert_eq!(serialized["config"]["color_to"], "#0000ff");
+        assert_eq!(serialized["config"]["shadow_color"], "#010203");
+        assert_eq!(serialized["config"]["shadow_offset_x"], -3.0);
+        assert_eq!(serialized["config"]["shadow_blur"], 5.0);
+        assert_eq!(serialized["config"]["outline_color"], "#aabbcc");
+        assert_eq!(serialized["config"]["outline_width"], 1.5);
+        assert_eq!(serialized["config"]["glow_radius"], 8.0);
+        assert!((serialized["config"]["glow_opacity"].as_f64().unwrap() - 0.4).abs() < 1e-5);
+        assert_eq!(serialized["config"]["gradient_color"], "#0000ff");
+        assert_eq!(serialized["config"]["gradient_direction"], "horizontal");
         assert!(serialized["preview_url"]
             .as_str()
             .unwrap()
@@ -3195,6 +3218,21 @@ mod tests {
             .await
             .err()
             .expect("invalid preset should be rejected");
+        assert_eq!(error.status, StatusCode::BAD_REQUEST);
+        let invalid_style = CreateTextAnimation {
+            name: None,
+            config: TextAnimationPreset {
+                style: animation_builder_core::config::TextStyleConfig {
+                    shadow_blur: Some(-1.0),
+                    ..Default::default()
+                },
+                ..TextAnimationPreset::default()
+            },
+        };
+        let error = create_text_animation(State(state.clone()), Json(invalid_style))
+            .await
+            .err()
+            .expect("invalid text style should be rejected");
         assert_eq!(error.status, StatusCode::BAD_REQUEST);
 
         let status = delete_text_animation(State(state.clone()), AxumPath(created.id.clone()))
@@ -3615,6 +3653,7 @@ mod tests {
             speed: 2.0,
             strength: 1.0,
             path: Vec::new(),
+            style: Default::default(),
         };
         assert_eq!(one_shot_text_animation_duration(&text), Some(1.0));
         let mut slow = text.clone();
@@ -4086,6 +4125,16 @@ mod tests {
         assert!(INDEX_HTML.contains("TEXT_ANIMATION_SECONDARY_EFFECTS"));
         assert!(INDEX_HTML.contains("Primary effect"));
         assert!(INDEX_HTML.contains("Secondary effect"));
+        assert!(INDEX_HTML.contains("id=\"text-animation-style-fields\""));
+        assert!(INDEX_HTML.contains("id=\"watermark-style-fields\""));
+        assert!(INDEX_HTML.contains("function textStyleFields"));
+        assert!(INDEX_HTML.contains("TEXT_STYLE_FIELDS"));
+        assert!(INDEX_HTML.contains("shadow_color"));
+        assert!(INDEX_HTML.contains("outline_width"));
+        assert!(INDEX_HTML.contains("glow_radius"));
+        assert!(INDEX_HTML.contains("gradient_color"));
+        assert!(INDEX_HTML.contains("gradient_direction"));
+        assert!(INDEX_HTML.contains("GRADIENT_DIRECTIONS"));
     }
 
     #[test]
@@ -4098,6 +4147,7 @@ mod tests {
         assert!(INDEX_HTML.contains("id=\"gallery-path-overlay\""));
         assert!(INDEX_HTML.contains("id=\"gallery-path-tools\""));
         assert!(INDEX_HTML.contains("id=\"gallery-path-reset\""));
+        assert!(INDEX_HTML.contains("id=\"gallery-style-fields\""));
         assert!(INDEX_HTML.contains("Preview text (not saved)"));
         assert!(INDEX_HTML.contains("Only the animation and styling are stored — never the text"));
         assert!(INDEX_HTML.contains("id=\"text-animation-preset\""));
@@ -4125,6 +4175,8 @@ mod tests {
         assert!(INDEX_HTML.contains("const clipPathPad = clip.type === 'path'"));
         assert!(INDEX_HTML.contains("field('Effect', typeInput)"));
         assert!(INDEX_HTML.contains("selectControl(ANIMATION_TYPES, animation.type"));
+        assert!(INDEX_HTML.contains("label: 'Text effects'"));
+        assert!(INDEX_HTML.contains("textStyleFields("));
         assert!(INDEX_HTML.contains("Text clips are independent and may overlap."));
         assert!(APP_CSS.contains(".timeline-block.text {"));
     }

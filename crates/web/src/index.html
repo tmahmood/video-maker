@@ -105,6 +105,10 @@
                 <div id="gallery-y-field"></div>
               </div>
             </div>
+            <div class="mt-2.5 border-t border-base-300 pt-2">
+              <h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60">Text effects</h4>
+              <div id="gallery-style-fields" class="field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2"></div>
+            </div>
             <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
               <button type="button" id="save-text-animation" class="btn btn-primary btn-sm">Save animation</button>
               <button type="button" id="cancel-text-animation" class="btn btn-ghost btn-sm">Cancel</button>
@@ -282,6 +286,10 @@
                         </label>
                       </div>
                     </div>
+                    <div class="mt-2.5 border-t border-base-300 pt-2">
+                      <h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60">Text effects</h4>
+                      <div id="watermark-style-fields" class="field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2"></div>
+                    </div>
                     <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
                       <label class="btn btn-ghost btn-sm">
                         Upload font
@@ -352,6 +360,10 @@
                           <select id="text-animation-font" class="select select-sm w-full"></select>
                         </label>
                       </div>
+                    </div>
+                    <div class="mt-2.5 border-t border-base-300 pt-2">
+                      <h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60">Text effects</h4>
+                      <div id="text-animation-style-fields" class="field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2"></div>
                     </div>
                   </div>
                 </div>
@@ -448,9 +460,17 @@ function textAnimationSpeedLabel(kind) {
 function textAnimationSpeedDefault(kind) {
   return kind === 'typewriter' ? 5 : 0.5;
 }
+const GRADIENT_DIRECTIONS = ['horizontal', 'vertical', 'diagonal'];
+const TEXT_STYLE_FIELDS = [
+  'shadow_color', 'shadow_offset_x', 'shadow_offset_y', 'shadow_blur', 'shadow_opacity',
+  'outline_color', 'outline_width',
+  'glow_color', 'glow_radius', 'glow_opacity',
+  'gradient_color', 'gradient_direction'
+];
 const TEXT_ANIMATION_PRESET_FIELDS = [
   'type', 'secondary_effect', 'speed', 'strength', 'size', 'letter_spacing',
-  'color', 'color_to', 'opacity', 'position', 'margin', 'x', 'y', 'path'
+  'color', 'color_to', 'opacity', 'position', 'margin', 'x', 'y', 'path',
+  ...TEXT_STYLE_FIELDS
 ];
 const WATERMARK_POSITIONS = [
   'top-left', 'top-center', 'top-right',
@@ -561,6 +581,42 @@ function ensureTextAnimation() {
   config.text_animation ||= { text: '' };
   if (typeof config.text_animation.text !== 'string') config.text_animation.text = '';
   return config.text_animation;
+}
+
+function textStyleFields(getTarget, ensureTarget, onChange) {
+  const current = () => getTarget() || {};
+  const update = (key, value) => {
+    const target = getTarget() || ensureTarget?.() || {};
+    bindNullable(target, key, value);
+    onChange?.();
+  };
+  const colorInput = (key, placeholder) => h('input', {
+    type: 'text',
+    class: 'input input-sm w-full',
+    value: current()[key] || '',
+    placeholder,
+    autocomplete: 'off',
+    oninput: (event) => update(key, event.target.value || null)
+  });
+  const numberInput = (key, attrs) => numberControl(current()[key], (value) => update(key, value), attrs);
+  return [
+    field('Shadow colour', colorInput('shadow_color', '#000000')),
+    field('Shadow X (px)', numberInput('shadow_offset_x', { min: '-1000', max: '1000', step: '1', placeholder: '2' })),
+    field('Shadow Y (px)', numberInput('shadow_offset_y', { min: '-1000', max: '1000', step: '1', placeholder: '2' })),
+    field('Shadow blur', numberInput('shadow_blur', { min: '0', max: '200', step: '1', placeholder: '4' })),
+    field('Shadow opacity', numberInput('shadow_opacity', { min: '0', max: '1', step: '0.05', placeholder: '0.7' })),
+    field('Outline colour', colorInput('outline_color', '#000000')),
+    field('Outline width (px)', numberInput('outline_width', { min: '0', max: '200', step: '1', placeholder: '2' })),
+    field('Glow colour', colorInput('glow_color', 'Same as fill')),
+    field('Glow radius (px)', numberInput('glow_radius', { min: '0', max: '200', step: '1', placeholder: '12' })),
+    field('Glow opacity', numberInput('glow_opacity', { min: '0', max: '1', step: '0.05', placeholder: '0.6' })),
+    field('Gradient colour', colorInput('gradient_color', 'Off')),
+    field('Gradient direction', selectControl(
+      [{ value: '', label: 'Default (vertical)' }, ...GRADIENT_DIRECTIONS],
+      current().gradient_direction ?? null,
+      (value) => update('gradient_direction', value)
+    ))
+  ];
 }
 
 const textPathBoundCanvases = new WeakSet();
@@ -2427,6 +2483,14 @@ function renderTextAnimationGalleryEditor() {
   const colorTo = $('#gallery-color-to');
   colorTo.value = config.color_to ?? '';
   colorTo.oninput = (event) => update('color_to', event.target.value || null);
+  const styleContainer = $('#gallery-style-fields');
+  if (styleContainer) {
+    styleContainer.replaceChildren(...textStyleFields(
+      () => galleryEditor?.config,
+      () => galleryEditor?.config || {},
+      () => scheduleTextAnimationGalleryPreviewRefresh()
+    ));
+  }
   syncGalleryTextPathTools();
 }
 
@@ -3184,6 +3248,14 @@ function renderWatermark() {
     if ((watermark.font ?? '') === option.value) item.selected = true;
     font.append(item);
   }
+  const styleContainer = $('#watermark-style-fields');
+  if (styleContainer) {
+    styleContainer.replaceChildren(...textStyleFields(
+      () => config.watermark,
+      () => ensureWatermark(),
+      () => scheduleWatermarkPreviewRefresh()
+    ));
+  }
 }
 
 function textAnimationPreviewSource() {
@@ -3377,6 +3449,14 @@ function renderTextAnimation() {
     item.textContent = option.label;
     if ((textAnimation.font ?? '') === option.value) item.selected = true;
     font.append(item);
+  }
+  const styleContainer = $('#text-animation-style-fields');
+  if (styleContainer) {
+    styleContainer.replaceChildren(...textStyleFields(
+      () => config.text_animation,
+      () => ensureTextAnimation(),
+      () => scheduleTextAnimationPreviewRefresh()
+    ));
   }
   renderTextAnimationPresetSelect();
   syncTextAnimationPathTools();
@@ -4928,11 +5008,19 @@ function textClipTimelineInspector(textIndex) {
     field('Y position (px)', yInput),
     ...(clipPathPad ? [clipPathPad] : [])
   );
+  const effectsGroup = h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
+    ...textStyleFields(
+      () => clip,
+      () => clip,
+      () => scheduleAnimationPreviewRefresh()
+    )
+  );
   const entry = textClipTransitionEditor(clip, 'entry', textIndex);
   const exit = textClipTransitionEditor(clip, 'exit', textIndex);
   const groups = [
     { id: 'text', label: 'Text and timing', content: textGroup },
     { id: 'style', label: 'Text style', content: styleGroup },
+    { id: 'effects', label: 'Text effects', content: effectsGroup },
     { id: 'entry', label: 'Entry effect', content: entry },
     { id: 'exit', label: 'Exit effect', content: exit }
   ];

@@ -9,6 +9,7 @@ use anyhow::{anyhow, Result};
 use image::{Rgba, RgbaImage};
 
 use crate::config::{ResolvedWatermark, WatermarkPosition};
+use crate::text_style::{blend, draw_placed_glyphs, PlacedGlyph, ResolvedTextStyle};
 
 /// Embedded default font (DejaVu Sans, see `assets/fonts/LICENSE-DejaVu.txt`).
 const DEFAULT_FONT: &[u8] = include_bytes!("../../../assets/fonts/DejaVuSans.ttf");
@@ -37,6 +38,7 @@ pub struct Watermark {
     margin: f32,
     x: Option<f32>,
     y: Option<f32>,
+    style: ResolvedTextStyle,
 }
 
 impl Watermark {
@@ -55,12 +57,16 @@ impl Watermark {
             margin: config.margin,
             x: config.x,
             y: config.y,
+            style: config.style.clone(),
         })
     }
 
     /// Draw the watermark onto `canvas`, replacing its pixels in place.
     pub fn draw(&self, canvas: &mut RgbaImage) {
-        if self.text.is_empty() || self.opacity <= 0.0 || self.color.0[3] == 0 {
+        if self.text.is_empty() || self.opacity <= 0.0 {
+            return;
+        }
+        if self.style.is_empty() && self.color.0[3] == 0 {
             return;
         }
 
@@ -72,6 +78,40 @@ impl Watermark {
         let (left, top) = self.origin(canvas, width, height);
         let baseline = top + ascent;
 
+        if self.style.is_empty() {
+            let mut caret = left;
+            let mut previous = None;
+            for character in self.text.chars() {
+                let id = scaled.glyph_id(character);
+                if let Some(previous) = previous {
+                    caret += scaled.kern(previous, id);
+                }
+                let glyph = Glyph {
+                    id,
+                    scale,
+                    position: point(caret, baseline),
+                };
+                if let Some(outlined) = scaled.outline_glyph(glyph) {
+                    let bounds = outlined.px_bounds();
+                    let origin_x = bounds.min.x.round() as i32;
+                    let origin_y = bounds.min.y.round() as i32;
+                    let color = self.color;
+                    let opacity = self.opacity;
+                    outlined.draw(|x, y, coverage| {
+                        let x = x as i32 + origin_x;
+                        let y = y as i32 + origin_y;
+                        if x >= 0 && y >= 0 {
+                            blend(canvas, x as u32, y as u32, coverage, color, opacity);
+                        }
+                    });
+                }
+                caret += scaled.h_advance(id) + self.letter_spacing;
+                previous = Some(id);
+            }
+            return;
+        }
+
+        let mut glyphs = Vec::new();
         let mut caret = left;
         let mut previous = None;
         for character in self.text.chars() {
@@ -79,28 +119,25 @@ impl Watermark {
             if let Some(previous) = previous {
                 caret += scaled.kern(previous, id);
             }
-            let glyph = Glyph {
+            glyphs.push(PlacedGlyph {
                 id,
-                scale,
-                position: point(caret, baseline),
-            };
-            if let Some(outlined) = scaled.outline_glyph(glyph) {
-                let bounds = outlined.px_bounds();
-                let origin_x = bounds.min.x.round() as i32;
-                let origin_y = bounds.min.y.round() as i32;
-                let color = self.color;
-                let opacity = self.opacity;
-                outlined.draw(|x, y, coverage| {
-                    let x = x as i32 + origin_x;
-                    let y = y as i32 + origin_y;
-                    if x >= 0 && y >= 0 {
-                        blend(canvas, x as u32, y as u32, coverage, color, opacity);
-                    }
-                });
-            }
+                position: (caret, baseline),
+                color: self.color,
+                opacity: self.opacity,
+            });
             caret += scaled.h_advance(id) + self.letter_spacing;
             previous = Some(id);
         }
+        draw_placed_glyphs(
+            canvas,
+            &self.font,
+            scale,
+            &glyphs,
+            &self.style,
+            self.color,
+            None,
+            self.opacity,
+        );
     }
 
     /// Width of the laid-out text in pixels, including kerning and letter
@@ -156,32 +193,6 @@ impl Watermark {
     }
 }
 
-/// Alpha-composite one antialiased glyph sample onto the canvas.
-fn blend(canvas: &mut RgbaImage, x: u32, y: u32, coverage: f32, color: Rgba<u8>, opacity: f32) {
-    if x >= canvas.width() || y >= canvas.height() {
-        return;
-    }
-    let source_alpha = coverage.clamp(0.0, 1.0) * opacity * (color.0[3] as f32 / 255.0);
-    if source_alpha <= 0.0 {
-        return;
-    }
-
-    let pixel = canvas.get_pixel_mut(x, y);
-    let destination_alpha = pixel.0[3] as f32 / 255.0;
-    let inverse = 1.0 - source_alpha;
-    let output_alpha = source_alpha + destination_alpha * inverse;
-    if output_alpha <= 0.0 {
-        return;
-    }
-    for channel in 0..3 {
-        let value = (color.0[channel] as f32 * source_alpha
-            + pixel.0[channel] as f32 * destination_alpha * inverse)
-            / output_alpha;
-        pixel.0[channel] = value.round().clamp(0.0, 255.0) as u8;
-    }
-    pixel.0[3] = (output_alpha * 255.0).round().clamp(0.0, 255.0) as u8;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,6 +212,7 @@ mod tests {
             margin: 4.0,
             x: None,
             y: None,
+            style: ResolvedTextStyle::default(),
         };
         overrides(&mut config);
         Watermark::load(&config).unwrap()
@@ -293,6 +305,75 @@ mod tests {
                 .sum::<u64>()
         };
         assert!(brightness(&faded) < brightness(&base));
+    }
+
+    #[test]
+    fn shared_text_style_layers_change_watermark_rendering() {
+        use crate::text_style::{
+            ResolvedTextGlow, ResolvedTextGradient, ResolvedTextOutline, ResolvedTextShadow,
+        };
+
+        let render = |style: ResolvedTextStyle| {
+            let mut image = canvas();
+            watermark(|config| config.style = style).draw(&mut image);
+            image
+        };
+        let base = render(ResolvedTextStyle::default());
+        let shadow = render(ResolvedTextStyle {
+            shadow: Some(ResolvedTextShadow {
+                color: Rgba([255, 0, 0, 255]),
+                offset_x: 4.0,
+                offset_y: 4.0,
+                blur: 2.0,
+                opacity: 0.9,
+            }),
+            ..ResolvedTextStyle::default()
+        });
+        let outline = render(ResolvedTextStyle {
+            outline: Some(ResolvedTextOutline {
+                color: Rgba([0, 0, 255, 255]),
+                width: 2.0,
+            }),
+            ..ResolvedTextStyle::default()
+        });
+        let glow = render(ResolvedTextStyle {
+            glow: Some(ResolvedTextGlow {
+                color: Some(Rgba([0, 255, 0, 255])),
+                radius: 8.0,
+                opacity: 0.8,
+            }),
+            ..ResolvedTextStyle::default()
+        });
+        let gradient = render(ResolvedTextStyle {
+            gradient: Some(ResolvedTextGradient {
+                color: Rgba([255, 0, 255, 255]),
+                direction: crate::config::GradientDirection::Vertical,
+            }),
+            ..ResolvedTextStyle::default()
+        });
+        for (name, styled) in [
+            ("shadow", &shadow),
+            ("outline", &outline),
+            ("glow", &glow),
+            ("gradient", &gradient),
+        ] {
+            assert_ne!(&base, styled, "{name} should change rendering");
+        }
+
+        // A transparent fill can still show an outline.
+        let mut image = canvas();
+        watermark(|config| {
+            config.color = Rgba([255, 255, 255, 0]);
+            config.style = ResolvedTextStyle {
+                outline: Some(ResolvedTextOutline {
+                    color: Rgba([255, 255, 255, 255]),
+                    width: 2.0,
+                }),
+                ..ResolvedTextStyle::default()
+            };
+        })
+        .draw(&mut image);
+        assert!(painted(&image) > 0);
     }
 
     #[test]

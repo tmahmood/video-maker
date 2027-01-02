@@ -11,4 +11,5 @@ pub mod logging;
 pub mod motion;
 pub mod node_graph;
 pub mod text_animation;
+pub mod text_style;
 pub mod watermark;
