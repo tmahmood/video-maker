@@ -450,7 +450,7 @@ const EASINGS = [
 ];
 const FITS = ['contain', 'cover', 'stretch'];
 const DIRECTIONS = ['left', 'right', 'up', 'down'];
-const MOTION_KINDS = ['ken-burns', 'float', 'wave', 'ripple', 'lens', 'shimmer'];
+const MOTION_KINDS = ['ken-burns', 'float', 'wave', 'ripple', 'lens', 'shimmer', 'confetti'];
 const MODES = ['pulse', 'in', 'out'];
 const TEXT_ANIMATION_KINDS = ['none', 'pulse', 'wave', 'bounce', 'shake', 'glow', 'rainbow', 'tron-light-cycle', 'typewriter', 'path'];
 const TEXT_ANIMATION_SECONDARY_EFFECTS = ['none', 'color-transition'];
@@ -3589,6 +3589,21 @@ function motionEditor(getMotion, setMotion, allowInherit, settings = {}) {
       field('Band width', numberControl(current().width, (value) => set('width', value), { min: '0.01', max: '2', step: '0.01', placeholder: '0.2' })),
       field('Blur sigma', numberControl(current().shimmer_blur, (value) => set('shimmer_blur', value), { min: '0', max: '100', step: '0.5', placeholder: '16' })),
       field('Angle (°)', numberControl(current().degrees, (value) => set('degrees', value), { min: '-360', max: '360', step: '1', placeholder: '-30' }))
+    ),
+    confetti: motionBox('confetti', 'Confetti',
+      field('Pieces', integerControl(current().confetti_count, (value) => set('confetti_count', value), { min: 1, max: 500, placeholder: '100' })),
+      field('Piece size', numberControl(current().confetti_size, (value) => set('confetti_size', value), { min: '0.005', max: '0.2', step: '0.005', placeholder: '0.025' })),
+      field('Colours', h('input', {
+        type: 'text',
+        class: 'input input-sm w-full',
+        value: Array.isArray(current().confetti_colors) ? current().confetti_colors.join(', ') : '',
+        placeholder: 'Default palette',
+        autocomplete: 'off',
+        oninput: (event) => {
+          const colors = event.target.value.split(',').map((color) => color.trim()).filter(Boolean);
+          set('confetti_colors', colors.length ? colors : null);
+        }
+      }))
     )
   };
   const kindBoxes = Object.values(movementFields);

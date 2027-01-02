@@ -183,8 +183,8 @@ you:
   (columns, rows, depth, scatter, 3D tilt and seed), the burn options
   (raggedness, char band, ember width, glow, fire colour and seed), the
   corner-converge options (copy scale, center image, travel, rotation, stagger,
-  border width/colour and seed) and the shimmer options (band width, blur sigma
-  and angle);
+  border width/colour and seed), the shimmer options (band width, blur sigma
+  and angle), and confetti count, size and colour palette;
 - add multiple independent text clips to the timeline, move and resize them,
   overlap them, and configure each clip's text style and text effects plus
   image-compatible entry and exit effects;
@@ -862,7 +862,7 @@ disables inherited global motion.
 
 ```toml
 [motion]
-type = "ken-burns"      # none | ken-burns | float | wave | ripple | lens | shimmer
+type = "ken-burns"      # none | ken-burns | float | wave | ripple | lens | shimmer | confetti
 speed = 0.25            # cycles per second for periodic motions
 strength = 1.0          # overall multiplier (0.0 ..= 3.0)
 
@@ -905,6 +905,10 @@ The motion kinds are:
   `shimmer_blur` (alias `blur`) sets the maximum Gaussian blur sigma and
   scales with `strength`; `width` sets the band width and `degrees` its travel
   angle.
+- `confetti` — colourful paper pieces fall, sway and tumble over the image.
+  `confetti_count` sets the number of pieces, `confetti_size` their size as a
+  fraction of the image's shorter side, and `confetti_colors` accepts a CSS
+  colour palette; the default is an eight-colour palette.
 
 | Key | Meaning | Default |
 | --- | --- | --- |
@@ -930,6 +934,9 @@ The motion kinds are:
 | `magnification` | `lens` magnification strength (`0.0 ..= 2.0`) | `0.35` |
 | `width` | `shimmer` blur-band width as a fraction of the image diagonal (`0.01 ..= 2.0`) | `0.2` |
 | `shimmer_blur` | `shimmer` maximum Gaussian blur sigma in pixels (`0.0 ..= 100.0`, scaled by `strength`; `blur` accepted as an alias) | `16` |
+| `confetti_count` | `confetti` number of falling pieces (`1 ..= 500`) | `100` |
+| `confetti_size` | `confetti` piece size as a fraction of the shorter image side (`0.005 ..= 0.2`) | `0.025` |
+| `confetti_colors` | `confetti` list of 1–32 CSS colours used by the pieces | eight-colour palette |
 
 Static effects (`[images.effects]`, `[effects]`) still run once when the image
 is prepared; continuous motion is applied after them, every frame. Geometric

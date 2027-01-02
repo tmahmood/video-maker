@@ -4,8 +4,9 @@
 //! transforms. By default it runs for the whole image slot; an optional
 //! `start`/`duration` window places it inside the slot. Geometric motions
 //! (`ken-burns` and `float`) produce a transform that is composed with the
-//! animation state, while pixel motions (`wave`, `ripple`, `lens` and
-//! `shimmer`) resample, shade or blur the fitted image once per frame.
+//! animation state, while pixel motions (`wave`, `ripple`, `lens`, `shimmer`
+//! and `confetti`) resample, shade, blur or overlay the fitted image once per
+//! frame.
 
 use std::f64::consts::TAU;
 
@@ -101,6 +102,7 @@ pub fn apply_pixels(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option
         MotionKind::Ripple => ripple_image(base, motion, t),
         MotionKind::Lens => lens_image(base, motion, t),
         MotionKind::Shimmer => shimmer_image(base, motion, t),
+        MotionKind::Confetti => confetti_image(base, motion, t),
         _ => None,
     }
 }
@@ -666,6 +668,126 @@ fn shimmer_image(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option<Rg
     Some(output)
 }
 
+const CONFETTI_X: u64 = 0x10;
+const CONFETTI_Y: u64 = 0x11;
+const CONFETTI_FALL: u64 = 0x12;
+const CONFETTI_LONG: u64 = 0x13;
+const CONFETTI_SHORT: u64 = 0x14;
+const CONFETTI_SWAY: u64 = 0x15;
+const CONFETTI_SWAY_RATE: u64 = 0x16;
+const CONFETTI_PHASE: u64 = 0x17;
+const CONFETTI_ROTATION: u64 = 0x18;
+const CONFETTI_SPIN: u64 = 0x19;
+const CONFETTI_FLIP: u64 = 0x1a;
+const CONFETTI_FLIP_RATE: u64 = 0x1b;
+const CONFETTI_COLOR: u64 = 0x1c;
+
+fn confetti_image(base: &RgbaImage, motion: &ResolvedMotion, t: f64) -> Option<RgbaImage> {
+    let width = base.width() as usize;
+    let height = base.height() as usize;
+    if width == 0 || height == 0 || motion.confetti_count == 0 || motion.confetti_colors.is_empty()
+    {
+        return None;
+    }
+    let shorter = width.min(height) as f32;
+    let unit = (motion.confetti_size * shorter).max(1.0) * motion.strength;
+    if !unit.is_finite() || unit < 0.01 {
+        return None;
+    }
+    let width_f = width as f32;
+    let height_f = height as f32;
+    let margin = unit;
+    let travel = height_f + 2.0 * margin;
+    let clock = t * motion.speed;
+    let palette = &motion.confetti_colors;
+    let palette_len = palette.len();
+    let mut output = base.clone();
+    let raw = output.as_mut();
+
+    for index in 0..u64::from(motion.confetti_count) {
+        let rand = |stream| random_unit(motion.seed, index, stream);
+        let base_x = rand(CONFETTI_X) * width_f;
+        let y_phase = rand(CONFETTI_Y);
+        let fall_rate = 0.65 + 0.7 * rand(CONFETTI_FALL);
+        let long_side = unit * (0.65 + 0.5 * rand(CONFETTI_LONG));
+        let short_side = long_side * (0.35 + 0.25 * rand(CONFETTI_SHORT));
+        let sway = unit * (0.5 + 0.9 * rand(CONFETTI_SWAY));
+        let sway_rate = 0.4 + 1.2 * rand(CONFETTI_SWAY_RATE);
+        let phase = rand(CONFETTI_PHASE) * std::f32::consts::TAU;
+        let base_angle = rand(CONFETTI_ROTATION) * std::f32::consts::TAU;
+        let spin = (rand(CONFETTI_SPIN) - 0.5) * 2.4;
+        let flip_phase = rand(CONFETTI_FLIP) * std::f32::consts::TAU;
+        let flip_rate = 0.6 + rand(CONFETTI_FLIP_RATE);
+        let colour =
+            palette[((rand(CONFETTI_COLOR) * palette_len as f32) as usize).min(palette_len - 1)];
+
+        let fall = (f64::from(y_phase) + clock * f64::from(fall_rate)).rem_euclid(1.0) as f32;
+        let centre_y = fall * travel - margin;
+        let centre_x =
+            base_x + sway * (clock * TAU * f64::from(sway_rate) + f64::from(phase)).sin() as f32;
+        let angle = base_angle + (clock * TAU * f64::from(spin)) as f32;
+        let flip = ((clock * TAU * f64::from(flip_rate) + f64::from(flip_phase)).cos() as f32)
+            .abs()
+            .max(0.08);
+        let half_width = long_side * 0.5 * flip;
+        let half_height = short_side * 0.5;
+        let radius = (long_side * 0.5).hypot(short_side * 0.5);
+        if centre_y + radius < 0.0
+            || centre_y - radius > height_f
+            || centre_x + radius < 0.0
+            || centre_x - radius > width_f
+        {
+            continue;
+        }
+
+        let min_x = (centre_x - radius).floor().max(0.0) as usize;
+        let max_x = ((centre_x + radius).ceil() as usize).min(width - 1);
+        let min_y = (centre_y - radius).floor().max(0.0) as usize;
+        let max_y = ((centre_y + radius).ceil() as usize).min(height - 1);
+        if min_x > max_x || min_y > max_y {
+            continue;
+        }
+        let (sin, cos) = angle.sin_cos();
+        let alpha_scale = (f32::from(colour[3]) / 255.0).clamp(0.0, 1.0);
+        if alpha_scale <= 0.0 {
+            continue;
+        }
+        let colour_rgb = [
+            f32::from(colour[0]),
+            f32::from(colour[1]),
+            f32::from(colour[2]),
+        ];
+        for y in min_y..=max_y {
+            let py = y as f32 + 0.5;
+            let dy = py - centre_y;
+            for x in min_x..=max_x {
+                let px = x as f32 + 0.5;
+                let dx = px - centre_x;
+                let lx = dx * cos + dy * sin;
+                let ly = -dx * sin + dy * cos;
+                let edge_x = half_width - lx.abs();
+                let edge_y = half_height - ly.abs();
+                if edge_x <= -0.5 || edge_y <= -0.5 {
+                    continue;
+                }
+                let coverage = (edge_x + 0.5).clamp(0.0, 1.0) * (edge_y + 0.5).clamp(0.0, 1.0);
+                let alpha = alpha_scale * coverage;
+                if alpha <= 0.0 {
+                    continue;
+                }
+                let offset = (y * width + x) * 4;
+                for channel in 0..3 {
+                    let current = f32::from(raw[offset + channel]);
+                    raw[offset + channel] =
+                        (current + (colour_rgb[channel] - current) * alpha).round() as u8;
+                }
+            }
+        }
+    }
+
+    Some(output)
+}
+
 /// Bilinear sample using pixel-centre continuous coordinates, clamped at the
 /// image edges so the rectangle stays fully covered.
 fn sample_bilinear(raw: &[u8], width: usize, height: usize, x: f32, y: f32) -> [u8; 4] {
@@ -738,7 +860,7 @@ mod tests {
         assert_eq!(first, apply_pixels(&base, &wave, 0.0).unwrap());
         assert_ne!(first, second);
         assert_ne!(first, base);
-        let mut other = wave;
+        let mut other = wave.clone();
         other.seed = 99;
         assert_ne!(first, apply_pixels(&base, &other, 0.0).unwrap());
         other.amplitude = 0.0;
@@ -777,7 +899,7 @@ mod tests {
             "wave should still move pixels outside radius"
         );
 
-        let mut wider = wave;
+        let mut wider = wave.clone();
         wider.radius = 0.8;
         assert_ne!(masked, apply_pixels(&base, &wider, 0.0).unwrap());
 
@@ -867,7 +989,7 @@ mod tests {
         assert_ne!(first, second);
         assert_ne!(first, base);
         assert!(first.pixels().all(|pixel| pixel[3] == 180));
-        let mut other = ripple;
+        let mut other = ripple.clone();
         other.seed = 99;
         assert_ne!(first, apply_pixels(&base, &other, 0.0).unwrap());
         other.amplitude = 0.0;
@@ -901,7 +1023,7 @@ mod tests {
             "ripple should animate pixels inside its reach"
         );
 
-        let mut wider = ripple;
+        let mut wider = ripple.clone();
         wider.radius = 0.9;
         assert_ne!(centered, apply_pixels(&base, &wider, 0.0).unwrap());
 
@@ -1052,11 +1174,11 @@ mod tests {
             changed_outside,
             "multi-ripple should animate outside clear area"
         );
-        let mut single = multi;
+        let mut single = multi.clone();
         single.ripple_multi = false;
         assert_ne!(first, apply_pixels(&base, &single, 0.6).unwrap());
 
-        let mut other_seed = multi;
+        let mut other_seed = multi.clone();
         other_seed.seed = 99;
         assert_ne!(first, apply_pixels(&base, &other_seed, 0.6).unwrap());
     }
@@ -1071,7 +1193,7 @@ mod tests {
         assert_eq!(first, apply_pixels(&base, &lens, 0.0).unwrap());
         assert_ne!(first, base);
         assert_ne!(first, later);
-        let mut other = lens;
+        let mut other = lens.clone();
         other.seed = 1234;
         assert_ne!(first, apply_pixels(&base, &other, 0.0).unwrap());
         // Pixels outside the lens are unchanged.
@@ -1171,24 +1293,83 @@ mod tests {
             apply_pixels(&base, &shimmer, 0.5).unwrap(),
             "shimmer must be deterministic"
         );
-        let mut other_seed = shimmer;
+        let mut other_seed = shimmer.clone();
         other_seed.seed = 99;
         assert_ne!(
             apply_pixels(&base, &shimmer, 0.5).unwrap(),
             apply_pixels(&base, &other_seed, 0.5).unwrap()
         );
 
-        let mut still = shimmer;
+        let mut still = shimmer.clone();
         still.speed = 0.0;
         assert_eq!(
             apply_pixels(&base, &still, 0.0).unwrap(),
             apply_pixels(&base, &still, 5.0).unwrap()
         );
 
-        let mut disabled = shimmer;
+        let mut disabled = shimmer.clone();
         disabled.shimmer_blur = 0.0;
         assert!(apply_pixels(&base, &disabled, 0.5).is_none());
-        disabled = shimmer;
+        disabled = shimmer.clone();
+        disabled.strength = 0.0;
+        assert!(apply_pixels(&base, &disabled, 0.5).is_none());
+    }
+
+    #[test]
+    fn confetti_falls_sways_tumbles_and_honours_palette_and_strength() {
+        let base = patterned(96, 72);
+        let mut confetti = motion(MotionKind::Confetti);
+        confetti.confetti_count = 40;
+        confetti.confetti_size = 0.04;
+        confetti.speed = 0.5;
+        let first = apply_pixels(&base, &confetti, 0.25).unwrap();
+        let later = apply_pixels(&base, &confetti, 0.75).unwrap();
+        assert_eq!(first.dimensions(), base.dimensions());
+        assert_eq!(first, apply_pixels(&base, &confetti, 0.25).unwrap());
+        assert_ne!(first, base);
+        assert_ne!(first, later);
+        assert!(first.pixels().zip(base.pixels()).any(|(a, b)| a != b));
+
+        // Every visible piece uses a palette colour, and confetti never changes
+        // the base image's alpha channel.
+        confetti.confetti_colors = vec![Rgba([255, 0, 0, 255]), Rgba([0, 255, 0, 255])];
+        let palette_frame = apply_pixels(&base, &confetti, 0.25).unwrap();
+        for (pixel, source) in palette_frame.pixels().zip(base.pixels()) {
+            assert_eq!(pixel[3], source[3]);
+            if pixel != source {
+                assert!(
+                    pixel[2] <= source[2],
+                    "red/green confetti pixel {pixel:?} must not increase blue over {source:?}"
+                );
+            }
+        }
+
+        let mut other_seed = confetti.clone();
+        other_seed.seed = 99;
+        assert_ne!(
+            palette_frame,
+            apply_pixels(&base, &other_seed, 0.25).unwrap()
+        );
+
+        let mut more = confetti.clone();
+        more.confetti_count = 80;
+        assert_ne!(palette_frame, apply_pixels(&base, &more, 0.25).unwrap());
+
+        let mut bigger = confetti.clone();
+        bigger.confetti_size = 0.08;
+        assert_ne!(palette_frame, apply_pixels(&base, &bigger, 0.25).unwrap());
+
+        let mut still = confetti.clone();
+        still.speed = 0.0;
+        assert_eq!(
+            apply_pixels(&base, &still, 0.0).unwrap(),
+            apply_pixels(&base, &still, 5.0).unwrap()
+        );
+
+        let mut disabled = confetti.clone();
+        disabled.confetti_colors.clear();
+        assert!(apply_pixels(&base, &disabled, 0.5).is_none());
+        disabled = confetti.clone();
         disabled.strength = 0.0;
         assert!(apply_pixels(&base, &disabled, 0.5).is_none());
     }
@@ -1231,14 +1412,14 @@ mod tests {
         assert_ne!(start, quarter);
         assert!(start.scale >= 1.0 && quarter.scale >= 1.0);
 
-        let mut different = float;
+        let mut different = float.clone();
         different.seed = 99;
         assert_ne!(start, transform(&different, 200, 100, 0.0, 3.0));
-        let mut weak = float;
+        let mut weak = float.clone();
         weak.strength = 0.5;
         let weak_sample = transform(&weak, 200, 100, period * 0.25, 3.0);
         assert!((weak_sample.offset_x - quarter.offset_x * 0.5).abs() < 1e-4);
-        let mut off = float;
+        let mut off = float.clone();
         off.strength = 0.0;
         assert_eq!(
             transform(&off, 200, 100, 1.0, 3.0),

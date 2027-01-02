@@ -2710,7 +2710,15 @@ fn continuous_motion_animates_displayed_images_independently_of_entry_exit() {
     let still_late = engine.preview_frame(&still, &usrcfg_path, 0, 1.5).unwrap();
     assert_eq!(still_early, still_late);
 
-    for kind in ["ken-burns", "float", "wave", "ripple", "lens", "shimmer"] {
+    for kind in [
+        "ken-burns",
+        "float",
+        "wave",
+        "ripple",
+        "lens",
+        "shimmer",
+        "confetti",
+    ] {
         let config = make_config(&format!("[motion]\ntype = \"{kind}\"\nseed = 11"));
         let early = engine.preview_frame(&config, &usrcfg_path, 0, 0.5).unwrap();
         let late = engine.preview_frame(&config, &usrcfg_path, 0, 1.5).unwrap();
@@ -2981,6 +2989,89 @@ fn shimmer_motion_blurs_instead_of_brightening_and_can_disable() {
 }
 
 #[test]
+fn confetti_motion_overlays_seeded_pieces_and_respects_custom_palette() {
+    let dir = tempfile::tempdir().unwrap();
+    let solid = RgbaImage::from_pixel(80, 60, Rgba([30, 30, 30, 255]));
+    solid.save(dir.path().join("solid.png")).unwrap();
+    let usrcfg_path = dir.path().join("usrcfg.toml");
+    let render = |motion: &str, time: f64| {
+        std::fs::write(
+            &usrcfg_path,
+            format!(
+                r##"
+                [output]
+                path = "out.mp4"
+                width = 80
+                height = 60
+                background = "#000000"
+                [motion]
+                {motion}
+                [[images]]
+                path = "solid.png"
+                duration = 2.0
+                fit = "stretch"
+                [images.entry]
+                type = "none"
+                [images.exit]
+                type = "none"
+            "##
+            ),
+        )
+        .unwrap();
+        let config = animation_builder::UserConfig::load(&usrcfg_path).unwrap();
+        Engine::with_defaults()
+            .preview_frame(&config, &usrcfg_path, 0, time)
+            .unwrap()
+    };
+
+    let still = render("type = \"none\"", 0.5);
+    let confetti = "type = \"confetti\"\nseed = 5\nspeed = 1.0\nconfetti_count = 30\nconfetti_size = 0.06\nconfetti_colors = [\"#ff0000\", \"#00ff00\"]";
+    let early = render(confetti, 0.25);
+    let late = render(confetti, 0.75);
+    assert_eq!(early.dimensions(), (80, 60));
+    assert_eq!(
+        early,
+        render(confetti, 0.25),
+        "confetti must be deterministic"
+    );
+    assert_ne!(early, still, "confetti should overlay pieces");
+    assert_ne!(early, late, "confetti pieces should fall over time");
+    let mut red_only = true;
+    let mut green_only = true;
+    let mut changed = 0usize;
+    for (pixel, source) in early.pixels().zip(still.pixels()) {
+        assert_eq!(pixel[3], source[3]);
+        if pixel != source {
+            changed += 1;
+            red_only &= pixel[0] >= source[0] && pixel[1] <= source[1] && pixel[2] <= source[2];
+            green_only &= pixel[1] >= source[1] && pixel[0] <= source[0] && pixel[2] <= source[2];
+        }
+    }
+    assert!(changed > 0, "confetti should draw visible pieces");
+    assert!(
+        red_only || green_only || {
+            // Overlapping red and green pieces blend both channels upward,
+            // while blue (zero in both palette colours) never rises.
+            early
+                .pixels()
+                .zip(still.pixels())
+                .filter(|(pixel, source)| pixel != source)
+                .all(|(pixel, source)| pixel[2] <= source[2])
+        },
+        "confetti pieces should be drawn from the configured palette"
+    );
+
+    let default_palette = render(
+        "type = \"confetti\"\nseed = 5\nspeed = 1.0\nconfetti_count = 30\nconfetti_size = 0.06",
+        0.25,
+    );
+    assert_ne!(default_palette, early);
+
+    let disabled = render("type = \"confetti\"\nseed = 5\nstrength = 0", 0.5);
+    assert_eq!(disabled, still);
+}
+
+#[test]
 fn continuous_motion_freezes_current_state_when_exit_starts() {
     let dir = tempfile::tempdir().unwrap();
     let pattern = RgbaImage::from_fn(80, 60, |x, y| {
@@ -3049,7 +3140,15 @@ fn continuous_motion_freezes_current_state_when_exit_starts() {
         .pixels()
         .all(|pixel| *pixel == background));
 
-    for kind in ["ken-burns", "float", "wave", "ripple", "lens", "shimmer"] {
+    for kind in [
+        "ken-burns",
+        "float",
+        "wave",
+        "ripple",
+        "lens",
+        "shimmer",
+        "confetti",
+    ] {
         let motion = format!("[motion]\ntype = \"{kind}\"\nseed = 11\nspeed = 0.5");
         let moving = make_config(
             &motion,

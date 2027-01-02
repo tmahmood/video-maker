@@ -1378,16 +1378,16 @@ fn render_frame_with_motion(
         return;
     }
 
-    let sampled_motion = motion.map(|sample| (*sample.motion, sample.t, sample.duration));
+    let sampled_motion = motion.map(|sample| (sample.motion, sample.t, sample.duration));
     let motion_pixels =
-        sampled_motion.and_then(|(motion, t, _)| motion::apply_pixels(base, &motion, t));
+        sampled_motion.and_then(|(motion, t, _)| motion::apply_pixels(base, motion, t));
     let base = motion_pixels.as_ref().unwrap_or(base);
     let blur = state.curtain_image_blur.max(state.sweep_image_blur);
     let blurred = blur_image(base, blur);
     let base = blurred.as_ref().unwrap_or(base);
     let motion_transform = sampled_motion
         .map(|(motion, t, duration)| {
-            motion::transform(&motion, canvas.width(), canvas.height(), t, duration)
+            motion::transform(motion, canvas.width(), canvas.height(), t, duration)
         })
         .unwrap_or_default();
 

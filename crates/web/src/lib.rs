@@ -4413,6 +4413,14 @@ mod tests {
     }
 
     #[test]
+    fn web_ui_configures_confetti_motion() {
+        assert!(INDEX_HTML.contains("'shimmer', 'confetti']"));
+        assert!(INDEX_HTML.contains("confetti_count"));
+        assert!(INDEX_HTML.contains("confetti_size"));
+        assert!(INDEX_HTML.contains("confetti_colors"));
+    }
+
+    #[test]
     fn web_ui_puts_timeline_in_tab_and_images_below() {
         let settings = INDEX_HTML
             .find("class=\"global-settings ")

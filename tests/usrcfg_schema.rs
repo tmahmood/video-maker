@@ -110,12 +110,16 @@ fn schema_covers_nested_config_and_animation_types() {
     assert!(schema["$defs"]["MotionConfig"]["properties"]["ripple_multi"].is_object());
     assert!(schema["$defs"]["MotionConfig"]["properties"]["ripple_count"].is_object());
     assert!(schema["$defs"]["MotionConfig"]["properties"]["clear_radius"].is_object());
+    assert!(schema["$defs"]["MotionConfig"]["properties"]["confetti_count"].is_object());
+    assert!(schema["$defs"]["MotionConfig"]["properties"]["confetti_size"].is_object());
+    assert!(schema["$defs"]["MotionConfig"]["properties"]["confetti_colors"].is_object());
     assert!(schema["$defs"]["RippleCount"].is_object());
     let motion_kinds = schema["$defs"]["MotionKind"]["oneOf"].to_string()
         + &schema["$defs"]["MotionKind"]["enum"].to_string();
     assert!(motion_kinds.contains("ken-burns"));
     assert!(motion_kinds.contains("lens"));
     assert!(motion_kinds.contains("shimmer"));
+    assert!(motion_kinds.contains("confetti"));
     assert!(motion_kinds.contains("ripple"));
     let kinds = schema["$defs"]["AnimationKind"]["oneOf"].to_string()
         + &schema["$defs"]["AnimationKind"]["enum"].to_string();

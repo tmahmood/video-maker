@@ -1826,6 +1826,33 @@
           ],
           "format": "float"
         },
+        "confetti_colors": {
+          "description": "`confetti`: palette of CSS colours used for the pieces. Defaults to a\nvibrant eight-colour palette. Each piece picks one colour from the\npalette deterministically.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "confetti_count": {
+          "description": "`confetti`: number of falling pieces (default: `100`).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "confetti_size": {
+          "description": "`confetti`: piece size as a fraction of the image's shorter side\n(default: `0.025`).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
         "degrees": {
           "description": "`float`: rotation sway in degrees (default: `2.0`); `wave` and `shimmer`\nuse this as the travel angle in degrees (defaults `0` and `-30`).",
           "type": [
@@ -1956,7 +1983,7 @@
           "format": "float"
         },
         "type": {
-          "description": "Motion type: `none`, `ken-burns`, `float`, `wave`, `ripple`, `lens` or\n`shimmer`.",
+          "description": "Motion type: `none`, `ken-burns`, `float`, `wave`, `ripple`, `lens`,\n`shimmer` or `confetti`.",
           "anyOf": [
             {
               "$ref": "#/$defs/MotionKind"
@@ -2055,6 +2082,11 @@
           "description": "A soft diagonal blurred band sweeps over the image periodically.",
           "type": "string",
           "const": "shimmer"
+        },
+        {
+          "description": "Colourful confetti pieces fall, sway and tumble over the image.",
+          "type": "string",
+          "const": "confetti"
         }
       ]
     },

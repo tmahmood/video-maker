@@ -2755,6 +2755,25 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   embedded JavaScript syntax checking, schema synchronization and
   `git diff --check` pass.
 
+### CR-105 — Confetti motion effect
+
+- **Status:** done (`feature/confetti-motion-effect`)
+- **Request:** add a colourful falling-confetti effect to continuous image
+  motion, with configurable count, size and palette.
+- **Implementation:** add deterministic seeded pieces that fall, sway and
+  tumble over images; expose `confetti_count`, `confetti_size` and
+  `confetti_colors` through configuration and the web motion editor.
+- **Tasks:**
+  - [x] Add motion rendering, defaults, validation and config coverage.
+  - [x] Add web controls and render-pipeline regression coverage.
+  - [x] Document the effect, regenerate the user schema and add schema/UI checks.
+  - [x] Run formatting, Clippy, workspace tests, rustdoc, JavaScript syntax and
+    diff checks.
+- **Verification:** `cargo test --workspace` passes (251 tests and one
+  doctest); Clippy with `-D warnings`, rustdoc with `-D warnings`, formatting,
+  schema synchronization, embedded JavaScript syntax and `git diff --check`
+  pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

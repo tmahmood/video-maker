@@ -1016,8 +1016,8 @@ pub struct EffectsConfig {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = motion_config_alias_schema)]
 pub struct MotionConfig {
-    /// Motion type: `none`, `ken-burns`, `float`, `wave`, `ripple`, `lens` or
-    /// `shimmer`.
+    /// Motion type: `none`, `ken-burns`, `float`, `wave`, `ripple`, `lens`,
+    /// `shimmer` or `confetti`.
     #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<MotionKind>,
     /// Overall effect strength multiplier (default: `1.0`).
@@ -1106,6 +1106,18 @@ pub struct MotionConfig {
     /// when multiple ripples are active.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clear_radius: Option<f32>,
+    /// `confetti`: number of falling pieces (default: `100`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confetti_count: Option<u32>,
+    /// `confetti`: piece size as a fraction of the image's shorter side
+    /// (default: `0.025`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confetti_size: Option<f32>,
+    /// `confetti`: palette of CSS colours used for the pieces. Defaults to a
+    /// vibrant eight-colour palette. Each piece picks one colour from the
+    /// palette deterministically.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confetti_colors: Option<Vec<String>>,
     /// Optional start time in seconds relative to the start of the image slot
     /// (default: `0.0`). When set on a per-image motion it lets the motion be
     /// placed inside the image timeline; top-level `[motion]` applies the same
@@ -1146,6 +1158,8 @@ pub enum MotionKind {
     Lens,
     /// A soft diagonal blurred band sweeps over the image periodically.
     Shimmer,
+    /// Colourful confetti pieces fall, sway and tumble over the image.
+    Confetti,
 }
 
 /// Animation types. Used in `[images.entry]` and `[images.exit]`.
@@ -1567,8 +1581,21 @@ impl ResolvedEffects {
     }
 }
 
+/// Default palette used by the `confetti` motion when `confetti_colors` is
+/// omitted.
+const DEFAULT_CONFETTI_COLORS: [Rgba<u8>; 8] = [
+    Rgba([0xff, 0x3b, 0x30, 0xff]),
+    Rgba([0xff, 0x95, 0x00, 0xff]),
+    Rgba([0xff, 0xcc, 0x00, 0xff]),
+    Rgba([0x34, 0xc7, 0x59, 0xff]),
+    Rgba([0x00, 0xc7, 0xbe, 0xff]),
+    Rgba([0x00, 0x7a, 0xff, 0xff]),
+    Rgba([0xaf, 0x52, 0xde, 0xff]),
+    Rgba([0xff, 0x2d, 0x55, 0xff]),
+];
+
 /// Fully resolved continuous motion for an image.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ResolvedMotion {
     pub kind: MotionKind,
     pub strength: f32,
@@ -1592,6 +1619,9 @@ pub struct ResolvedMotion {
     pub ripple_count_min: u32,
     pub ripple_count_max: u32,
     pub clear_radius: f32,
+    pub confetti_count: u32,
+    pub confetti_size: f32,
+    pub confetti_colors: Vec<Rgba<u8>>,
     /// Start of the motion window in seconds relative to the image slot.
     pub start: f64,
     /// Motion window length in seconds, or `None` for the rest of the slot.
@@ -1623,6 +1653,9 @@ impl Default for ResolvedMotion {
             ripple_count_min: 1,
             ripple_count_max: 1,
             clear_radius: 0.0,
+            confetti_count: 100,
+            confetti_size: 0.025,
+            confetti_colors: DEFAULT_CONFETTI_COLORS.to_vec(),
             start: 0.0,
             duration: None,
         }
@@ -2055,7 +2088,7 @@ impl UserConfig {
             let effects = resolve_effects(image.effects.as_ref());
             let mut motion = match image.motion.as_ref() {
                 Some(motion) => resolve_motion(Some(motion), &format!("{label} motion"))?,
-                None => global_motion,
+                None => global_motion.clone(),
             };
             if motion.is_active() && motion.start >= duration {
                 tracing::warn!(
@@ -2403,11 +2436,11 @@ impl UserConfig {
 #
 # Optional continuous motion while each image is displayed (not entry/exit):
 #   [motion]              # applied to every image; [images.motion] overrides it
-#   type = \"none\"         # none | ken-burns | float | wave | ripple | lens | shimmer
+#   type = \"none\"         # none | ken-burns | float | wave | ripple | lens | shimmer | confetti
 #   start = 0.0           # optional motion window start in seconds (default 0)
 #   duration = 1.5        # optional motion window length (default rest of image)
 #   strength = 1.0
-#   speed = 0.25          # cycles per second for float/wave/ripple/lens/shimmer
+#   speed = 0.25          # cycles per second for float/wave/ripple/lens/shimmer/confetti
 #   seed = 42             # optional reproducible phase/pattern seed
 #   zoom = 0.12           # ken-burns extra zoom
 #   distance = 0.04       # ken-burns pan / float drift (fraction of frame)
@@ -2426,6 +2459,9 @@ impl UserConfig {
 #   ripple_multi = true   # ripple: many sources spread across the image
 #   ripple_count = [2, 6] # ripple: fixed count or [min, max] random range (1..12)
 #   clear_radius = 0.2    # ripple: untouched clear-area radius (fraction of shorter side)
+#   confetti_count = 100  # confetti: number of falling pieces (1..500)
+#   confetti_size = 0.025 # confetti: piece size (fraction of shorter side)
+#   confetti_colors = [\"#ff3b30\", \"#ffcc00\"] # confetti: CSS colour palette
 #
 # Optional transition between image slots:
 #   [transition]
@@ -3327,6 +3363,33 @@ fn resolve_motion(config: Option<&MotionConfig>, label: &str) -> Result<Resolved
     if !clear_radius.is_finite() || !(0.0..=1.0).contains(&clear_radius) {
         bail!("{label}: clear_radius must be between 0 and 1");
     }
+    let confetti_count = config.and_then(|c| c.confetti_count).unwrap_or(100);
+    if !(1..=500).contains(&confetti_count) {
+        bail!("{label}: confetti_count must be between 1 and 500");
+    }
+    let confetti_size = config.and_then(|c| c.confetti_size).unwrap_or(0.025);
+    if !confetti_size.is_finite() || !(0.005..=0.2).contains(&confetti_size) {
+        bail!("{label}: confetti_size must be between 0.005 and 0.2");
+    }
+    let confetti_colors = match config.and_then(|c| c.confetti_colors.as_ref()) {
+        None => defaults.confetti_colors.clone(),
+        Some(values) => {
+            if values.is_empty() {
+                bail!("{label}: confetti_colors must contain at least one colour");
+            }
+            if values.len() > 32 {
+                bail!("{label}: confetti_colors must contain at most 32 colours");
+            }
+            values
+                .iter()
+                .map(|value| {
+                    parse_color(value).with_context(|| {
+                        format!("{label}: invalid confetti_colors colour {value:?}")
+                    })
+                })
+                .collect::<Result<Vec<_>>>()?
+        }
+    };
 
     Ok(ResolvedMotion {
         kind,
@@ -3353,6 +3416,9 @@ fn resolve_motion(config: Option<&MotionConfig>, label: &str) -> Result<Resolved
         ripple_count_min,
         ripple_count_max,
         clear_radius,
+        confetti_count,
+        confetti_size,
+        confetti_colors,
         start,
         duration,
     })
@@ -5934,6 +6000,20 @@ mod tests {
         assert_eq!(shimmer_custom.shimmer_blur, 24.0);
         let shimmer_alias = resolve("type = 'shimmer'\nblur = 8").unwrap();
         assert_eq!(shimmer_alias.shimmer_blur, 8.0);
+        let confetti = resolve("type = 'confetti'").unwrap();
+        assert_eq!(confetti.confetti_count, 100);
+        assert_eq!(confetti.confetti_size, 0.025);
+        assert_eq!(confetti.confetti_colors.len(), 8);
+        let confetti_custom = resolve(
+            "type = 'confetti'\nconfetti_count = 25\nconfetti_size = 0.05\nconfetti_colors = ['#ff0000', 'rgba(0, 0, 255, 0.5)']",
+        )
+        .unwrap();
+        assert_eq!(confetti_custom.confetti_count, 25);
+        assert_eq!(confetti_custom.confetti_size, 0.05);
+        assert_eq!(
+            confetti_custom.confetti_colors,
+            vec![Rgba([255, 0, 0, 255]), Rgba([0, 0, 255, 128])]
+        );
 
         for invalid in [
             "type = 'wave'\nstrength = 3.5",
@@ -5964,6 +6044,12 @@ mod tests {
             "type = 'shimmer'\nwidth = 0.0",
             "type = 'shimmer'\nshimmer_blur = -1",
             "type = 'shimmer'\nshimmer_blur = 101",
+            "type = 'confetti'\nconfetti_count = 0",
+            "type = 'confetti'\nconfetti_count = 501",
+            "type = 'confetti'\nconfetti_size = 0.001",
+            "type = 'confetti'\nconfetti_size = 0.3",
+            "type = 'confetti'\nconfetti_colors = []",
+            "type = 'confetti'\nconfetti_colors = ['not-a-colour']",
             "type = 'wave'\ndegrees = 400",
             "type = 'wave'\nstart = -0.1",
             "type = 'wave'\nstart = nan",
