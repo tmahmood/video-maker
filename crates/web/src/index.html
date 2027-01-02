@@ -57,9 +57,14 @@
               <div id="gallery-preview" class="watermark-preview m-0">
                 <div id="gallery-preview-stage" class="watermark-preview-stage relative overflow-hidden rounded-box border border-base-300 bg-neutral leading-none" hidden>
                   <img id="gallery-preview-image" class="block h-auto w-full select-none" alt="Saved text animation preview." draggable="false">
+                  <canvas id="gallery-path-overlay" class="text-path-overlay" aria-label="Draw text path" hidden></canvas>
                 </div>
                 <p id="gallery-preview-empty" class="muted watermark-preview-empty m-0 text-sm text-base-content/60">Rendering preview…</p>
                 <span id="gallery-preview-status" class="status watermark-preview-status block min-h-0 text-xs text-base-content/60"></span>
+                <div id="gallery-path-tools" class="text-path-tools" hidden>
+                  <span class="muted m-0 text-xs text-base-content/60">Drag on the preview to draw the path the letters follow.</span>
+                  <button type="button" id="gallery-path-reset" class="btn btn-ghost btn-xs">Reset path</button>
+                </div>
               </div>
               <div class="grid grid-cols-2 gap-2 max-[560px]:grid-cols-1">
                 <label class="field flex min-w-0 flex-col gap-1">
@@ -293,9 +298,14 @@
                       <div id="text-animation-preview" class="watermark-preview m-0">
                         <div id="text-animation-preview-stage" class="watermark-preview-stage relative overflow-hidden rounded-box border border-base-300 bg-neutral leading-none" hidden>
                           <img id="text-animation-preview-image" class="block h-auto w-full select-none" alt="Text animation preview." draggable="false">
+                          <canvas id="text-animation-path-overlay" class="text-path-overlay" aria-label="Draw text path" hidden></canvas>
                         </div>
                         <p id="text-animation-preview-empty" class="muted watermark-preview-empty m-0 text-sm text-base-content/60">Add an image to preview the text animation.</p>
                         <span id="text-animation-preview-status" class="status watermark-preview-status block min-h-0 text-xs text-base-content/60"></span>
+                        <div id="text-animation-path-tools" class="text-path-tools" hidden>
+                          <span class="muted m-0 text-xs text-base-content/60">Drag on the preview to draw the path the letters follow.</span>
+                          <button type="button" id="text-animation-path-reset" class="btn btn-ghost btn-xs">Reset path</button>
+                        </div>
                       </div>
                       <div class="grid grid-cols-2 gap-2 max-[560px]:grid-cols-1">
                         <div class="text-animation-preset-picker">
@@ -430,7 +440,7 @@ const FITS = ['contain', 'cover', 'stretch'];
 const DIRECTIONS = ['left', 'right', 'up', 'down'];
 const MOTION_KINDS = ['ken-burns', 'float', 'wave', 'ripple', 'lens', 'shimmer'];
 const MODES = ['pulse', 'in', 'out'];
-const TEXT_ANIMATION_KINDS = ['none', 'pulse', 'wave', 'bounce', 'shake', 'glow', 'rainbow', 'tron-light-cycle', 'typewriter'];
+const TEXT_ANIMATION_KINDS = ['none', 'pulse', 'wave', 'bounce', 'shake', 'glow', 'rainbow', 'tron-light-cycle', 'typewriter', 'path'];
 const TEXT_ANIMATION_SECONDARY_EFFECTS = ['none', 'color-transition'];
 function textAnimationSpeedLabel(kind) {
   return kind === 'typewriter' ? 'Speed (characters/s)' : 'Speed (cycles/s)';
@@ -440,7 +450,7 @@ function textAnimationSpeedDefault(kind) {
 }
 const TEXT_ANIMATION_PRESET_FIELDS = [
   'type', 'secondary_effect', 'speed', 'strength', 'size', 'letter_spacing',
-  'color', 'color_to', 'opacity', 'position', 'margin', 'x', 'y'
+  'color', 'color_to', 'opacity', 'position', 'margin', 'x', 'y', 'path'
 ];
 const WATERMARK_POSITIONS = [
   'top-left', 'top-center', 'top-right',
@@ -551,6 +561,190 @@ function ensureTextAnimation() {
   config.text_animation ||= { text: '' };
   if (typeof config.text_animation.text !== 'string') config.text_animation.text = '';
   return config.text_animation;
+}
+
+const textPathBoundCanvases = new WeakSet();
+
+function normalizedTextPath(points) {
+  if (!Array.isArray(points)) return [];
+  return points
+    .filter((point) => point && Number.isFinite(Number(point.x)) && Number.isFinite(Number(point.y)))
+    .map((point) => ({
+      x: Math.min(1, Math.max(0, Number(point.x))),
+      y: Math.min(1, Math.max(0, Number(point.y)))
+    }));
+}
+
+function defaultTextAnimationPath() {
+  const points = [];
+  const segments = 24;
+  for (let index = 0; index <= segments; index += 1) {
+    const t = index / segments;
+    points.push({
+      x: Number((0.08 + 0.84 * t).toFixed(4)),
+      y: Number((0.5 + 0.3 * Math.sin(t * Math.PI * 2)).toFixed(4))
+    });
+  }
+  return points;
+}
+
+function ensureTextAnimationPath(animation) {
+  if (!animation) return;
+  if (!Array.isArray(animation.path) || animation.path.length < 2) {
+    animation.path = defaultTextAnimationPath();
+  }
+}
+
+function drawTextPathCanvas(canvas, points) {
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  const scale = Math.min(window.devicePixelRatio || 1, 2);
+  const width = Math.max(1, Math.round(rect.width * scale));
+  const height = Math.max(1, Math.round(rect.height * scale));
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  context.clearRect(0, 0, width, height);
+  const normalized = normalizedTextPath(points);
+  if (!normalized.length) return;
+  const toCanvas = (point) => [point.x * width, point.y * height];
+  context.lineJoin = 'round';
+  context.lineCap = 'round';
+  context.strokeStyle = '#38bdf8';
+  context.lineWidth = Math.max(2, 2.5 * scale);
+  context.beginPath();
+  normalized.forEach((point, index) => {
+    const [x, y] = toCanvas(point);
+    if (index === 0) context.moveTo(x, y);
+    else context.lineTo(x, y);
+  });
+  context.stroke();
+  const step = normalized.length > 64 ? 4 : 1;
+  normalized.forEach((point, index) => {
+    if (index % step !== 0 && index !== normalized.length - 1) return;
+    const [x, y] = toCanvas(point);
+    context.beginPath();
+    context.arc(x, y, Math.max(1.5, 1.8 * scale), 0, Math.PI * 2);
+    context.fillStyle = index === 0 ? '#4ade80' : index === normalized.length - 1 ? '#fb923c' : '#ffffff';
+    context.fill();
+  });
+}
+
+function bindTextPathCanvas(canvas, getPath, setPath, onChange) {
+  if (!canvas || textPathBoundCanvases.has(canvas)) return;
+  textPathBoundCanvases.add(canvas);
+  let stroke = null;
+  const pointFromEvent = (event) => {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    return {
+      x: Number(Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)).toFixed(4)),
+      y: Number(Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)).toFixed(4))
+    };
+  };
+  const redraw = () => drawTextPathCanvas(canvas, stroke ?? getPath());
+  canvas.addEventListener('pointerdown', (event) => {
+    if (event.button !== undefined && event.button !== 0) return;
+    event.preventDefault();
+    const point = pointFromEvent(event);
+    if (!point) return;
+    stroke = [point];
+    canvas.setPointerCapture?.(event.pointerId);
+    drawTextPathCanvas(canvas, stroke);
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (!stroke) return;
+    event.preventDefault();
+    const point = pointFromEvent(event);
+    if (!point) return;
+    const last = stroke[stroke.length - 1];
+    if (Math.hypot(point.x - last.x, point.y - last.y) < 0.005) return;
+    if (stroke.length >= 512) return;
+    stroke.push(point);
+    if (stroke.length >= 2) {
+      setPath(stroke.map((item) => ({ ...item })));
+      drawTextPathCanvas(canvas, stroke);
+      onChange?.();
+    }
+  });
+  const finish = (event) => {
+    if (!stroke) return;
+    try { canvas.releasePointerCapture?.(event.pointerId); } catch (_) { /* not captured */ }
+    const finished = stroke;
+    stroke = null;
+    if (finished.length >= 2) {
+      setPath(finished.map((item) => ({ ...item })));
+      drawTextPathCanvas(canvas, finished);
+      onChange?.();
+    } else {
+      redraw();
+    }
+  };
+  canvas.addEventListener('pointerup', finish);
+  canvas.addEventListener('pointercancel', finish);
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(redraw).observe(canvas);
+  }
+}
+
+function syncTextAnimationPathTools() {
+  if (!config) return;
+  const textAnimation = config.text_animation || {};
+  const isPath = textAnimation.type === 'path';
+  if (isPath) ensureTextAnimationPath(textAnimation);
+  const overlay = $('#text-animation-path-overlay');
+  const tools = $('#text-animation-path-tools');
+  if (tools) tools.hidden = !isPath;
+  if (!overlay) return;
+  overlay.hidden = !isPath;
+  if (isPath) drawTextPathCanvas(overlay, textAnimation.path);
+  else {
+    const context = overlay.getContext('2d');
+    if (context) context.clearRect(0, 0, overlay.width, overlay.height);
+  }
+}
+
+function syncGalleryTextPathTools() {
+  if (!galleryEditor) return;
+  const animation = galleryEditor.config || {};
+  const isPath = animation.type === 'path';
+  if (isPath) ensureTextAnimationPath(animation);
+  const overlay = $('#gallery-path-overlay');
+  const tools = $('#gallery-path-tools');
+  if (tools) tools.hidden = !isPath;
+  if (!overlay) return;
+  overlay.hidden = !isPath;
+  if (isPath) drawTextPathCanvas(overlay, animation.path);
+  else {
+    const context = overlay.getContext('2d');
+    if (context) context.clearRect(0, 0, overlay.width, overlay.height);
+  }
+}
+
+function textPathPad(getPath, setPath, onChange) {
+  const canvas = h('canvas', { class: 'text-path-pad', 'aria-label': 'Draw text path' });
+  const reset = h('button', {
+    type: 'button',
+    class: 'btn btn-ghost btn-xs',
+    text: 'Reset path',
+    onclick: () => {
+      setPath(defaultTextAnimationPath());
+      drawTextPathCanvas(canvas, getPath());
+      onChange?.();
+    }
+  });
+  const pad = h('div', { class: 'field text-path-editor flex min-w-0 flex-col gap-1' },
+    h('span', { class: 'text-xs text-base-content/60', text: 'Path (drag on the pad to draw)' }),
+    canvas,
+    h('div', { class: 'text-path-tools' }, reset)
+  );
+  bindTextPathCanvas(canvas, getPath, setPath, onChange);
+  requestAnimationFrame(() => drawTextPathCanvas(canvas, getPath()));
+  return pad;
 }
 
 function sliderStepDecimals(step) {
@@ -2111,6 +2305,7 @@ async function refreshTextAnimationGalleryPreview() {
   if (state.objectUrl && key === state.renderedKey) {
     stage.hidden = false;
     empty.hidden = true;
+    syncGalleryTextPathTools();
     setStatus(status, '');
     return;
   }
@@ -2146,6 +2341,7 @@ async function refreshTextAnimationGalleryPreview() {
     image.src = state.objectUrl;
     stage.hidden = false;
     empty.hidden = true;
+    syncGalleryTextPathTools();
     setStatus(status, '');
   } catch (error) {
     if (request !== state.requestId) return;
@@ -2188,7 +2384,10 @@ function renderTextAnimationGalleryEditor() {
     }
     select.onchange = () => {
       update(key, select.value || null);
-      if (key === 'type') renderTextAnimationGalleryEditor();
+      if (key === 'type') {
+        if (config.type === 'path') ensureTextAnimationPath(config);
+        renderTextAnimationGalleryEditor();
+      }
     };
   };
 
@@ -2228,6 +2427,7 @@ function renderTextAnimationGalleryEditor() {
   const colorTo = $('#gallery-color-to');
   colorTo.value = config.color_to ?? '';
   colorTo.oninput = (event) => update('color_to', event.target.value || null);
+  syncGalleryTextPathTools();
 }
 
 async function openTextAnimationGalleryEditor(id = null) {
@@ -3054,6 +3254,7 @@ async function refreshTextAnimationPreview() {
   if (state.objectUrl && key === state.renderedKey) {
     stage.hidden = false;
     empty.hidden = true;
+    syncTextAnimationPathTools();
     setStatus(status, '');
     return;
   }
@@ -3086,6 +3287,7 @@ async function refreshTextAnimationPreview() {
     image.src = state.objectUrl;
     stage.hidden = false;
     empty.hidden = true;
+    syncTextAnimationPathTools();
     setStatus(status, '');
   } catch (error) {
     if (request !== state.requestId) return;
@@ -3177,6 +3379,7 @@ function renderTextAnimation() {
     font.append(item);
   }
   renderTextAnimationPresetSelect();
+  syncTextAnimationPathTools();
 }
 
 function renderGlobalEffects() {
@@ -4697,8 +4900,19 @@ function textClipTimelineInspector(textIndex) {
     field('Start (s)', startInput),
     field('Duration (s)', durationInput)
   );
+  const clipPathPad = clip.type === 'path'
+    ? textPathPad(
+      () => clip.path || [],
+      (points) => { clip.path = points; },
+      () => scheduleAnimationPreviewRefresh()
+    )
+    : null;
   const styleGroup = h('div', { class: 'field-grid grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2' },
-    field('Primary effect', selectControl([{ value: '', label: 'Default (none)' }, ...TEXT_ANIMATION_KINDS], clip.type ?? null, (value) => { update('type', value); renderImages(); })),
+    field('Primary effect', selectControl([{ value: '', label: 'Default (none)' }, ...TEXT_ANIMATION_KINDS], clip.type ?? null, (value) => {
+      update('type', value);
+      if (value === 'path') ensureTextAnimationPath(clip);
+      renderImages();
+    })),
     field('Secondary effect', selectControl([{ value: '', label: 'Default (none)' }, ...TEXT_ANIMATION_SECONDARY_EFFECTS], clip.secondary_effect ?? null, (value) => update('secondary_effect', value))),
     field('Position', selectControl([{ value: '', label: 'Default (center)' }, ...WATERMARK_POSITIONS], clip.position ?? null, (value) => update('position', value))),
     field('Font', selectControl(fonts, clip.font ?? null, (value) => update('font', value))),
@@ -4711,7 +4925,8 @@ function textClipTimelineInspector(textIndex) {
     field('Opacity', opacityInput),
     field('Margin (px)', marginInput),
     field('X position (px)', xInput),
-    field('Y position (px)', yInput)
+    field('Y position (px)', yInput),
+    ...(clipPathPad ? [clipPathPad] : [])
   );
   const entry = textClipTransitionEditor(clip, 'entry', textIndex);
   const exit = textClipTransitionEditor(clip, 'exit', textIndex);
@@ -5175,6 +5390,10 @@ $('#font-input').addEventListener('change', (event) => {
 document.addEventListener('input', scheduleAnimationPreviewRefresh);
 document.addEventListener('change', scheduleAnimationPreviewRefresh);
 window.addEventListener('resize', scheduleTimelineResize);
+window.addEventListener('resize', () => {
+  syncTextAnimationPathTools();
+  syncGalleryTextPathTools();
+});
 if (typeof ResizeObserver !== 'undefined') {
   new ResizeObserver(scheduleTimelineResize).observe($('#timeline'));
 }
@@ -5201,6 +5420,29 @@ $('#watermark-color').addEventListener('input', (event) => {
 
 $('#text-animation-text').addEventListener('input', (event) => {
   ensureTextAnimation().text = event.target.value;
+});
+bindTextPathCanvas(
+  $('#text-animation-path-overlay'),
+  () => config?.text_animation?.path || [],
+  (points) => { ensureTextAnimation().path = points; },
+  () => scheduleAnimationPreviewRefresh()
+);
+$('#text-animation-path-reset').addEventListener('click', () => {
+  ensureTextAnimation().path = defaultTextAnimationPath();
+  syncTextAnimationPathTools();
+  scheduleAnimationPreviewRefresh();
+});
+bindTextPathCanvas(
+  $('#gallery-path-overlay'),
+  () => galleryEditor?.config?.path || [],
+  (points) => { if (galleryEditor) galleryEditor.config.path = points; },
+  () => scheduleTextAnimationGalleryPreviewRefresh(120)
+);
+$('#gallery-path-reset').addEventListener('click', () => {
+  if (!galleryEditor) return;
+  galleryEditor.config.path = defaultTextAnimationPath();
+  syncGalleryTextPathTools();
+  scheduleTextAnimationGalleryPreviewRefresh(0);
 });
 for (const [id, key] of [
   ['text-animation-type', 'type'],

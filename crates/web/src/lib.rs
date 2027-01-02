@@ -29,8 +29,8 @@ use tokio_util::io::ReaderStream;
 
 use animation_builder_core::app_config::AppConfig;
 use animation_builder_core::config::{
-    AnimationConfig, AnimationKind, ImageConfig, OutputConfig, TextAnimationKind,
-    TextAnimationPreset, TextAnimationSecondary, TransitionConfig, UserConfig,
+    AnimationConfig, AnimationKind, ImageConfig, OutputConfig, ResolvedTextAnimation,
+    TextAnimationKind, TextAnimationPreset, TextAnimationSecondary, TransitionConfig, UserConfig,
     SUPPORTED_IMAGE_EXTENSIONS, SUPPORTED_OUTPUT_EXTENSIONS,
 };
 use animation_builder_core::text_animation::TextAnimation;
@@ -1292,9 +1292,21 @@ fn render_text_animation_gallery_preview_gif(
     let resolved = config.resolve(text)?;
     let animation = TextAnimation::load(&resolved)?;
     let background = text_animation_preview_background(320, 180);
-    let animated = resolved.kind != TextAnimationKind::None
-        || resolved.secondary_effect == TextAnimationSecondary::ColorTransition;
-    if animated {
+    if let Some(duration) = one_shot_text_animation_duration(&resolved) {
+        let times = preview_sample_times(0.0, duration);
+        let frames: Vec<RgbaImage> = times
+            .iter()
+            .map(|&time| {
+                let mut frame = background.clone();
+                animation.draw(&mut frame, time);
+                frame
+            })
+            .collect();
+        let delay_ms = preview_delay_ms(duration, frames.len());
+        encode_preview_gif(&frames, delay_ms)
+    } else if resolved.kind != TextAnimationKind::None
+        || resolved.secondary_effect == TextAnimationSecondary::ColorTransition
+    {
         let (times, delays) = text_animation_preview_timing(resolved.speed);
         let frames: Vec<RgbaImage> = times
             .iter()
@@ -1675,8 +1687,7 @@ fn render_text_animation_preview_gif(
     });
     let frames = if animated {
         let text = resolved.text_animation.as_ref().unwrap();
-        if text.kind == animation_builder_core::config::TextAnimationKind::Typewriter {
-            let duration = typewriter_preview_duration(text.text.chars().count(), text.speed);
+        if let Some(duration) = one_shot_text_animation_duration(text) {
             resolved.images[0].duration = duration;
             let times = preview_sample_times(0.0, duration);
             let rendered =
@@ -1770,6 +1781,26 @@ fn typewriter_preview_duration(character_count: usize, speed: f64) -> f64 {
         0.0
     };
     reveal_duration + 0.5
+}
+
+/// Duration of a one-shot text animation preview: the full animation plus a
+/// short hold on the settled text before the GIF loops.
+fn one_shot_text_animation_duration(text: &ResolvedTextAnimation) -> Option<f64> {
+    match text.kind {
+        TextAnimationKind::Typewriter => Some(typewriter_preview_duration(
+            text.text.chars().count(),
+            text.speed,
+        )),
+        TextAnimationKind::Path => {
+            let travel = if text.speed.is_finite() && text.speed > 0.0 {
+                1.0 / text.speed
+            } else {
+                0.0
+            };
+            Some(travel + 0.5)
+        }
+        _ => None,
+    }
 }
 
 fn render_watermark_preview_png(
@@ -3017,6 +3048,7 @@ mod tests {
             margin: None,
             x: None,
             y: None,
+            path: None,
         }
     }
 
@@ -3109,6 +3141,27 @@ mod tests {
             .unwrap();
         assert!(tron_body.starts_with(b"GIF"));
 
+        let path_preview = preview_text_animation_preset(Json(TextAnimationPreviewRequest {
+            config: TextAnimationPreset {
+                kind: Some(TextAnimationKind::Path),
+                speed: Some(2.0),
+                path: Some(vec![
+                    animation_builder_core::config::TextAnimationPathPoint { x: 0.1, y: 0.2 },
+                    animation_builder_core::config::TextAnimationPathPoint { x: 0.5, y: 0.8 },
+                    animation_builder_core::config::TextAnimationPathPoint { x: 0.9, y: 0.2 },
+                ]),
+                ..TextAnimationPreset::default()
+            },
+            text: Some("PATH".to_owned()),
+        }))
+        .await
+        .unwrap();
+        assert_eq!(path_preview.headers()[header::CONTENT_TYPE], "image/gif");
+        let path_body = axum::body::to_bytes(path_preview.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert!(path_body.starts_with(b"GIF"));
+
         let Json(updated) = update_text_animation(
             State(state.clone()),
             AxumPath(created.id.clone()),
@@ -3155,6 +3208,83 @@ mod tests {
         assert_eq!(missing.status, StatusCode::NOT_FOUND);
         let Json(empty) = list_text_animations(State(state)).await.unwrap();
         assert!(empty.is_empty());
+    }
+
+    #[tokio::test]
+    async fn text_animation_gallery_saves_and_validates_drawn_paths() {
+        let (_directory, state) = test_state();
+        let payload: CreateTextAnimation = serde_json::from_value(serde_json::json!({
+            "name": "Curved path",
+            "config": {
+                "type": "path",
+                "speed": 1.0,
+                "path": [
+                    { "x": 0.1, "y": 0.2 },
+                    { "x": 0.5, "y": 0.8 },
+                    { "x": 0.9, "y": 0.3 }
+                ]
+            }
+        }))
+        .unwrap();
+        let Json(created) = create_text_animation(State(state.clone()), Json(payload))
+            .await
+            .unwrap();
+        assert_eq!(created.config.kind, Some(TextAnimationKind::Path));
+        let path = created.config.path.expect("path should round-trip");
+        assert_eq!(path.len(), 3);
+        assert_eq!(path[1].x, 0.5);
+        assert_eq!(path[1].y, 0.8);
+
+        let preview = preview_saved_text_animation(
+            State(state.clone()),
+            AxumPath(created.id.clone()),
+            Query(TextAnimationPreviewQuery {
+                text: Some("PATH".to_owned()),
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(preview.headers()[header::CONTENT_TYPE], "image/gif");
+        let body = axum::body::to_bytes(preview.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert!(body.starts_with(b"GIF"));
+
+        let too_few_points = CreateTextAnimation {
+            name: None,
+            config: TextAnimationPreset {
+                kind: Some(TextAnimationKind::Path),
+                path: Some(vec![
+                    animation_builder_core::config::TextAnimationPathPoint { x: 0.1, y: 0.2 },
+                ]),
+                ..TextAnimationPreset::default()
+            },
+        };
+        let error = create_text_animation(State(state.clone()), Json(too_few_points))
+            .await
+            .err()
+            .expect("one-point path should be rejected");
+        assert_eq!(error.status, StatusCode::BAD_REQUEST);
+
+        let out_of_bounds = TextAnimationPreset {
+            kind: Some(TextAnimationKind::Path),
+            path: Some(vec![
+                animation_builder_core::config::TextAnimationPathPoint { x: 0.1, y: 0.2 },
+                animation_builder_core::config::TextAnimationPathPoint { x: 1.2, y: 0.8 },
+            ]),
+            ..TextAnimationPreset::default()
+        };
+        let error = create_text_animation(
+            State(state),
+            Json(CreateTextAnimation {
+                name: None,
+                config: out_of_bounds,
+            }),
+        )
+        .await
+        .err()
+        .expect("out-of-range path should be rejected");
+        assert_eq!(error.status, StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]
@@ -3463,6 +3593,36 @@ mod tests {
         assert_eq!(typewriter_preview_duration(10, 5.0), 2.5);
         assert_eq!(typewriter_preview_duration(0, 5.0), 0.5);
         assert_eq!(typewriter_preview_duration(10, 0.0), 0.5);
+    }
+
+    #[test]
+    fn path_preview_duration_traverses_the_path_and_holds_the_settled_text() {
+        let text = ResolvedTextAnimation {
+            text: "PATH".to_owned(),
+            font: std::sync::Arc::new(animation_builder_core::watermark::default_font().to_vec()),
+            font_name: "embedded DejaVu Sans".to_owned(),
+            size: 48.0,
+            letter_spacing: 0.0,
+            color: image::Rgba([255, 255, 255, 255]),
+            color_to: image::Rgba([255, 0, 0, 255]),
+            opacity: 1.0,
+            position: animation_builder_core::config::WatermarkPosition::Center,
+            margin: 24.0,
+            x: None,
+            y: None,
+            kind: TextAnimationKind::Path,
+            secondary_effect: TextAnimationSecondary::None,
+            speed: 2.0,
+            strength: 1.0,
+            path: Vec::new(),
+        };
+        assert_eq!(one_shot_text_animation_duration(&text), Some(1.0));
+        let mut slow = text.clone();
+        slow.speed = 0.0;
+        assert_eq!(one_shot_text_animation_duration(&slow), Some(0.5));
+        let mut periodic = text;
+        periodic.kind = TextAnimationKind::Wave;
+        assert_eq!(one_shot_text_animation_duration(&periodic), None);
     }
 
     #[test]
@@ -3901,7 +4061,18 @@ mod tests {
         assert!(INDEX_HTML.contains("function ensureTextAnimation"));
         assert!(INDEX_HTML.contains("TEXT_ANIMATION_KINDS"));
         assert!(INDEX_HTML
-            .contains("'pulse', 'wave', 'bounce', 'shake', 'glow', 'rainbow', 'tron-light-cycle', 'typewriter'"));
+            .contains("'pulse', 'wave', 'bounce', 'shake', 'glow', 'rainbow', 'tron-light-cycle', 'typewriter', 'path'"));
+        assert!(INDEX_HTML.contains("id=\"text-animation-path-overlay\""));
+        assert!(INDEX_HTML.contains("id=\"text-animation-path-tools\""));
+        assert!(INDEX_HTML.contains("id=\"text-animation-path-reset\""));
+        assert!(INDEX_HTML.contains("function bindTextPathCanvas"));
+        assert!(INDEX_HTML.contains("function drawTextPathCanvas"));
+        assert!(INDEX_HTML.contains("function defaultTextAnimationPath"));
+        assert!(INDEX_HTML.contains("function ensureTextAnimationPath"));
+        assert!(INDEX_HTML.contains("function syncTextAnimationPathTools"));
+        assert!(INDEX_HTML.contains("function textPathPad"));
+        assert!(APP_CSS.contains(".text-path-overlay"));
+        assert!(APP_CSS.contains(".text-path-pad"));
         assert!(INDEX_HTML.contains("function textAnimationSpeedLabel(kind)"));
         assert!(INDEX_HTML.contains("'Speed (characters/s)'"));
         assert!(INDEX_HTML.contains("function textAnimationSpeedDefault(kind)"));
@@ -3924,6 +4095,9 @@ mod tests {
         assert!(INDEX_HTML.contains("id=\"text-animations\""));
         assert!(INDEX_HTML.contains("id=\"gallery-editor\""));
         assert!(INDEX_HTML.contains("id=\"gallery-preview-text\""));
+        assert!(INDEX_HTML.contains("id=\"gallery-path-overlay\""));
+        assert!(INDEX_HTML.contains("id=\"gallery-path-tools\""));
+        assert!(INDEX_HTML.contains("id=\"gallery-path-reset\""));
         assert!(INDEX_HTML.contains("Preview text (not saved)"));
         assert!(INDEX_HTML.contains("Only the animation and styling are stored — never the text"));
         assert!(INDEX_HTML.contains("id=\"text-animation-preset\""));
@@ -3934,6 +4108,8 @@ mod tests {
         assert!(INDEX_HTML.contains("function refreshTextAnimationGalleryPreview"));
         assert!(INDEX_HTML.contains("function applySelectedTextAnimationPreset"));
         assert!(INDEX_HTML.contains("TEXT_ANIMATION_PRESET_FIELDS"));
+        assert!(INDEX_HTML
+            .contains("'color', 'color_to', 'opacity', 'position', 'margin', 'x', 'y', 'path'"));
         assert!(INDEX_HTML.contains("for (const key of TEXT_ANIMATION_PRESET_FIELDS)"));
         assert!(INDEX_HTML.contains("animation.text = text;"));
         assert!(INDEX_HTML.contains("bindNullable(animation, 'font', font);"));
@@ -3946,6 +4122,7 @@ mod tests {
         assert!(INDEX_HTML.contains("attachTimelineLane(textLane, 'text', context)"));
         assert!(INDEX_HTML.contains("function textClipTimelineInspector(textIndex)"));
         assert!(INDEX_HTML.contains("function textClipTransitionEditor(clip, key, textIndex)"));
+        assert!(INDEX_HTML.contains("const clipPathPad = clip.type === 'path'"));
         assert!(INDEX_HTML.contains("field('Effect', typeInput)"));
         assert!(INDEX_HTML.contains("selectControl(ANIMATION_TYPES, animation.type"));
         assert!(INDEX_HTML.contains("Text clips are independent and may overlap."));

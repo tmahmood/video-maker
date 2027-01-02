@@ -14,8 +14,17 @@ use anyhow::{anyhow, Result};
 use image::{Rgba, RgbaImage};
 
 use crate::config::{
-    ResolvedTextAnimation, TextAnimationKind, TextAnimationSecondary, WatermarkPosition,
+    ResolvedTextAnimation, TextAnimationKind, TextAnimationPathPoint, TextAnimationSecondary,
+    WatermarkPosition,
 };
+
+/// Fraction of the path animation timeline over which letter starts are spread.
+const PATH_STAGGER: f64 = 0.55;
+/// Portion of each letter's local progress spent travelling along the path;
+/// the remainder settles from the path end into the letter's actual position.
+const PATH_TRAVEL_END: f64 = 0.72;
+/// Portion of each letter's local progress used to fade it in at the path start.
+const PATH_FADE_IN: f64 = 0.08;
 
 /// One flattened line segment of the glyph outline path used by the Tron light
 /// cycle animation, with its cumulative distance along the whole text outline.
@@ -59,6 +68,7 @@ pub struct TextAnimation {
     secondary_effect: TextAnimationSecondary,
     speed: f64,
     strength: f32,
+    path: Vec<TextAnimationPathPoint>,
     tron_path: OnceLock<TronPath>,
 }
 
@@ -83,6 +93,7 @@ impl TextAnimation {
             secondary_effect: config.secondary_effect,
             speed: config.speed,
             strength: config.strength,
+            path: config.path.clone(),
             tron_path: OnceLock::new(),
         })
     }
@@ -113,6 +124,12 @@ impl TextAnimation {
         }
 
         let phase = std::f64::consts::TAU * self.speed * time;
+        let path_progress = if self.kind == TextAnimationKind::Path {
+            (time.max(0.0) * self.speed).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let path_char_count = self.text.chars().count();
         let pulse_scale = match self.kind {
             TextAnimationKind::Pulse => {
                 (1.0 + 0.08 * f64::from(self.strength) * phase.sin()).max(0.25)
@@ -136,17 +153,56 @@ impl TextAnimation {
             if let Some(previous) = previous {
                 caret += scaled.kern(previous, id);
             }
+            let advance = scaled.h_advance(id);
             let (offset_x, offset_y) = self.glyph_offset(index, time, phase);
-            let x = caret + offset_x;
-            let y = baseline + offset_y;
+            let mut x = caret + offset_x;
+            let mut y = baseline + offset_y;
+            let mut glyph_opacity = self.opacity;
+            if self.kind == TextAnimationKind::Path {
+                let local = path_letter_progress(index, path_char_count, path_progress);
+                if local <= 0.0 {
+                    caret += advance + self.letter_spacing;
+                    previous = Some(id);
+                    continue;
+                }
+                let fade = (local / PATH_FADE_IN).clamp(0.0, 1.0) as f32;
+                if fade <= 0.0 {
+                    caret += advance + self.letter_spacing;
+                    previous = Some(id);
+                    continue;
+                }
+                glyph_opacity *= fade;
+                if path_progress >= 1.0 || local >= 1.0 || self.path.len() < 2 {
+                    x = caret;
+                    y = baseline;
+                } else {
+                    let vertical_offset = (ascent + scaled.descent()) * 0.5;
+                    let actual_center = (caret + advance * 0.5, baseline - vertical_offset);
+                    let (center_x, center_y) = if local < PATH_TRAVEL_END {
+                        let along = smoothstep01(local / PATH_TRAVEL_END) as f32;
+                        path_point_at(&self.path, along, canvas.width(), canvas.height())
+                    } else {
+                        let settle =
+                            smoothstep01((local - PATH_TRAVEL_END) / (1.0 - PATH_TRAVEL_END))
+                                as f32;
+                        let end = path_point_at(&self.path, 1.0, canvas.width(), canvas.height());
+                        (
+                            end.0 + (actual_center.0 - end.0) * settle,
+                            end.1 + (actual_center.1 - end.1) * settle,
+                        )
+                    };
+                    x = center_x - advance * 0.5;
+                    y = center_y + vertical_offset;
+                }
+            }
             let color = self.glyph_color(index, time);
 
             if glow_radius > 0.25 {
                 self.draw_glow(&scaled, font_scale, id, x, y, color, glow_radius, canvas);
             }
-            self.draw_glyph(&scaled, font_scale, id, x, y, color, self.opacity, canvas);
+            self.draw_glyph(&scaled, font_scale, id, x, y, color, glyph_opacity, canvas);
 
-            caret += scaled.h_advance(id) + self.letter_spacing;
+            caret += advance + self.letter_spacing;
             previous = Some(id);
         }
     }
@@ -584,6 +640,68 @@ impl TextAnimation {
     }
 }
 
+/// Local progress of one letter through the path animation.
+fn path_letter_progress(index: usize, count: usize, progress: f64) -> f64 {
+    let start = if count > 1 {
+        index as f64 / (count - 1) as f64 * PATH_STAGGER
+    } else {
+        0.0
+    };
+    ((progress - start) / (1.0 - PATH_STAGGER)).clamp(0.0, 1.0)
+}
+
+/// Smoothstep interpolation in `0..=1`.
+fn smoothstep01(value: f64) -> f64 {
+    let value = value.clamp(0.0, 1.0);
+    value * value * (3.0 - 2.0 * value)
+}
+
+/// Point along the normalized polyline path at `progress`, converted to canvas
+/// pixels.
+fn path_point_at(
+    points: &[TextAnimationPathPoint],
+    progress: f32,
+    canvas_width: u32,
+    canvas_height: u32,
+) -> (f32, f32) {
+    let width = canvas_width.max(1) as f32;
+    let height = canvas_height.max(1) as f32;
+    let Some(first) = points.first() else {
+        return (0.0, 0.0);
+    };
+    let at = |point: &TextAnimationPathPoint| (point.x * width, point.y * height);
+    if points.len() == 1 || progress <= 0.0 {
+        return at(first);
+    }
+    let progress = progress.clamp(0.0, 1.0);
+    let mut total = 0.0;
+    for pair in points.windows(2) {
+        let a = at(&pair[0]);
+        let b = at(&pair[1]);
+        total += ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
+    }
+    if total <= f32::EPSILON {
+        return at(first);
+    }
+    let target = total * progress;
+    let mut accumulated = 0.0;
+    for pair in points.windows(2) {
+        let a = at(&pair[0]);
+        let b = at(&pair[1]);
+        let length = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
+        if accumulated + length >= target {
+            let fraction = if length > f32::EPSILON {
+                ((target - accumulated) / length).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            return (a.0 + (b.0 - a.0) * fraction, a.1 + (b.1 - a.1) * fraction);
+        }
+        accumulated += length;
+    }
+    at(points.last().unwrap_or(first))
+}
+
 /// Transform and flatten one glyph outline curve into short line segments.
 fn append_tron_curve(
     curve: &OutlineCurve,
@@ -816,6 +934,7 @@ mod tests {
             secondary_effect: TextAnimationSecondary::None,
             speed: 1.0,
             strength: 1.0,
+            path: Vec::new(),
         };
         overrides(&mut config);
         TextAnimation::load(&config).unwrap()
@@ -888,6 +1007,46 @@ mod tests {
         assert_ne!(one_character, before_first_character);
         assert_ne!(two_characters, one_character);
         assert_eq!(complete, static_text);
+    }
+
+    #[test]
+    fn path_letters_follow_the_path_and_settle_into_their_actual_positions() {
+        let path = vec![
+            TextAnimationPathPoint { x: 0.05, y: 0.15 },
+            TextAnimationPathPoint { x: 0.5, y: 0.85 },
+            TextAnimationPathPoint { x: 0.95, y: 0.15 },
+        ];
+        let draw = |time| {
+            let mut image = canvas();
+            animation(|config| {
+                config.kind = TextAnimationKind::Path;
+                config.speed = 1.0;
+                config.path = path.clone();
+            })
+            .draw(&mut image, time);
+            image
+        };
+        let mut static_text = canvas();
+        animation(|config| config.kind = TextAnimationKind::None).draw(&mut static_text, 1.0);
+
+        let start = draw(0.0);
+        let travelling = draw(0.35);
+        let later = draw(0.55);
+        let settle = draw(0.85);
+        let complete = draw(1.0);
+
+        assert_eq!(start, canvas(), "letters are not drawn before their start");
+        assert!(
+            painted(&travelling) > 0,
+            "letters should appear on the path"
+        );
+        assert_ne!(travelling, later, "letters should move along the path");
+        assert_ne!(settle, complete, "letters should still be settling");
+        assert_eq!(
+            complete, static_text,
+            "the settled text matches its real position"
+        );
+        assert_eq!(draw(2.0), static_text, "the settled text stays in place");
     }
 
     #[test]

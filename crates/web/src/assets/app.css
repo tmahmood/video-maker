@@ -125,3 +125,33 @@
 .anim-preview-frame { display: block; max-width: 100%; }
 
 .node-card-header select { width: 130px; flex: 0 0 auto; }
+
+/* Drawn text path editor */
+.text-path-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+  z-index: 2;
+}
+.text-path-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-top: .5rem;
+}
+.text-path-pad {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  background: color-mix(in oklab, var(--color-base-200) 80%, transparent);
+  cursor: crosshair;
+  touch-action: none;
+}
+.text-path-editor { grid-column: 1 / -1; }

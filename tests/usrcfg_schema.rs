@@ -155,12 +155,19 @@ fn schema_covers_nested_config_and_animation_types() {
     assert!(schema["$defs"]["TextAnimationConfig"]["properties"]["speed"].is_object());
     assert!(schema["$defs"]["TextAnimationConfig"]["properties"]["type"].is_object());
     assert!(schema["$defs"]["TextAnimationConfig"]["properties"]["secondary_effect"].is_object());
+    assert!(schema["$defs"]["TextAnimationConfig"]["properties"]["path"].is_object());
+    assert!(schema["$defs"]["TextAnimationTrackConfig"]["properties"]["path"].is_object());
+    assert!(schema["$defs"]["TextAnimationPathPoint"]["properties"]["x"].is_object());
+    assert!(schema["$defs"]["TextAnimationPathPoint"]["properties"]["y"].is_object());
     assert!(schema["$defs"]["TextAnimationKind"]
         .to_string()
         .contains("rainbow"));
     assert!(schema["$defs"]["TextAnimationKind"]
         .to_string()
         .contains("tron-light-cycle"));
+    assert!(schema["$defs"]["TextAnimationKind"]
+        .to_string()
+        .contains("\"path\""));
     assert!(schema["$defs"]["TextAnimationSecondary"]
         .to_string()
         .contains("color-transition"));

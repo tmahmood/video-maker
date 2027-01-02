@@ -2676,6 +2676,44 @@ Status values: `planned`, `in progress`, `done`, `blocked`, `removed`.
   doctest); Clippy with `-D warnings`, formatting, JavaScript syntax, schema
   synchronization and `git diff --check` pass.
 
+### CR-103 — Drawn-path text animation
+
+- **Status:** done (`feature/text-path-animation`; not merged)
+- **Request:** add a text animation where the user draws a path in the web UI;
+  letters travel along that path and finally settle in their actual text
+  positions.
+- **Implementation:**
+  - Add `type = "path"` (`TextAnimationKind::Path`) and optional normalized
+    `path = [{ x, y }, ...]` points (`TextAnimationPathPoint`) to
+    `[text_animation]`, `[[text_animations]]`, gallery presets and resolved
+    configs. Coordinates use `0.0`–`1.0` across the canvas width and height;
+    `path` requires at least two points, accepts up to 2048 and validates every
+    point.
+  - Stagger letters along the polyline by path length, then blend each glyph
+    from the path end into its real layout centre so the completed animation
+    exactly matches static text. `speed` controls traversals per second; the
+    settled text holds afterwards. Global overlays use global time and timeline
+    clips use clip-local time.
+  - Treat `path` previews as one-shot animations (traversal plus a short hold)
+    in the web preview endpoints.
+  - Add path drawing overlays/editors to the Text animation preview, the
+    gallery editor and timeline text clip inspector. Drag to draw, reset to a
+    default curve, and store path points with gallery presets and applied
+    animations.
+  - Update README, generated schema and tests.
+- **Tasks:**
+  - [x] Add core config type, validation, resolution, preset capture/apply and
+    rendering.
+  - [x] Add web path drawing editors and path preview timing.
+  - [x] Update generated `usrcfg.schema.json`, README and `init` hints.
+  - [x] Add core, web and render pipeline regression tests.
+  - [x] Run formatting, Clippy, full tests, rustdoc, JavaScript syntax check
+    and diff checks.
+- **Verification:** `cargo test --workspace` passes (242 tests and one
+  doctest, including new core, web, schema and render pipeline coverage).
+  Clippy with `-D warnings`, rustdoc with `-D warnings`, `cargo fmt --check`,
+  embedded JavaScript syntax checking and `git diff --check` pass.
+
 ## Known follow-ups / ideas
 
 - Optional audio track.

@@ -2844,6 +2844,16 @@
           ],
           "format": "float"
         },
+        "path": {
+          "description": "Ordered points of the drawn path, normalized from `0.0` to `1.0` across\nthe canvas width and height. Required for `type = \"path\"` (at least two\npoints). Letters travel along the polyline and settle into their normal\ntext positions.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/TextAnimationPathPoint"
+          }
+        },
         "position": {
           "description": "Where the text sits on the canvas. Defaults to `center`.",
           "anyOf": [
@@ -2875,7 +2885,7 @@
           "format": "float"
         },
         "speed": {
-          "description": "Animation speed in cycles per second (`0.05`–`10.0`), or characters per\nsecond for `typewriter`. Defaults to `0.5` (or `5.0` for `typewriter`).",
+          "description": "Animation speed in cycles per second (`0.05`–`10.0`), or characters per\nsecond for `typewriter`. For `path`, one cycle is one traversal of the\npath. Defaults to `0.5` (or `5.0` for `typewriter`).",
           "type": [
             "number",
             "null"
@@ -2895,7 +2905,7 @@
           "type": "string"
         },
         "type": {
-          "description": "Primary animation applied while the text stays visible: `none`, `pulse`,\n`wave`, `bounce`, `shake`, `glow`, `rainbow`, `tron-light-cycle` or\n`typewriter`.\nDefaults to `none`.",
+          "description": "Primary animation applied while the text stays visible: `none`, `pulse`,\n`wave`, `bounce`, `shake`, `glow`, `rainbow`, `tron-light-cycle`,\n`typewriter` or `path`.\nDefaults to `none`.",
           "anyOf": [
             {
               "$ref": "#/$defs/TextAnimationKind"
@@ -2973,7 +2983,32 @@
           "description": "Reveal one character at a time, then leave the full text visible.",
           "type": "string",
           "const": "typewriter"
+        },
+        {
+          "description": "Letters travel along a drawn path and settle into their actual text\npositions.",
+          "type": "string",
+          "const": "path"
         }
+      ]
+    },
+    "TextAnimationPathPoint": {
+      "description": "One point on a drawn text path, normalized to the canvas (`0.0`–`1.0`).",
+      "type": "object",
+      "properties": {
+        "x": {
+          "description": "Horizontal position from `0.0` (left) to `1.0` (right).",
+          "type": "number",
+          "format": "float"
+        },
+        "y": {
+          "description": "Vertical position from `0.0` (top) to `1.0` (bottom).",
+          "type": "number",
+          "format": "float"
+        }
+      },
+      "required": [
+        "x",
+        "y"
       ]
     },
     "TextAnimationSecondary": {
@@ -3067,6 +3102,16 @@
           ],
           "format": "float"
         },
+        "path": {
+          "description": "Ordered points of the drawn path, normalized from `0.0` to `1.0` across\nthe canvas width and height. Required for `type = \"path\"` (at least two\npoints). Letters travel along the polyline and settle into their normal\ntext positions.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/TextAnimationPathPoint"
+          }
+        },
         "position": {
           "description": "Where the text sits on the canvas. Defaults to `center`.",
           "anyOf": [
@@ -3098,7 +3143,7 @@
           "format": "float"
         },
         "speed": {
-          "description": "Animation speed in cycles per second (`0.05`–`10.0`), or characters per\nsecond for `typewriter`. Defaults to `0.5` (or `5.0` for `typewriter`).",
+          "description": "Animation speed in cycles per second (`0.05`–`10.0`), or characters per\nsecond for `typewriter`. For `path`, one cycle is one traversal of the\npath. Defaults to `0.5` (or `5.0` for `typewriter`).",
           "type": [
             "number",
             "null"
@@ -3123,7 +3168,7 @@
           "type": "string"
         },
         "type": {
-          "description": "Primary animation applied while the text stays visible: `none`, `pulse`,\n`wave`, `bounce`, `shake`, `glow`, `rainbow`, `tron-light-cycle` or\n`typewriter`.\nDefaults to `none`.",
+          "description": "Primary animation applied while the text stays visible: `none`, `pulse`,\n`wave`, `bounce`, `shake`, `glow`, `rainbow`, `tron-light-cycle`,\n`typewriter` or `path`.\nDefaults to `none`.",
           "anyOf": [
             {
               "$ref": "#/$defs/TextAnimationKind"

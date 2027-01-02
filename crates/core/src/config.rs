@@ -267,6 +267,15 @@ pub enum WatermarkPosition {
     BottomRight,
 }
 
+/// One point on a drawn text path, normalized to the canvas (`0.0`–`1.0`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TextAnimationPathPoint {
+    /// Horizontal position from `0.0` (left) to `1.0` (right).
+    pub x: f32,
+    /// Vertical position from `0.0` (top) to `1.0` (bottom).
+    pub y: f32,
+}
+
 /// Animated text drawn over every video frame, independent of the images.
 ///
 /// The text stays visible for the whole video while the selected effect is
@@ -277,8 +286,8 @@ pub struct TextAnimationConfig {
     /// The text to draw.
     pub text: String,
     /// Primary animation applied while the text stays visible: `none`, `pulse`,
-    /// `wave`, `bounce`, `shake`, `glow`, `rainbow`, `tron-light-cycle` or
-    /// `typewriter`.
+    /// `wave`, `bounce`, `shake`, `glow`, `rainbow`, `tron-light-cycle`,
+    /// `typewriter` or `path`.
     /// Defaults to `none`.
     #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<TextAnimationKind>,
@@ -292,7 +301,8 @@ pub struct TextAnimationConfig {
     )]
     pub secondary_effect: Option<TextAnimationSecondary>,
     /// Animation speed in cycles per second (`0.05`–`10.0`), or characters per
-    /// second for `typewriter`. Defaults to `0.5` (or `5.0` for `typewriter`).
+    /// second for `typewriter`. For `path`, one cycle is one traversal of the
+    /// path. Defaults to `0.5` (or `5.0` for `typewriter`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speed: Option<f64>,
     /// Overall effect strength multiplier (`0.0`–`3.0`). Defaults to `1.0`.
@@ -335,6 +345,12 @@ pub struct TextAnimationConfig {
     /// canvas's top edge. Overrides the vertical anchor and margin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub y: Option<f32>,
+    /// Ordered points of the drawn path, normalized from `0.0` to `1.0` across
+    /// the canvas width and height. Required for `type = "path"` (at least two
+    /// points). Letters travel along the polyline and settle into their normal
+    /// text positions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<Vec<TextAnimationPathPoint>>,
 }
 
 /// A timed text animation clip placed on the video timeline.
@@ -364,8 +380,8 @@ pub struct TextAnimationTrackConfig {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct TextAnimationPreset {
     /// Primary animation applied while the text stays visible: `none`, `pulse`,
-    /// `wave`, `bounce`, `shake`, `glow`, `rainbow`, `tron-light-cycle` or
-    /// `typewriter`.
+    /// `wave`, `bounce`, `shake`, `glow`, `rainbow`, `tron-light-cycle`,
+    /// `typewriter` or `path`.
     /// Defaults to `none`.
     #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<TextAnimationKind>,
@@ -379,7 +395,8 @@ pub struct TextAnimationPreset {
     )]
     pub secondary_effect: Option<TextAnimationSecondary>,
     /// Animation speed in cycles per second (`0.05`–`10.0`), or characters per
-    /// second for `typewriter`. Defaults to `0.5` (or `5.0` for `typewriter`).
+    /// second for `typewriter`. For `path`, one cycle is one traversal of the
+    /// path. Defaults to `0.5` (or `5.0` for `typewriter`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speed: Option<f64>,
     /// Overall effect strength multiplier (`0.0`–`3.0`). Defaults to `1.0`.
@@ -418,6 +435,12 @@ pub struct TextAnimationPreset {
     /// canvas's top edge. Overrides the vertical anchor and margin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub y: Option<f32>,
+    /// Ordered points of the drawn path, normalized from `0.0` to `1.0` across
+    /// the canvas width and height. Required for `type = "path"` (at least two
+    /// points). Letters travel along the polyline and settle into their normal
+    /// text positions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<Vec<TextAnimationPathPoint>>,
 }
 
 impl TextAnimationPreset {
@@ -438,6 +461,7 @@ impl TextAnimationPreset {
             margin: config.margin,
             x: config.x,
             y: config.y,
+            path: config.path.clone(),
         }
     }
 
@@ -457,6 +481,7 @@ impl TextAnimationPreset {
         config.margin = self.margin;
         config.x = self.x;
         config.y = self.y;
+        config.path = self.path.clone();
     }
 
     /// Build a full text animation config from this preset and custom `text`.
@@ -477,6 +502,7 @@ impl TextAnimationPreset {
             margin: None,
             x: None,
             y: None,
+            path: None,
         };
         self.apply_to(&mut config);
         config
@@ -521,6 +547,9 @@ pub enum TextAnimationKind {
     TronLightCycle,
     /// Reveal one character at a time, then leave the full text visible.
     Typewriter,
+    /// Letters travel along a drawn path and settle into their actual text
+    /// positions.
+    Path,
 }
 
 /// Optional secondary text effect combined with the primary animation.
@@ -1317,6 +1346,8 @@ pub struct ResolvedTextAnimation {
     pub secondary_effect: TextAnimationSecondary,
     pub speed: f64,
     pub strength: f32,
+    /// Normalized points of the drawn path used by `TextAnimationKind::Path`.
+    pub path: Vec<TextAnimationPathPoint>,
 }
 
 /// Fully resolved text animation clip, including its timeline and image-style
@@ -2345,9 +2376,10 @@ impl UserConfig {
 # Optional animated text drawn above every frame, independent of the images:
 #   [text_animation]
 #   text = \"Animated title\"
-#   type = \"wave\"           # primary: none | pulse | wave | bounce | shake | glow | rainbow | tron-light-cycle
+#   type = \"wave\"           # primary: none | pulse | wave | bounce | shake | glow | rainbow | tron-light-cycle | typewriter | path
 #   secondary_effect = \"color-transition\"  # optional secondary: none | color-transition
-#   speed = 0.5              # animation cycles per second
+#   speed = 0.5              # cycles/s (characters/s for typewriter)
+#   path = [{{ x = 0.1, y = 0.2 }}, {{ x = 0.9, y = 0.8 }}]  # required for type = \"path\" (normalized)
 #   strength = 1.0           # effect strength multiplier
 #   size = 48
 #   letter_spacing = 0
@@ -3015,6 +3047,20 @@ fn resolve_text_animation_preset(
         }
     }
     let kind = preset.kind.unwrap_or_default();
+    let path = preset.path.clone().unwrap_or_default();
+    if path.len() > 2048 {
+        bail!("text_animation.path must contain at most 2048 points");
+    }
+    if kind == TextAnimationKind::Path && path.len() < 2 {
+        bail!("text_animation.path must contain at least 2 points when type = \"path\"");
+    }
+    for (index, point) in path.iter().enumerate() {
+        for (axis, value) in [("x", point.x), ("y", point.y)] {
+            if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+                bail!("text_animation.path[{index}].{axis} must be between 0 and 1");
+            }
+        }
+    }
     let speed = preset
         .speed
         .unwrap_or(if kind == TextAnimationKind::Typewriter {
@@ -3052,6 +3098,7 @@ fn resolve_text_animation_preset(
         secondary_effect: preset.secondary_effect.unwrap_or_default(),
         speed,
         strength,
+        path,
     })
 }
 
@@ -4954,6 +5001,7 @@ mod tests {
         assert_eq!(text.margin, 24.0);
         assert_eq!(text.x, None);
         assert_eq!(text.y, None);
+        assert!(text.path.is_empty());
         assert_eq!(text.font_name, "embedded DejaVu Sans");
 
         let config: UserConfig = parse_toml(
@@ -5029,6 +5077,18 @@ mod tests {
         let typewriter = typewriter.text_animation.unwrap();
         assert_eq!(typewriter.kind, TextAnimationKind::Typewriter);
         assert_eq!(typewriter.speed, 5.0);
+        let path = resolve("type = \"path\"\npath = [{ x = 0.1, y = 0.2 }, { x = 0.9, y = 0.8 }]")
+            .unwrap();
+        let path = path.text_animation.unwrap();
+        assert_eq!(path.kind, TextAnimationKind::Path);
+        assert_eq!(path.path.len(), 2);
+        assert_eq!(path.path[0], TextAnimationPathPoint { x: 0.1, y: 0.2 });
+        assert!(resolve("type = \"path\"").is_err());
+        assert!(resolve("type = \"path\"\npath = [{ x = 0.1, y = 0.2 }]").is_err());
+        assert!(
+            resolve("type = \"path\"\npath = [{ x = 0.1, y = 0.2 }, { x = 1.2, y = 0.8 }]")
+                .is_err()
+        );
 
         let config: UserConfig = parse_toml(
             r#"
@@ -5180,6 +5240,7 @@ mod tests {
             margin: Some(24.0),
             x: None,
             y: None,
+            path: None,
         };
         preset.apply_to(&mut target);
         assert_eq!(target.text, "Custom caption");
@@ -5231,6 +5292,56 @@ mod tests {
         assert_eq!(target.speed, None);
         assert_eq!(target.size, None);
         assert_eq!(target.color, None);
+    }
+
+    #[test]
+    fn text_animation_preset_keeps_a_drawn_path() {
+        let source = parse_toml::<UserConfig>(
+            r#"
+                [[images]]
+                path = "a.png"
+
+                [text_animation]
+                text = "Path title"
+                type = "path"
+                path = [{ x = 0.1, y = 0.2 }, { x = 0.5, y = 0.7 }, { x = 0.9, y = 0.3 }]
+            "#,
+        )
+        .unwrap()
+        .text_animation
+        .unwrap();
+        let preset = TextAnimationPreset::from_config(&source);
+        assert_eq!(preset.path.as_ref().unwrap().len(), 3);
+        let mut target = TextAnimationConfig {
+            text: "Any text".to_owned(),
+            kind: Some(TextAnimationKind::Pulse),
+            secondary_effect: None,
+            speed: None,
+            strength: None,
+            font: None,
+            size: None,
+            letter_spacing: None,
+            color: None,
+            color_to: None,
+            opacity: None,
+            position: None,
+            margin: None,
+            x: None,
+            y: None,
+            path: None,
+        };
+        preset.apply_to(&mut target);
+        assert_eq!(target.kind, Some(TextAnimationKind::Path));
+        assert_eq!(target.path.as_ref().unwrap().len(), 3);
+        assert_eq!(target.text, "Any text");
+        let resolved = preset.resolve("Preview text").unwrap();
+        assert_eq!(resolved.path[1], TextAnimationPathPoint { x: 0.5, y: 0.7 });
+        assert!(TextAnimationPreset::default().resolve("Preview").is_ok());
+        let invalid_path_type = TextAnimationPreset {
+            kind: Some(TextAnimationKind::Path),
+            ..TextAnimationPreset::default()
+        };
+        assert!(invalid_path_type.resolve("Preview").is_err());
     }
 
     #[test]

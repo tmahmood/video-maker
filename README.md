@@ -135,9 +135,9 @@ you:
   percentages of the canvas width and height;
 - add an animated text overlay that stays visible above every image while a
   selected primary effect (pulse, wave, bounce, shake, glow, rainbow, Tron
-  light cycle or a typewriter reveal) runs on its own timeline, independently
-  of the image animations, optionally combined with a secondary colour
-  transition effect;
+  light cycle, a typewriter reveal or a drawn path) runs on its own timeline,
+  independently of the image animations, optionally combined with a secondary
+  colour transition effect;
   its Text animation card shows a
   live animated preview and exposes a saved-animation picker, text, primary and
   secondary effects, speed, strength, size, spacing, colours, opacity, position,
@@ -286,9 +286,9 @@ margin = 24
 # animations and timeline.
 [text_animation]
 text = "Animated title"
-type = "wave"              # primary: none | pulse | wave | bounce | shake | glow | rainbow | tron-light-cycle | typewriter
+type = "wave"              # primary: none | pulse | wave | bounce | shake | glow | rainbow | tron-light-cycle | typewriter | path
 secondary_effect = "color-transition"  # optional secondary: none | color-transition
-speed = 0.5                # cycles per second; characters per second for typewriter
+speed = 0.5                # cycles per second; characters per second for typewriter (default 5)
 strength = 1.0             # effect strength multiplier
 size = 48                  # pixels
 letter_spacing = 0
@@ -1088,6 +1088,7 @@ margin = 24
 | `margin` | Distance from the canvas edges in pixels | `24` |
 | `x` | Absolute X coordinate of the text's left edge in pixels from the canvas's left edge (0–10000); overrides the horizontal anchor and margin | anchored |
 | `y` | Absolute Y coordinate of the text's top edge in pixels from the canvas's top edge (0–10000); overrides the vertical anchor and margin | anchored |
+| `path` | Ordered polyline points for `type = "path"`: `x` and `y` are normalized from `0.0` to `1.0` across the canvas width and height. Requires at least two points; up to 2048 are accepted | required for `path` |
 
 Setting `x` and `y` positions the watermark's top-left corner directly. Either
 coordinate can be used on its own: the other axis keeps following `position`
@@ -1112,9 +1113,9 @@ so it always appears on top.
 ```toml
 [text_animation]
 text = "Animated title"
-type = "wave"            # primary: none | pulse | wave | bounce | shake | glow | rainbow | tron-light-cycle | typewriter
+type = "wave"            # primary: none | pulse | wave | bounce | shake | glow | rainbow | tron-light-cycle | typewriter | path
 secondary_effect = "color-transition"  # optional secondary: none | color-transition
-speed = 0.5              # cycles/s; characters/s for typewriter (default 5)
+speed = 0.5              # cycles/s; characters/s for typewriter (default 5); one traversal for path
 strength = 1.0           # effect strength multiplier
 font = "fonts/MyFont.ttf" # optional; .ttf or .otf
 size = 48
@@ -1126,14 +1127,15 @@ position = "center"
 margin = 24
 # x = 100                # optional absolute coordinates
 # y = 40
+# path = [{ x = 0.1, y = 0.2 }, { x = 0.5, y = 0.8 }, { x = 0.9, y = 0.2 }]  # required for type = "path"
 ```
 
 | Key | Meaning | Default |
 | --- | --- | --- |
 | `text` | Text to draw; an empty value disables the overlay | required |
-| `type` | Primary animation applied while the text stays visible: `none` (static), `pulse` (scale), `wave` (travelling vertical wave), `bounce` (sequential hops), `shake` (jitter), `glow` (pulsing halo), `rainbow` (cycling hue), `tron-light-cycle` (neon outline traced by a glowing light-cycle trail whose head loops around the letter contours), `typewriter` (reveals one character at a time, then holds the complete text) | `none` |
+| `type` | Primary animation applied while the text stays visible: `none` (static), `pulse` (scale), `wave` (travelling vertical wave), `bounce` (sequential hops), `shake` (jitter), `glow` (pulsing halo), `rainbow` (cycling hue), `tron-light-cycle` (neon outline traced by a glowing light-cycle trail whose head loops around the letter contours), `typewriter` (reveals one character at a time, then holds the complete text), `path` (letters travel along the drawn path and settle into their actual text positions) | `none` |
 | `secondary_effect` | Optional secondary effect applied together with `type`: `none` or `color-transition` (smoothly fades from `color` to `color_to` and back) | `none` |
-| `speed` | Animation speed in cycles per second (0.05–10.0), or characters per second for `typewriter` | `0.5` (`5.0` for `typewriter`) |
+| `speed` | Animation speed in cycles per second (0.05–10.0), or characters per second for `typewriter`. For `path`, one cycle is one complete traversal and settle | `0.5` (`5.0` for `typewriter`) |
 | `strength` | Effect strength multiplier (0.0–3.0) | `1.0` |
 | `font` | `.ttf` or `.otf` file, resolved like image paths | embedded DejaVu Sans |
 | `size` | Font size in pixels (1–1000) | `48` |
@@ -1152,7 +1154,11 @@ disabled so only the text effect is visible. Periodic previews loop one full
 animation cycle at the configured `speed`, distributing frame delays so the
 loop completes the cycle at the right duration without a seam. A `typewriter`
 preview reveals the full text at the configured character rate and holds it
-briefly before looping. The overlay is
+briefly before looping. A `path` preview shows the letters travelling along the
+drawn path into their settled text, then holds briefly before looping. For
+`path` animations, drag on the Text animation preview (or the gallery preview)
+to draw a new polyline; the green point marks the start and the orange point
+the end. The timeline clip inspector also provides a drawing pad. The overlay is
 also included in animation preview frames and the static preview frame.
 
 ### `[[text_animations]]` — timed text clips
@@ -1177,7 +1183,7 @@ The web interface's home page includes a reusable text animation gallery. It
 stores named animation styles in the SQLite database and deliberately omits the
 text content and font selection: entries keep only the primary and secondary
 effects, speed, strength, size, letter spacing, colours, opacity, position,
-margin and X/Y coordinates. Gallery previews render with the embedded DejaVu
+margin, X/Y coordinates and any drawn `path` points. Gallery previews render with the embedded DejaVu
 Sans font and either sample text or preview text typed in the editor, and that
 preview text is never saved.
 
